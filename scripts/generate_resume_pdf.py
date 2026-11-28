@@ -456,19 +456,19 @@ def build_resume_pdf(
         "SectionHeading",
         parent=base_styles["Normal"],
         fontName="Helvetica-Bold",
-        fontSize=8.8,
-        leading=10.8,
+        fontSize=8.7,
+        leading=10.5,
         textColor=emerald_dark,
-        spaceBefore=3.8,
-        spaceAfter=1.2,
+        spaceBefore=3.2,
+        spaceAfter=1.0,
     )
 
     body_style = ParagraphStyle(
         "BodyTextCustom",
         parent=base_styles["Normal"],
         fontName="Helvetica",
-        fontSize=8.3,
-        leading=10.6,
+        fontSize=8.2,
+        leading=10.3,
         textColor=slate_700,
     )
 
@@ -476,8 +476,8 @@ def build_resume_pdf(
         "RoleLeft",
         parent=base_styles["Normal"],
         fontName="Helvetica-Bold",
-        fontSize=8.95,
-        leading=11.0,
+        fontSize=8.85,
+        leading=10.7,
         textColor=slate_900,
     )
 
@@ -485,8 +485,8 @@ def build_resume_pdf(
         "RoleRight",
         parent=base_styles["Normal"],
         fontName="Helvetica-Oblique",
-        fontSize=8.25,
-        leading=11.0,
+        fontSize=8.15,
+        leading=10.7,
         textColor=slate_500,
         alignment=2,
     )
@@ -495,8 +495,8 @@ def build_resume_pdf(
         "BulletItem",
         parent=base_styles["Normal"],
         fontName="Helvetica",
-        fontSize=8.15,
-        leading=10.2,
+        fontSize=8.05,
+        leading=9.9,
         textColor=slate_700,
     )
 

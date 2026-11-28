@@ -1,233 +1,277 @@
 /**
- * INTERACTIVE DIAGNOSTIC TERMINAL (js/hero3d.js)
- * Powers the hero obsidian terminal on index.html:
- * - Pre-loaded jacob@omaha:~ status snapshot
- * - Real live DNS & SSL lookups via /api/dns-lookup.php (`dig`, `ssl`)
- * - Simulated Snowflake/Mode SQL payload check (`sql`), `heyyo`, `horse`, `carl`, `help`, `clear`
+ * INTERACTIVE "5:45 PM CHAOS -> CALM" TACTILE DESK BOARD (js/hero3d.js)
+ * Inspired by tactile storyboards on killerportfolio.com:
+ * - 3 interactive desk states: Rush -> Calm & Sorted -> Team Guide
+ * - Tactile card spotlighting + HTML5 Canvas connecting pinboard thread
+ * - Opt-in horse reaction sticky note (plus window.toggleJuanMode hook for Carl)
+ * - 100% Strict CSP compliant: CSS classes, data-* attributes, and Canvas 2D only
  */
 
 (function () {
   "use strict";
 
-  function initHeroTerminal() {
-    const outputEl = document.getElementById("term-output");
-    const formEl = document.getElementById("term-form");
-    const inputEl = document.getElementById("term-input");
-    const chips = document.querySelectorAll("[data-term-cmd]");
+  function esc(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
 
-    if (!outputEl || !formEl || !inputEl) return;
+  function initTactileDesk() {
+    const board = document.getElementById("tactile-desk");
+    const stackEl = document.getElementById("desk-cards-stack");
+    const badgeEl = document.getElementById("desk-mode-badge");
+    const captionEl = document.getElementById("desk-mode-caption");
+    const polaroidNoteEl = document.getElementById("desk-polaroid-note");
+    const panelEl = document.getElementById("desk-panel");
+    const nextBtn = document.getElementById("desk-next-btn");
+    const canvas = document.getElementById("desk-canvas");
 
-    let bootTimers = [];
+    const horseBtn = document.getElementById("desk-horse-btn");
+    const horseSticky = document.getElementById("horse-sticky");
+    const horseTitle = document.getElementById("horse-sticky-title");
+    const horseCopy = document.getElementById("horse-sticky-copy");
+    const horseNextBtn = document.getElementById("horse-next-btn");
+    const horseCloseBtn = document.getElementById("horse-close-btn");
 
-    function clearBootTimers() {
-      bootTimers.forEach((t) => clearTimeout(t));
-      bootTimers = [];
-    }
+    if (!board || !stackEl) return;
 
-    function appendLine(text, cls) {
-      const line = document.createElement("div");
-      line.className = cls ? `term-line term-line--enter ${cls}` : "term-line term-line--enter";
-      line.textContent = text;
-      outputEl.appendChild(line);
-      outputEl.scrollTop = outputEl.scrollHeight;
-      return line;
-    }
-
-    function appendBlock(lines, cls) {
-      lines.forEach((l, i) => {
-        if (i === 0) {
-          appendLine(l, cls);
-        } else {
-          const timer = setTimeout(() => appendLine(l, cls), i * 55);
-          bootTimers.push(timer);
-        }
-      });
-    }
-
-    function renderBoot(immediate) {
-      clearBootTimers();
-      outputEl.innerHTML = "";
-      const reduced =
-        immediate ||
-        (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-
-      const steps = [
-        { delay: 0, text: "jacob@omaha:~$ whoami", cls: "term-cmd" },
-        { delay: 130, text: "Jacob Davis · Online Ordering Support Specialist @ DoorDash", cls: "term-out" },
-        { delay: 300, text: "jacob@omaha:~$ status --check", cls: "term-cmd" },
-        { delay: 470, text: "✓ DNS resolved   ✓ SSL valid   ✓ Menu synced   ✓ Top CSAT", cls: "term-ok" },
+    const data = window.PORTFOLIO_DATA || {};
+    const deskModes = (data.hero && data.hero.deskModes) || {};
+    const horseReactions =
+      (data.hero && Array.isArray(data.hero.horseReactions) && data.hero.horseReactions) || [
         {
-          delay: 640,
-          text: "Heyyo! 👋 Click a command chip below or type 'help' to run live diagnostics.",
-          cls: "term-muted"
+          label: "Side-Eye Horse",
+          line: "Watching a domain registrar replace a pizzeria's Friday menu with a parking page at 5:44 PM."
         }
       ];
 
-      if (reduced) {
-        steps.forEach((s) => appendLine(s.text, s.cls));
-        return;
+    const modeOrder = ["rush", "calm", "guide"];
+    const nextLabels = {
+      rush: "Calm the rush →",
+      calm: "Turn into team guide →",
+      guide: "Replay 5:45 PM rush ↻"
+    };
+
+    let currentMode = "rush";
+    let focusIndex = 0;
+    let horseIndex = 0;
+
+    const tabs = Array.from(board.querySelectorAll(".desk-tab[data-mode]"));
+
+    function drawBoardThreads() {
+      if (!canvas || typeof canvas.getContext !== "function") return;
+      const rect = board.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.round(rect.width * dpr);
+      const h = Math.round(rect.height * dpr);
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
       }
 
-      steps.forEach((s) => {
-        const timer = setTimeout(() => appendLine(s.text, s.cls), s.delay);
-        bootTimers.push(timer);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, rect.width, rect.height);
+
+      const polaroid = board.querySelector(".desk-polaroid");
+      const cards = board.querySelectorAll(".desk-card");
+      if (!polaroid || !cards.length) return;
+
+      const pRect = polaroid.getBoundingClientRect();
+      const targetCard = cards[focusIndex] || cards[0];
+      const cRect = targetCard.getBoundingClientRect();
+
+      // Only draw connecting thread when side-by-side on tablet/desktop
+      if (Math.abs(pRect.top - cRect.top) > 190 && rect.width < 520) return;
+
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      let stroke = isDark ? "rgba(52, 211, 153, 0.34)" : "rgba(11, 122, 85, 0.28)";
+      if (currentMode === "rush") {
+        stroke = isDark ? "rgba(252, 165, 165, 0.34)" : "rgba(180, 35, 24, 0.24)";
+      } else if (currentMode === "guide") {
+        stroke = isDark ? "rgba(245, 197, 107, 0.34)" : "rgba(166, 75, 8, 0.26)";
+      }
+
+      const startX = pRect.right - rect.left - 8;
+      const startY = pRect.top - rect.top + pRect.height * 0.42;
+      const endX = cRect.left - rect.left + 4;
+      const endY = cRect.top - rect.top + cRect.height * 0.5;
+
+      ctx.save();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.75;
+      ctx.setLineDash(currentMode === "rush" ? [5, 5] : []);
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.bezierCurveTo(
+        startX + (endX - startX) * 0.45,
+        startY - 12,
+        startX + (endX - startX) * 0.55,
+        endY + 10,
+        endX,
+        endY
+      );
+      ctx.stroke();
+
+      ctx.fillStyle = stroke;
+      ctx.beginPath();
+      ctx.arc(startX, startY, 3.5, 0, Math.PI * 2);
+      ctx.arc(endX, endY, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function renderMode(mode, focusTab) {
+      if (!deskModes[mode]) return;
+      currentMode = mode;
+      const cfg = deskModes[mode];
+
+      board.setAttribute("data-desk-mode", mode);
+      board.setAttribute("data-focus-card", String(focusIndex));
+
+      tabs.forEach((t) => {
+        const active = t.getAttribute("data-mode") === mode;
+        t.setAttribute("aria-selected", String(active));
+        t.setAttribute("tabindex", active ? "0" : "-1");
+        if (active && panelEl) {
+          panelEl.setAttribute("aria-labelledby", t.id);
+        }
+        if (active && focusTab) {
+          t.focus();
+        }
+      });
+
+      if (badgeEl) badgeEl.textContent = cfg.badge || "";
+      if (captionEl) captionEl.textContent = cfg.caption || "";
+      if (polaroidNoteEl) polaroidNoteEl.textContent = cfg.polaroidNote || "";
+      if (nextBtn) nextBtn.textContent = nextLabels[mode] || "Next stage →";
+
+      stackEl.innerHTML = (cfg.cards || [])
+        .map(
+          (c, idx) => `
+          <button type="button" class="desk-card" data-card-idx="${idx}" aria-pressed="${idx === focusIndex}">
+            <div class="desk-card-top">
+              <span class="desk-card-tag">${esc(c.tag)}</span>
+            </div>
+            <div class="desk-card-title">${esc(c.title)}</div>
+            <p class="desk-card-body">${esc(c.body)}</p>
+            <div class="desk-card-foot">${esc(c.foot)}</div>
+          </button>`
+        )
+        .join("");
+
+      Array.from(stackEl.querySelectorAll(".desk-card")).forEach((cardBtn) => {
+        cardBtn.addEventListener("click", () => {
+          focusIndex = Number(cardBtn.getAttribute("data-card-idx") || 0);
+          board.setAttribute("data-focus-card", String(focusIndex));
+          Array.from(stackEl.querySelectorAll(".desk-card")).forEach((b, i) => {
+            b.setAttribute("aria-pressed", String(i === focusIndex));
+          });
+          window.requestAnimationFrame(drawBoardThreads);
+        });
+      });
+
+      window.requestAnimationFrame(drawBoardThreads);
+    }
+
+    tabs.forEach((tab, idx) => {
+      tab.addEventListener("click", () => {
+        renderMode(tab.getAttribute("data-mode"), false);
+      });
+
+      tab.addEventListener("keydown", (e) => {
+        if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+        e.preventDefault();
+        let nextIdx = idx;
+        if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+        if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+        if (e.key === "Home") nextIdx = 0;
+        if (e.key === "End") nextIdx = tabs.length - 1;
+        renderMode(tabs[nextIdx].getAttribute("data-mode"), true);
+      });
+    });
+
+    if (nextBtn) {
+      nextBtn.addEventListener("click", () => {
+        const nextMode = modeOrder[(modeOrder.indexOf(currentMode) + 1) % modeOrder.length];
+        renderMode(nextMode, false);
       });
     }
 
-    async function runDnsCommand(mode, rawDomain) {
-      const domain =
-        (rawDomain || "jacobdavis.tech")
-          .replace(/^https?:\/\//i, "")
-          .split("/")[0]
-          .trim() || "jacobdavis.tech";
-      const pending = appendLine(`Querying /api/dns-lookup.php for ${domain}...`, "term-muted");
+    function updateHorseNote() {
+      const item = horseReactions[horseIndex % horseReactions.length];
+      if (horseTitle) horseTitle.textContent = `🐴 ${item.label}`;
+      if (horseCopy) horseCopy.textContent = item.line;
+    }
 
-      try {
-        const res = await fetch(`/api/dns-lookup.php?domain=${encodeURIComponent(domain)}`);
-        const data = await res.json();
-        if (!res.ok || data.error) {
-          pending.textContent = `⚠ ${data.error || "Live lookup requires PHP hosting (Bluehost)."}`;
-          pending.className = "term-line term-line--enter term-warn";
-          return;
-        }
+    function setHorseOpen(open, restoreFocus) {
+      if (!horseSticky || !horseBtn) return;
+      horseSticky.hidden = !open;
+      horseBtn.setAttribute("aria-expanded", String(open));
+      if (open) {
+        updateHorseNote();
+      } else if (restoreFocus) {
+        horseBtn.focus();
+      }
+      window.requestAnimationFrame(drawBoardThreads);
+    }
 
-        pending.remove();
-        const recs = data.records || {};
-        const ssl = data.ssl || {};
-
-        if (mode === "ssl") {
-          appendLine(`TLS Handshake (${domain}:443):`, "term-ok");
-          appendLine(
-            `  Status : ${ssl.valid ? "✓ Valid" : "✕ Invalid / Not Found"}`,
-            ssl.valid ? "term-out" : "term-warn"
-          );
-          if (ssl.issuer) appendLine(`  Issuer : ${ssl.issuer}`, "term-out");
-          if (ssl.validTo) appendLine(`  Expires: ${ssl.validTo}`, "term-out");
+    if (horseBtn && horseSticky) {
+      horseBtn.addEventListener("click", () => {
+        if (horseSticky.hidden) {
+          setHorseOpen(true, false);
         } else {
-          const a = (recs.A || []).slice(0, 2).map((r) => r.ip || r.target || r).join(", ") || "—";
-          const ns = (recs.NS || []).slice(0, 2).map((r) => r.target || r).join(", ") || "—";
-          const mx = (recs.MX || []).slice(0, 2).map((r) => r.target || r).join(", ") || "—";
-          appendLine(`Authoritative DNS (${domain}):`, "term-ok");
-          appendLine(`  A  : ${a}`, "term-out");
-          appendLine(`  NS : ${ns}`, "term-out");
-          appendLine(`  MX : ${mx}`, "term-out");
+          horseIndex = (horseIndex + 1) % horseReactions.length;
+          updateHorseNote();
         }
-      } catch (_err) {
-        pending.textContent = "⚠ Live lookup unavailable in local preview — works live on jacobdavis.tech/tools!";
-        pending.className = "term-line term-line--enter term-warn";
-      }
-    }
-
-    function runCommand(raw) {
-      const trimmed = raw.trim();
-      if (!trimmed) return;
-
-      clearBootTimers();
-      const parts = trimmed.split(/\s+/);
-      const cmd = parts[0].toLowerCase();
-      const arg = parts.slice(1).join(" ");
-
-      if (cmd === "clear" || cmd === "cls") {
-        renderBoot(true);
-        return;
-      }
-
-      appendLine(`jacob@omaha:~$ ${trimmed}`, "term-cmd");
-
-      if (cmd === "help" || cmd === "?") {
-        appendBlock(
-          [
-            "Available commands:",
-            "  dig [domain]   Run live DNS lookup (default: jacobdavis.tech)",
-            "  ssl [domain]   Inspect live port 443 TLS certificate",
-            "  sql            Inspect sample Snowflake menu ingestion JSON",
-            "  heyyo          Say hi + Culture Committee note",
-            "  horse          🐴 Check on the rooftop CNAME",
-            "  carl           Open Carl AI support chat",
-            "  clear          Reset terminal"
-          ],
-          "term-out"
-        );
-      } else if (cmd === "dig") {
-        runDnsCommand("dig", arg || "jacobdavis.tech");
-      } else if (cmd === "ssl") {
-        runDnsCommand("ssl", arg || "jacobdavis.tech");
-      } else if (cmd === "sql") {
-        appendBlock(
-          [
-            "SELECT location_id, status, payload:menu_sync FROM menu_ingestion LIMIT 1;",
-            '-> { "location_id": "unit_04", "status": 200, "menu_sync": "OK", "modifiers": "valid" }'
-          ],
-          "term-ok"
-        );
-      } else if (cmd === "heyyo" || cmd === "hi" || cmd === "hello") {
-        appendBlock(
-          [
-            "Heyyo! 👋 Good to see you here.",
-            "Fun fact: I open work cases with 'Heyyo!' + a GIF, and co-lead Culture Committee before department-wide MSO training."
-          ],
-          "term-out"
-        );
-      } else if (cmd === "horse") {
-        const reactions = [
-          [
-            "🐴 [Reaction: Side-Eye Horse]",
-            "  Me watching a registrar overwrite a working CNAME",
-            "  with a default parking page 10 minutes before lunch."
-          ],
-          [
-            "🐴 [Reaction: Awkward Tooth-Grin Horse]",
-            "  Opening an escalated ticket with 'Heyyo!' and a GIF",
-            "  before diving into the Snowflake JSON payload."
-          ],
-          [
-            "🐴 [Reaction: Staring Into Your Soul Horse]",
-            "  Waiting for DNS TTL 86400 to expire on a Friday at 4:55 PM."
-          ],
-          [
-            "🐴 [Reaction: Horse in a Suit]",
-            "  Logging into Culture Committee before department-wide MSO training."
-          ]
-        ];
-        window._horseIdx = ((window._horseIdx || 0) + 1) % reactions.length;
-        appendBlock(reactions[window._horseIdx], "term-gold");
-      } else if (cmd === "carl") {
-        const fab = document.getElementById("ai-assistant-fab");
-        const drawer = document.getElementById("ai-assistant-drawer");
-        if (fab && drawer && !drawer.classList.contains("open")) {
-          fab.click();
-        }
-        appendLine("Opened Carl in the bottom right! 👋", "term-ok");
-      } else if (cmd === "whoami") {
-        appendLine("Jacob Davis · Online Ordering Support Specialist @ DoorDash (Omaha, NE)", "term-out");
-      } else {
-        appendLine(`command not found: ${cmd}. Try 'help', 'dig jacobdavis.tech', 'ssl', 'sql', or 'horse'.`, "term-warn");
-      }
-    }
-
-    chips.forEach((chip) => {
-      chip.addEventListener("click", () => {
-        const cmd = chip.getAttribute("data-term-cmd");
-        if (!cmd) return;
-        chip.classList.add("is-active");
-        setTimeout(() => chip.classList.remove("is-active"), 260);
-        runCommand(cmd);
       });
+    }
+
+    if (horseNextBtn) {
+      horseNextBtn.addEventListener("click", () => {
+        horseIndex = (horseIndex + 1) % horseReactions.length;
+        updateHorseNote();
+      });
+    }
+
+    if (horseCloseBtn) {
+      horseCloseBtn.addEventListener("click", () => setHorseOpen(false, true));
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && horseSticky && !horseSticky.hidden) {
+        setHorseOpen(false, true);
+      }
     });
 
-    formEl.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const val = inputEl.value;
-      inputEl.value = "";
-      runCommand(val);
-    });
+    // Support Carl's optional easter-egg trigger cleanly
+    window.toggleJuanMode = function (enabled) {
+      setHorseOpen(Boolean(enabled), false);
+      if (enabled) {
+        board.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    };
 
-    renderBoot(false);
+    if (sessionStorage.getItem("juan_pending") === "1") {
+      sessionStorage.removeItem("juan_pending");
+      setHorseOpen(true, false);
+    }
+
+    window.addEventListener("resize", () => window.requestAnimationFrame(drawBoardThreads));
+    document.addEventListener("jd:themechange", () => window.requestAnimationFrame(drawBoardThreads));
+
+    renderMode("rush", false);
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initHeroTerminal);
+    document.addEventListener("DOMContentLoaded", initTactileDesk);
   } else {
-    initHeroTerminal();
+    initTactileDesk();
   }
 })();

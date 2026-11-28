@@ -3,14 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Projects &amp; Lab Builds | Jacob Davis</title>
-  <meta name="description" content="Systems support tooling, diagnostics, and portfolio lab builds by Jacob Davis." />
-  <meta name="theme-color" content="#060a08" />
+  <title>Workshop &amp; Notes | Jacob Davis</title>
+  <meta name="description" content="How jacobdavis.tech was built—from plain-English website health checks and visual Scribe team playbooks to single-source resume publishing." />
+  <meta name="theme-color" content="#f7f3ea" />
+  <script src="/js/theme-init.js?v=20261128a"></script>
   <link rel="canonical" href="https://jacobdavis.tech/projects" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&amp;family=Instrument+Serif:ital@0;1&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css?v=20261114a" />
+  <link rel="stylesheet" href="/css/styles.css?v=20261128a" />
 </head>
 <body data-page="projects">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -18,20 +19,25 @@
   <header class="site-header" id="top-nav" data-header>
     <div class="container nav-inner">
       <a href="/" class="brand-link" aria-label="Jacob Davis — home">
-        <img src="/assets/jacob-davis.png" alt="" class="brand-avatar" width="38" height="38" />
+        <img src="/assets/jacob-davis.png" alt="" class="brand-avatar" width="36" height="36" />
         <span>Jacob Davis</span>
+        <span class="brand-place">Omaha, NE</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
-        <a href="/#story" class="nav-link">Story</a>
-        <a href="/#work" class="nav-link">Case Studies</a>
-        <a href="/tools" class="nav-link">DNS Tool</a>
+        <a href="/#work" class="nav-link">Stories</a>
+        <a href="/#story" class="nav-link">How I Show Up</a>
+        <a href="/#experience" class="nav-link">Journey</a>
+        <a href="/tools" class="nav-link">Site Checkup</a>
         <a href="/resume" class="nav-link">Resume</a>
-        <a href="/#contact" class="nav-link">Contact</a>
       </nav>
 
       <div class="nav-actions">
-        <a href="/assets/Jacob_Davis_Resume.pdf" download="Jacob_Davis_Resume.pdf" class="btn btn-primary btn-sm">Download PDF</a>
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch color theme" aria-pressed="false">
+          <span class="theme-label-dark">🌙 Night</span>
+          <span class="theme-label-light">☀️ Paper</span>
+        </button>
+        <a href="/tools" class="btn btn-primary btn-sm hide-md">Check a Website</a>
         <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="mobile-nav" aria-label="Open menu" data-menu-toggle>
           <span></span><span></span><span></span>
         </button>
@@ -40,22 +46,23 @@
   </header>
 
   <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile" hidden>
-    <a href="/">Portfolio</a>
-    <a href="/#work">Case Studies</a>
-    <a href="/tools">DNS Tool</a>
-    <a href="/resume">Resume</a>
-    <a href="/#contact">Contact</a>
-    <a href="/assets/Jacob_Davis_Resume.pdf" download="Jacob_Davis_Resume.pdf" class="btn btn-primary">Download PDF</a>
+    <a href="/">Portfolio Home</a>
+    <a href="/#work">Rescue Stories</a>
+    <a href="/#story">How I Show Up</a>
+    <a href="/#experience">Career Journey</a>
+    <a href="/tools">Website Checkup</a>
+    <a href="/resume">Living Resume</a>
+    <a href="/#contact" class="btn btn-primary">Say Heyyo →</a>
   </nav>
 
   <main id="main">
     <section class="subpage-hero">
       <div class="container">
-        <div class="breadcrumb"><a href="/">Home</a> <span>/</span> <span>Projects</span></div>
-        <span class="script-eyebrow">in the workshop</span>
-        <h1 class="display hero-title">Projects &amp; <em>Lab Builds</em></h1>
+        <div class="breadcrumb"><a href="/">Home</a> <span>/</span> <span>Workshop &amp; Notes</span></div>
+        <span class="eyebrow-note">Behind the curtain · Real tools, zero fluff</span>
+        <h1 class="display hero-title">Workshop &amp; <em>Workflow Notes</em></h1>
         <p class="hero-lead">
-          Clearing the workbench for a new slate of portfolio builds. In the meantime, check out my live DNS &amp; SSL diagnostic suite or step through real production case studies on the main portfolio.
+          Instead of filling this page with imaginary demo apps, here is an honest look at the real tools powering <strong>jacobdavis.tech</strong> today—plus space saved on the workbench for upcoming support workflow notes.
         </p>
       </div>
     </section>
@@ -71,29 +78,33 @@
     <div class="container">
       <div class="footer-grid">
         <div class="footer-brand">
-          <a href="/" class="brand-link"><img src="/assets/jacob-davis.png" alt="" class="brand-avatar" width="38" height="38" /><span>Jacob Davis</span></a>
-          <p>Online Ordering Support Specialist · DNS &amp; SSL, SQL, API &amp; POS diagnostics. Omaha, NE.</p>
+          <a href="/" class="brand-link">
+            <img src="/assets/jacob-davis.png" alt="" class="brand-avatar" width="36" height="36" />
+            <span>Jacob Davis</span>
+          </a>
+          <p>Online Ordering Support Specialist · Calm Friday-rush problem solver, Scribe guide author &amp; Culture Committee co-lead in Omaha, NE.</p>
         </div>
         <div class="footer-col">
-          <h4>Explore</h4>
+          <h4>Portfolio</h4>
           <ul>
-            <li><a href="/">Portfolio</a></li>
-            <li><a href="/#work">Case Studies</a></li>
-            <li><a href="/#experience">Experience</a></li>
+            <li><a href="/">Home</a></li>
+            <li><a href="/#work">Rescue Stories</a></li>
+            <li><a href="/#story">How I Show Up</a></li>
+            <li><a href="/#experience">Career Journey</a></li>
           </ul>
         </div>
         <div class="footer-col">
-          <h4>Pages</h4>
+          <h4>Explore More</h4>
           <ul>
-            <li><a href="/resume">Living Resume</a></li>
-            <li><a href="/tools">DNS &amp; SSL Tool</a></li>
-            <li><a href="/projects">Projects</a></li>
+            <li><a href="/tools">Website Checkup Tool</a></li>
+            <li><a href="/resume">Living Resume &amp; PDF</a></li>
+            <li><a href="/projects">Workshop &amp; Notes</a></li>
           </ul>
         </div>
         <div class="footer-col">
           <h4>Connect</h4>
           <ul>
-            <li><a href="mailto:jacobdavissupport@gmail.com">Email</a></li>
+            <li><a href="mailto:jacobdavissupport@gmail.com">Email Jacob</a></li>
             <li><a href="https://www.linkedin.com/in/jacobdavistech" target="_blank" rel="noopener">LinkedIn</a></li>
             <li><a href="https://github.com/ripksp" target="_blank" rel="noopener">GitHub</a></li>
           </ul>
@@ -101,14 +112,14 @@
       </div>
       <div class="footer-bottom">
         <span>&copy; <span data-year>2026</span> Jacob Davis · jacobdavis.tech</span>
-        <span>Omaha, NE · Remote / Hybrid</span>
+        <span>Omaha, NE · Remote</span>
       </div>
     </div>
   </footer>
 
-  <script src="/data/profile.js?v=20261114a"></script>
-  <script src="/js/app.js?v=20261114a"></script>
-  <script src="/js/projects.js?v=20261114a"></script>
-  <script src="/js/assistant.js?v=20261114a"></script>
+  <script src="/data/profile.js?v=20261128a"></script>
+  <script src="/js/app.js?v=20261128a"></script>
+  <script src="/js/projects.js?v=20261128a"></script>
+  <script src="/js/assistant.js?v=20261128a"></script>
 </body>
 </html>

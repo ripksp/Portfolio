@@ -3,14 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Live DNS &amp; SSL Diagnostic Suite | Jacob Davis</title>
-  <meta name="description" content="Real-time authoritative DNS lookup (A, AAAA, CNAME, NS, MX, TXT) and live Port 443 SSL/TLS certificate inspection tool." />
-  <meta name="robots" content="noindex, nofollow" />
-  <meta name="theme-color" content="#060a08" />
+  <title>Plain-English Website Checkup | Jacob Davis</title>
+  <meta name="description" content="Check if any restaurant or team website is reachable, secure, and email-ready in plain human English—with full DNS and SSL records tucked neatly underneath." />
+  <meta name="theme-color" content="#f7f3ea" />
+  <script src="/js/theme-init.js?v=20261128a"></script>
+  <link rel="canonical" href="https://jacobdavis.tech/tools" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&amp;family=Instrument+Serif:ital@0;1&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css?v=20261114a" />
+  <link rel="stylesheet" href="/css/styles.css?v=20261128a" />
 </head>
 <body data-page="tools">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -18,20 +19,25 @@
   <header class="site-header" id="top-nav" data-header>
     <div class="container nav-inner">
       <a href="/" class="brand-link" aria-label="Jacob Davis — home">
-        <img src="/assets/jacob-davis.png" alt="" class="brand-avatar" width="38" height="38" />
+        <img src="/assets/jacob-davis.png" alt="" class="brand-avatar" width="36" height="36" />
         <span>Jacob Davis</span>
+        <span class="brand-place">Omaha, NE</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
-        <a href="/#story" class="nav-link">Story</a>
-        <a href="/projects" class="nav-link">Projects</a>
-        <a href="/tools" class="nav-link is-active" aria-current="page">DNS Tool</a>
+        <a href="/#work" class="nav-link">Stories</a>
+        <a href="/#story" class="nav-link">How I Show Up</a>
+        <a href="/#experience" class="nav-link">Journey</a>
+        <a href="/tools" class="nav-link is-active" aria-current="page">Site Checkup</a>
         <a href="/resume" class="nav-link">Resume</a>
-        <a href="/#contact" class="nav-link">Contact</a>
       </nav>
 
       <div class="nav-actions">
-        <a href="/assets/Jacob_Davis_Resume.pdf" download="Jacob_Davis_Resume.pdf" class="btn btn-primary btn-sm">Download PDF</a>
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch color theme" aria-pressed="false">
+          <span class="theme-label-dark">🌙 Night</span>
+          <span class="theme-label-light">☀️ Paper</span>
+        </button>
+        <a href="/#contact" class="btn btn-primary btn-sm hide-md">Say Heyyo</a>
         <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="mobile-nav" aria-label="Open menu" data-menu-toggle>
           <span></span><span></span><span></span>
         </button>
@@ -40,69 +46,111 @@
   </header>
 
   <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile" hidden>
-    <a href="/">Portfolio</a>
-    <a href="/projects">Projects</a>
-    <a href="/tools">DNS Tool</a>
-    <a href="/resume">Resume</a>
-    <a href="/#contact">Contact</a>
-    <a href="/assets/Jacob_Davis_Resume.pdf" download="Jacob_Davis_Resume.pdf" class="btn btn-primary">Download PDF</a>
+    <a href="/">Portfolio Home</a>
+    <a href="/#work">Rescue Stories</a>
+    <a href="/#story">How I Show Up</a>
+    <a href="/#experience">Career Journey</a>
+    <a href="/tools">Website Checkup</a>
+    <a href="/resume">Living Resume</a>
+    <a href="/#contact" class="btn btn-primary">Say Heyyo →</a>
   </nav>
 
   <main id="main">
     <section class="subpage-hero">
       <div class="container">
-        <div class="breadcrumb"><a href="/">Home</a> <span>/</span> <span>DNS &amp; SSL Tool</span></div>
-        <span class="script-eyebrow">live diagnostics</span>
-        <h1 class="display hero-title">Live DNS &amp; <em>SSL Inspector</em></h1>
+        <div class="breadcrumb"><a href="/">Home</a> <span>/</span> <span>Website Checkup</span></div>
+        <span class="eyebrow-note">Friendly answers first · Nerdy receipts underneath</span>
+        <h1 class="display hero-title">Plain-English <em>Website Checkup</em></h1>
         <p class="hero-lead">
-          Query real-time authoritative DNS records (<code>A</code>, <code>AAAA</code>, <code>CNAME</code>, <code>NS</code>, <code>MX</code>, <code>TXT</code>) and inspect live port 443 TLS/SSL certificate chains via <code>/api/dns-lookup.php</code>.
+          When a restaurant owner asks why their ordering site feels broken, handing them a wall of server codes never helps. This live tool checks any public domain and translates what's happening into three calm, human answers—with raw technical records ready whenever you need them.
         </p>
       </div>
     </section>
 
     <section class="subpage-section">
       <div class="container">
+        <!-- 1. Live Plain-English Checkup Panel -->
         <article class="panel">
           <form class="form-row" id="dns-lookup-form">
-            <label for="dns-domain-input" class="visually-hidden">Domain name</label>
-            <input type="text" class="text-input" id="dns-domain-input" value="jacobdavis.tech" placeholder="Enter domain (e.g. jacobdavis.tech)" required />
-            <button type="submit" class="btn btn-primary" id="dns-run-btn">Run Live Audit</button>
+            <label for="dns-domain-input" class="visually-hidden">Website domain name</label>
+            <input type="text" class="text-input" id="dns-domain-input" value="jacobdavis.tech" placeholder="Enter a domain (e.g. jacobdavis.tech)" required autocomplete="off" spellcheck="false" />
+            <button type="submit" class="btn btn-primary" id="dns-run-btn">Check Website</button>
+            <button type="button" class="btn btn-secondary" data-quick-domain="jacobdavis.tech">jacobdavis.tech</button>
             <button type="button" class="btn btn-secondary" data-quick-domain="doordash.com">doordash.com</button>
-            <button type="button" class="btn btn-secondary" data-quick-domain="github.com">github.com</button>
+            <button type="button" class="btn btn-secondary" data-quick-domain="toasttab.com">toasttab.com</button>
           </form>
 
           <div class="dns-status">
-            <span class="status-pill" id="dns-status-pill">Ready to query /api/dns-lookup.php</span>
+            <span class="status-pill" id="dns-status-pill">Ready to check website health</span>
             <span class="dns-timing" id="dns-timing"></span>
           </div>
 
-          <div class="grid-2">
-            <div>
-              <h2 class="table-title">Authoritative DNS Records</h2>
-              <table class="dns-record-table" id="dns-records-table">
-                <tbody>
-                  <tr><th>Status</th><td>Enter a domain above and click <strong>Run Live Audit</strong>.</td></tr>
-                </tbody>
-              </table>
+          <div class="health-grid" id="human-health-grid" aria-live="polite">
+            <div class="health-card" data-health="good">
+              <span class="health-badge">1 · Reachability</span>
+              <h2 class="health-title">Can customers reach the site?</h2>
+              <p class="health-copy">Checking whether this web address points cleanly to a live storefront...</p>
             </div>
-
-            <div>
-              <h2 class="table-title">SSL / TLS Handshake (Port 443)</h2>
-              <table class="dns-record-table" id="ssl-cert-table">
-                <tbody>
-                  <tr><th>Certificate</th><td>Awaiting live TLS handshake check...</td></tr>
-                </tbody>
-              </table>
+            <div class="health-card" data-health="good">
+              <span class="health-badge">2 · Security Lock</span>
+              <h2 class="health-title">Is the browser padlock healthy?</h2>
+              <p class="health-copy">Checking whether visitors see a trusted HTTPS lock with no scary warnings...</p>
+            </div>
+            <div class="health-card" data-health="good">
+              <span class="health-badge">3 · Team Email</span>
+              <h2 class="health-title">Where does staff email go?</h2>
+              <p class="health-copy">Checking mail routing and sender safety so receipts stay out of spam...</p>
             </div>
           </div>
+
+          <details class="tech-drawer" id="raw-records-drawer">
+            <summary>
+              <span>Peek under the hood: Raw DNS records &amp; TLS handshake details</span>
+              <span class="chev" aria-hidden="true">▾</span>
+            </summary>
+            <div class="tech-drawer-body">
+              <div class="grid-2">
+                <div>
+                  <h3 class="table-title">Authoritative DNS Records</h3>
+                  <table class="dns-record-table" id="dns-records-table">
+                    <tbody>
+                      <tr><th>Status</th><td>Running initial check...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div>
+                  <h3 class="table-title">SSL / TLS Handshake (Port 443)</h3>
+                  <table class="dns-record-table" id="ssl-cert-table">
+                    <tbody>
+                      <tr><th>Certificate</th><td>Awaiting TLS handshake check...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </details>
         </article>
 
-        <div class="panel">
-          <span class="mono-eyebrow">Reference scenarios</span>
-          <h2 class="panel-title">Common Production Escalations</h2>
-          <p class="panel-sub">Real-world domain, SSL, webhook, and POS network triage patterns this tool helps verify.</p>
-          <div class="grid-2" id="outage-scenarios-grid"></div>
-        </div>
+        <!-- 2. Interactive Before / After Walkthroughs -->
+        <article class="panel">
+          <span class="mono-eyebrow">Interactive before &amp; after</span>
+          <h2 class="panel-title">See how tiny hidden snags block Friday orders</h2>
+          <p class="panel-sub">
+            Toggle between the "Before" snag and the "After" fix to see how a confusing error translates into a simple human solution.
+          </p>
+          <div class="grid-2" id="sandboxes-grid"></div>
+        </article>
+
+        <!-- 3. Visual Scribe-Style Team Playbooks -->
+        <article class="panel">
+          <span class="mono-eyebrow">Team enablement · Visual Scribe guides</span>
+          <h2 class="panel-title">Playbooks written so twenty teammates win next time</h2>
+          <p class="panel-sub">
+            Whenever I solve a tricky launch or menu mystery, I write down the human tip first and tuck the step-by-step check underneath.
+          </p>
+          <div class="grid-2" id="scribe-guides-grid"></div>
+        </article>
       </div>
     </section>
   </main>
@@ -111,29 +159,33 @@
     <div class="container">
       <div class="footer-grid">
         <div class="footer-brand">
-          <a href="/" class="brand-link"><img src="/assets/jacob-davis.png" alt="" class="brand-avatar" width="38" height="38" /><span>Jacob Davis</span></a>
-          <p>Online Ordering Support Specialist · DNS &amp; SSL, SQL, API &amp; POS diagnostics. Omaha, NE.</p>
+          <a href="/" class="brand-link">
+            <img src="/assets/jacob-davis.png" alt="" class="brand-avatar" width="36" height="36" />
+            <span>Jacob Davis</span>
+          </a>
+          <p>Online Ordering Support Specialist · Calm Friday-rush problem solver, Scribe guide author &amp; Culture Committee co-lead in Omaha, NE.</p>
         </div>
         <div class="footer-col">
-          <h4>Explore</h4>
+          <h4>Portfolio</h4>
           <ul>
-            <li><a href="/">Portfolio</a></li>
-            <li><a href="/#work">Signature Work</a></li>
-            <li><a href="/#experience">Experience</a></li>
+            <li><a href="/">Home</a></li>
+            <li><a href="/#work">Rescue Stories</a></li>
+            <li><a href="/#story">How I Show Up</a></li>
+            <li><a href="/#experience">Career Journey</a></li>
           </ul>
         </div>
         <div class="footer-col">
-          <h4>Pages</h4>
+          <h4>Explore More</h4>
           <ul>
-            <li><a href="/resume">Living Resume</a></li>
-            <li><a href="/projects">Projects</a></li>
-            <li><a href="/tools">DNS &amp; SSL Tool</a></li>
+            <li><a href="/tools">Website Checkup Tool</a></li>
+            <li><a href="/resume">Living Resume &amp; PDF</a></li>
+            <li><a href="/projects">Workshop &amp; Notes</a></li>
           </ul>
         </div>
         <div class="footer-col">
           <h4>Connect</h4>
           <ul>
-            <li><a href="mailto:jacobdavissupport@gmail.com">Email</a></li>
+            <li><a href="mailto:jacobdavissupport@gmail.com">Email Jacob</a></li>
             <li><a href="https://www.linkedin.com/in/jacobdavistech" target="_blank" rel="noopener">LinkedIn</a></li>
             <li><a href="https://github.com/ripksp" target="_blank" rel="noopener">GitHub</a></li>
           </ul>
@@ -141,14 +193,14 @@
       </div>
       <div class="footer-bottom">
         <span>&copy; <span data-year>2026</span> Jacob Davis · jacobdavis.tech</span>
-        <span>Omaha, NE · Remote / Hybrid</span>
+        <span>Omaha, NE · Remote</span>
       </div>
     </div>
   </footer>
 
-  <script src="/data/profile.js?v=20261114a"></script>
-  <script src="/js/app.js?v=20261114a"></script>
-  <script src="/js/tools.js?v=20261114a"></script>
-  <script src="/js/assistant.js?v=20261114a"></script>
+  <script src="/data/profile.js?v=20261128a"></script>
+  <script src="/js/app.js?v=20261128a"></script>
+  <script src="/js/tools.js?v=20261128a"></script>
+  <script src="/js/assistant.js?v=20261128a"></script>
 </body>
 </html>

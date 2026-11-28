@@ -1,7 +1,8 @@
 /**
- * CARL — RELAXED AI SUPPORT AGENT (js/assistant.js)
- * Clean, minimal UI connected to /api/chat.php with multi-turn memory and
- * inline cards for DNS/SSL checks, Skill X-Ray, and Escalating to Jacob.
+ * CARL — WARM, PEOPLE-FIRST SUPPORT SIDEKICK (js/assistant.js)
+ * Connects to /api/chat.php with multi-turn memory, human starter chips,
+ * Escape-to-close focus restoration, fixed lowercase DNS/SSL card schema,
+ * and helpful offline fallback answers when Gemini API isn't configured.
  */
 
 (function () {
@@ -27,6 +28,48 @@
     return `JD-${code}`;
   }
 
+  function localHelpfulReply(text) {
+    const q = text.toLowerCase();
+    if (/check|dns|ssl|healthy|website|domain/i.test(q)) {
+      const m = text.match(/([a-z0-9-]+\.[a-z]{2,})/i);
+      const dom = m ? m[1].toLowerCase() : "jacobdavis.tech";
+      return {
+        reply: `On it! Let's check ${dom} right here—plain-English summary below.`,
+        tool: { name: "run_dns_audit", args: { domain: dom } }
+      };
+    }
+    if (/team|culture|manager|work with|show up/i.test(q)) {
+      return {
+        reply:
+          "Teammates count on Jacob for two things: lowering the room's heart rate when a Friday queue gets loud, and turning tricky fixes into visual Scribe guides so everyone wins next time. He also co-leads Culture Committee sessions at DoorDash and earned Toast's peer-voted 'Lead with Humility' award!"
+      };
+    }
+    if (/friday|story|rush|dinner|restaurant/i.test(q)) {
+      return {
+        reply:
+          "One classic Friday moment: a 4-location restaurant group moved their website right before dinner rush and regulars hit a scary browser security warning. Jacob kept the owner calm in plain English, cleared a leftover address loop behind the scenes, and turned it into a 2-minute launch checklist for the whole team!"
+      };
+    }
+    if (/note|escalate|email|contact|message|reach/i.test(q)) {
+      return {
+        reply:
+          "Happy to pass a note straight to Jacob! Fill out the quick card below or email jacobdavissupport@gmail.com anytime.",
+        tool: {
+          name: "escalate_to_jacob",
+          args: {
+            reason: "Quick Note for Jacob",
+            priority: "Normal",
+            summary: text
+          }
+        }
+      };
+    }
+    return {
+      reply:
+        "Heyyo! Live AI chat isn't active in this preview environment, so I'm running on local notes—try asking what Jacob is like on a team, hear a Friday-rush story, check jacobdavis.tech, or send Jacob a note at jacobdavissupport@gmail.com!"
+    };
+  }
+
   function createAssistantUI() {
     if (document.getElementById("ai-assistant-fab")) return;
 
@@ -35,9 +78,11 @@
     fab.id = "ai-assistant-fab";
     fab.className = "ai-fab";
     fab.setAttribute("aria-label", "Chat with Carl");
+    fab.setAttribute("aria-expanded", "false");
+    fab.setAttribute("aria-controls", "ai-assistant-drawer");
     fab.innerHTML = `
       <span class="ai-fab-avatar-wrap">
-        <img src="/assets/jacob-davis.png" alt="" class="ai-fab-avatar" width="26" height="26" />
+        <img src="/assets/jacob-davis.png" alt="" class="ai-fab-avatar" width="28" height="28" />
         <span class="ai-online-dot" aria-hidden="true"></span>
       </span>
       <span class="ai-fab-label">Ask Carl</span>
@@ -56,18 +101,24 @@
           </div>
           <div>
             <div class="ai-drawer-title">Carl</div>
-            <div class="ai-drawer-sub">Online</div>
+            <div class="ai-drawer-sub">Jacob's friendly support sidekick</div>
           </div>
         </div>
         <div class="ai-header-actions">
-          <button type="button" class="btn btn-ghost btn-sm" id="ai-reset-btn" title="New conversation">Clear</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="ai-reset-btn" title="Reset chat">Reset</button>
           <button type="button" class="btn btn-secondary btn-sm" id="ai-close-btn">Close</button>
         </div>
       </div>
       <div class="ai-messages" id="ai-messages"></div>
+      <div class="ai-suggestions" id="ai-suggestions" aria-label="Quick prompts">
+        <button type="button" class="ai-chip" data-prompt="What is Jacob like on a team?">What is Jacob like on a team?</button>
+        <button type="button" class="ai-chip" data-prompt="Tell me a Friday dinner rush story">Friday rush story</button>
+        <button type="button" class="ai-chip" data-prompt="Check if jacobdavis.tech is healthy">Check jacobdavis.tech</button>
+        <button type="button" class="ai-chip" data-prompt="Leave a note for Jacob">Leave a note</button>
+      </div>
       <form class="ai-input-form" id="ai-input-form">
         <label for="ai-input-field" class="visually-hidden">Message Carl</label>
-        <input type="text" class="text-input" id="ai-input-field" placeholder="Message Carl..." autocomplete="off" />
+        <input type="text" class="text-input" id="ai-input-field" placeholder="Ask anything in plain English..." autocomplete="off" />
         <button type="submit" class="btn btn-primary btn-sm" id="ai-send-btn">Send</button>
       </form>
     `;
@@ -80,29 +131,53 @@
     const form = document.getElementById("ai-input-form");
     const input = document.getElementById("ai-input-field");
     const messagesEl = document.getElementById("ai-messages");
+    const suggestionsEl = document.getElementById("ai-suggestions");
+
+    function setOpen(open, restoreFocus) {
+      drawer.classList.toggle("open", open);
+      fab.setAttribute("aria-expanded", String(open));
+      if (open) {
+        input.focus();
+      } else if (restoreFocus) {
+        fab.focus();
+      }
+    }
 
     function renderWelcome() {
       messagesEl.innerHTML = "";
-      appendMessage("model", "Heyyo! 👋 I'm Carl. How can I help?");
+      appendMessage(
+        "model",
+        "Heyyo! 👋 I'm Carl. Ask me what Jacob is like on a team, hear a Friday-rush story, or run a plain-English checkup on any website."
+      );
     }
 
     renderWelcome();
 
     fab.addEventListener("click", () => {
-      drawer.classList.toggle("open");
-      if (drawer.classList.contains("open")) {
-        input.focus();
-      }
+      setOpen(!drawer.classList.contains("open"), false);
     });
 
     closeBtn.addEventListener("click", () => {
-      drawer.classList.remove("open");
+      setOpen(false, true);
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && drawer.classList.contains("open")) {
+        setOpen(false, true);
+      }
     });
 
     resetBtn.addEventListener("click", () => {
       chatHistory.length = 0;
       renderWelcome();
       input.focus();
+    });
+
+    suggestionsEl.querySelectorAll("[data-prompt]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const promptText = chip.getAttribute("data-prompt");
+        if (promptText) sendMessage(promptText);
+      });
     });
 
     form.addEventListener("submit", (e) => {
@@ -143,19 +218,17 @@
           })
         });
 
+        const contentType = res.headers.get("content-type") || "";
+        if (!contentType.includes("application/json")) {
+          throw new Error("Static environment");
+        }
+
         const payload = await res.json();
         if (!res.ok || payload.error) {
-          thinkingEl.textContent =
-            payload.error ||
-            "Live chat isn't available right here, but you can still email Jacob at jacobdavissupport@gmail.com or explore the site!";
-          if (/escalate|hire|contact|bug|help/i.test(text)) {
-            appendCard(
-              buildEscalationCard({
-                reason: "Direct Handoff Request",
-                priority: "Hiring",
-                summary: text
-              })
-            );
+          const local = localHelpfulReply(text);
+          thinkingEl.textContent = local.reply;
+          if (local.tool) {
+            handleToolCalls([local.tool], appendMessage, appendCard);
           }
           return;
         }
@@ -169,16 +242,10 @@
           handleToolCalls(payload.tool_calls, appendMessage, appendCard);
         }
       } catch (_err) {
-        thinkingEl.textContent =
-          "Can't reach /api/chat.php in this preview, but you can still reach Jacob at jacobdavissupport@gmail.com!";
-        if (/escalate|hire|contact|bug|help/i.test(text)) {
-          appendCard(
-            buildEscalationCard({
-              reason: "Direct Handoff Request",
-              priority: "Hiring",
-              summary: text
-            })
-          );
+        const local = localHelpfulReply(text);
+        thinkingEl.textContent = local.reply;
+        if (local.tool) {
+          handleToolCalls([local.tool], appendMessage, appendCard);
         }
       }
     }
@@ -186,9 +253,10 @@
 
   function buildEscalationCard(args) {
     const ticketId = randomTicketId();
-    const reason = args.reason || "Handoff to Jacob";
-    const priority = args.priority || "Normal";
-    const summary = args.summary || "Visitor requested follow-up from Jacob Davis.";
+    const reason = args.reason || "Note for Jacob";
+    const rawPriority = String(args.priority || "Normal");
+    const priority = rawPriority.toLowerCase() === "hiring" ? "Escalation" : rawPriority;
+    const summary = args.summary || "Visitor left a note for Jacob Davis.";
 
     const card = document.createElement("div");
     card.className = "ai-ticket-card";
@@ -202,7 +270,7 @@
       <div class="ai-ticket-fields">
         <input type="text" class="text-input ai-ticket-name" placeholder="Your name (optional)" aria-label="Your name" />
         <input type="email" class="text-input ai-ticket-email" placeholder="Your email for Jacob's reply" aria-label="Your email" />
-        <textarea class="text-input ai-ticket-notes" rows="2" placeholder="Extra details..." aria-label="Additional notes"></textarea>
+        <textarea class="text-input ai-ticket-notes" rows="2" placeholder="Anything else to share..." aria-label="Additional notes"></textarea>
       </div>
       <div class="ai-ticket-actions">
         <button type="button" class="btn btn-primary btn-sm ai-ticket-send">Send to Jacob</button>
@@ -222,9 +290,9 @@
 
     function buildPayloadText() {
       return [
-        `Case ID: #${ticketId}`,
+        `Note ID: #${ticketId}`,
         `Priority: ${priority}`,
-        `Reason: ${reason}`,
+        `Topic: ${reason}`,
         `From: ${nameEl.value.trim() || "Portfolio Visitor"} (${emailEl.value.trim() || "No email provided"})`,
         `Summary: ${summary}`,
         notesEl.value.trim() ? `Notes: ${notesEl.value.trim()}` : ""
@@ -282,7 +350,7 @@
           : `✓ Logged #${ticketId} — use Open Email or Copy to send directly.`;
         sendBtn.textContent = data.delivered ? "✓ Sent" : "Logged ✓";
       } catch (_err) {
-        statusEl.textContent = "Offline/preview mode — use Open Email or Copy.";
+        statusEl.textContent = "Preview mode — click Open Email or Copy to reach Jacob directly.";
         sendBtn.disabled = false;
         sendBtn.textContent = "Send to Jacob";
       }
@@ -291,48 +359,74 @@
     return card;
   }
 
-  function buildDnsCard(domain) {
+  function renderDnsCardBody(bodyEl, payload, isOffline) {
+    const recs = payload.records || payload.dns || {};
+    const aList = (recs.a || []).slice(0, 2).map((r) => r.ip).join(", ") || "—";
+    const mxList = (recs.mx || []).slice(0, 2).map((r) => r.target).join(", ") || "—";
+    const nsList = (recs.ns || []).slice(0, 2).map((r) => r.target).join(", ") || "—";
+    const ssl = payload.ssl || {};
+    const sslText =
+      ssl.status === "ACTIVE"
+        ? `✓ Healthy lock (${ssl.issuer || "TLS"}${ssl.days_remaining != null ? ` · ${ssl.days_remaining}d left` : ""})`
+        : `${ssl.status || "NONE"}`;
+
+    bodyEl.innerHTML = `
+      ${isOffline ? '<div class="mono-eyebrow">OFFLINE SNAPSHOT</div>' : ""}
+      <div class="ai-dns-grid">
+        <span><strong>Reachable (A):</strong> ${esc(aList)}</span>
+        <span><strong>Padlock (SSL):</strong> ${esc(sslText)}</span>
+        <span><strong>Email (MX):</strong> ${esc(mxList)}</span>
+        <span><strong>Host (NS):</strong> ${esc(nsList)}</span>
+      </div>
+    `;
+  }
+
+  function buildDnsCard(rawDomain) {
+    const domain = String(rawDomain || "jacobdavis.tech")
+      .trim()
+      .replace(/^https?:\/\//i, "")
+      .split(/[/?#:]/)[0]
+      .toLowerCase();
+
     const card = document.createElement("div");
     card.className = "ai-tool-card";
     card.innerHTML = `
       <div class="ai-tool-head">
-        <span class="mono-eyebrow">DNS &amp; SSL CHECK</span>
+        <span class="mono-eyebrow">WEBSITE CHECKUP</span>
         <span class="ai-tool-domain">${esc(domain)}</span>
       </div>
-      <div class="ai-tool-body">Checking DNS records &amp; TLS...</div>
+      <div class="ai-tool-body">Checking website reachability &amp; security lock...</div>
       <div class="ai-tool-foot">
-        <a href="/tools?domain=${encodeURIComponent(domain)}" class="ai-tool-link">Open full DNS Inspector →</a>
+        <a href="/tools?domain=${encodeURIComponent(domain)}" class="ai-tool-link">Open Plain-English Checkup →</a>
       </div>
     `;
 
     const bodyEl = card.querySelector(".ai-tool-body");
     fetch(`/api/dns-lookup.php?domain=${encodeURIComponent(domain)}`)
-      .then((r) => r.json().then((d) => ({ ok: r.ok, d })))
+      .then((r) => {
+        const ct = r.headers.get("content-type") || "";
+        if (!ct.includes("application/json")) throw new Error("Static preview");
+        return r.json().then((d) => ({ ok: r.ok, d }));
+      })
       .then(({ ok, d }) => {
-        if (!ok || d.error) {
-          bodyEl.textContent = d.error || "Live DNS lookup requires PHP hosting.";
+        if (!ok || d.status !== "success") {
+          bodyEl.textContent = d.message || d.error || "Could not check that domain.";
           return;
         }
-        const recs = d.records || {};
-        const aList = (recs.A || []).slice(0, 2).map((r) => r.ip || r.target || r).join(", ") || "—";
-        const mxList = (recs.MX || []).slice(0, 2).map((r) => r.target || r).join(", ") || "—";
-        const nsList = (recs.NS || []).slice(0, 2).map((r) => r.target || r).join(", ") || "—";
-        const ssl = d.ssl || {};
-        const sslText = ssl.valid
-          ? `Valid (${ssl.issuer || "TLS 1.3"}${ssl.validTo ? ` · exp ${ssl.validTo}` : ""})`
-          : ssl.error || "Not detected / HTTP only";
-
-        bodyEl.innerHTML = `
-          <div class="ai-dns-grid">
-            <span><strong>A:</strong> ${esc(aList)}</span>
-            <span><strong>NS:</strong> ${esc(nsList)}</span>
-            <span><strong>MX:</strong> ${esc(mxList)}</span>
-            <span><strong>SSL:</strong> ${esc(sslText)}</span>
-          </div>
-        `;
+        renderDnsCardBody(bodyEl, d, false);
       })
       .catch(() => {
-        bodyEl.textContent = "Live DNS check unavailable in local preview. Try it at /tools!";
+        const snaps =
+          (window.PORTFOLIO_DATA &&
+            window.PORTFOLIO_DATA.tools &&
+            window.PORTFOLIO_DATA.tools.offlineSnapshots) ||
+          {};
+        const snap = snaps[domain] || snaps["jacobdavis.tech"];
+        if (snap) {
+          renderDnsCardBody(bodyEl, snap, true);
+        } else {
+          bodyEl.textContent = "Live check runs on jacobdavis.tech — click below to open /tools!";
+        }
       });
 
     return card;
@@ -354,10 +448,10 @@
 
     card.innerHTML = `
       <div class="ai-tool-head">
-        <span class="mono-eyebrow">SKILL X-RAY</span>
-        <span class="ai-xray-overall">${esc(args.overallScore || 96)}% Match</span>
+        <span class="mono-eyebrow">TEAM FIT HIGHLIGHT</span>
+        <span class="ai-xray-overall">${esc(args.overallScore || 96)}%</span>
       </div>
-      <div class="ai-tool-domain">${esc(args.targetRole || "Technical Support Role")}</div>
+      <div class="ai-tool-domain">${esc(args.targetRole || "Support & Operations")}</div>
       <div class="ai-xray-list">${rows}</div>
     `;
 
@@ -397,7 +491,7 @@
           work: "/#work",
           experience: "/#experience",
           projects: "/projects",
-          skills: "/#toolkit",
+          skills: "/#experience",
           resume: "/resume",
           tools: "/tools",
           contact: "/#contact"
