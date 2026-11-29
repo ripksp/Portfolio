@@ -14,7 +14,7 @@ if (function_exists('header_remove')) {
 
 header('Content-Type: application/json; charset=UTF-8');
 header('X-Content-Type-Options: nosniff');
-header('X-Frame-Options: SAMEORIGIN');
+header('X-Frame-Options: DENY');
 header('Cache-Control: no-store');
 header('Vary: Origin');
 
@@ -75,6 +75,11 @@ if ($requestMethod !== 'POST') {
     respondAriaJson(405, ['error' => 'Method not allowed. Please use POST.']);
 }
 
+$contentType = $_SERVER['CONTENT_TYPE'] ?? ($_SERVER['HTTP_CONTENT_TYPE'] ?? '');
+if (!is_string($contentType) || stripos($contentType, 'application/json') !== 0) {
+    respondAriaJson(415, ['error' => 'Content-Type must be application/json.']);
+}
+
 // Atomic flock()-protected IP Rate Limiter (Max 15 requests/min per REMOTE_ADDR)
 $rawIp = $_SERVER['REMOTE_ADDR'] ?? '';
 $validatedIp = is_string($rawIp) ? filter_var(trim($rawIp), FILTER_VALIDATE_IP) : false;
@@ -92,6 +97,20 @@ if ($canUseRateDir && function_exists('getmyuid') && @fileowner($rateDir) !== ge
 
 if ($canUseRateDir) {
     @chmod($rateDir, 0700);
+    if (@mt_rand(1, 200) === 1) {
+        $cutoff = time() - 3600;
+        $entries = @scandir($rateDir);
+        if (is_array($entries)) {
+            foreach ($entries as $entry) {
+                if ($entry !== '.' && $entry !== '..' && str_ends_with($entry, '.json')) {
+                    $p = $rateDir . '/' . $entry;
+                    if (is_file($p) && !is_link($p) && (@filemtime($p) ?: $cutoff) < $cutoff) {
+                        @unlink($p);
+                    }
+                }
+            }
+        }
+    }
     $rateLimitFile = $rateDir . '/aria_' . hash('sha256', 'aria:' . $rateKey) . '.json';
     if (!is_link($rateLimitFile)) {
         $fp = @fopen($rateLimitFile, 'c+');
@@ -143,32 +162,53 @@ if ($canUseRateDir) {
 
 $maxBodyBytes = 16384;
 $rawInput = file_get_contents('php://input', false, null, 0, $maxBodyBytes + 1);
-if ($rawInput === false || strlen($rawInput) > $maxBodyBytes || trim($rawInput) === '') {
-    respondAriaJson(400, ['error' => 'Invalid or oversized request payload.']);
+if ($rawInput === false || strlen($rawInput) > $maxBodyBytes || trim($rawInput) === '' || !mb_check_encoding($rawInput, 'UTF-8')) {
+    respondAriaJson(400, ['error' => 'Invalid, non-UTF-8, or oversized request payload.']);
 }
 
-$body = json_decode($rawInput, true);
+$body = json_decode($rawInput, true, 12);
 if (!is_array($body)) {
     respondAriaJson(400, ['error' => 'Malformed JSON body.']);
 }
 
-$message = isset($body['message']) && is_string($body['message']) ? trim($body['message']) : '';
-if ($message === '' || mb_strlen($message) > 1200) {
+$cleanAriaStr = static function ($val, int $maxLen): string {
+    if (!is_string($val) || !mb_check_encoding($val, 'UTF-8')) {
+        return '';
+    }
+    $s = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $val);
+    if ($s === null) {
+        return '';
+    }
+    return mb_substr(trim($s), 0, $maxLen, 'UTF-8');
+};
+
+$message = $cleanAriaStr($body['message'] ?? '', 1201);
+if ($message === '' || mb_strlen($message, 'UTF-8') > 1200) {
     respondAriaJson(400, ['error' => 'Message must be 1 to 1200 characters.']);
 }
 
-$senderName = isset($body['senderName']) && is_string($body['senderName']) ? substr(trim($body['senderName']), 0, 60) : 'Crew';
-$mode = isset($body['mode']) && is_string($body['mode']) ? strtoupper(trim($body['mode'])) : 'CREW_CHAT';
+$senderName = $cleanAriaStr($body['senderName'] ?? '', 60);
+if ($senderName === '') {
+    $senderName = 'Crew';
+}
+$mode = strtoupper($cleanAriaStr($body['mode'] ?? 'CREW_CHAT', 32));
 $tier = isset($body['ariaTier']) && is_numeric($body['ariaTier']) ? max(1, min(4, (int) $body['ariaTier'])) : 1;
-$imperialDate = isset($body['imperialDate']) && is_string($body['imperialDate']) ? substr(trim($body['imperialDate']), 0, 32) : '1105-042';
-$campaignStatus = isset($body['campaignStatus']) && is_string($body['campaignStatus']) ? substr(trim($body['campaignStatus']), 0, 160) : 'Docked — Port Vespera';
+$imperialDate = $cleanAriaStr($body['imperialDate'] ?? '', 32);
+if ($imperialDate === '') {
+    $imperialDate = '1105-042';
+}
+$campaignStatus = $cleanAriaStr($body['campaignStatus'] ?? '', 160);
+if ($campaignStatus === '') {
+    $campaignStatus = 'Docked — Port Vespera';
+}
 $bioAnomalyFlagged = !empty($body['bioAnomalyFlagged']);
 
 $canonFacts = [];
 if (isset($body['canonFacts']) && is_array($body['canonFacts'])) {
     foreach (array_slice($body['canonFacts'], 0, 16) as $fact) {
-        if (is_string($fact) && trim($fact) !== '') {
-            $canonFacts[] = '- ' . substr(trim($fact), 0, 220);
+        $cleanFact = $cleanAriaStr($fact, 220);
+        if ($cleanFact !== '') {
+            $canonFacts[] = '- ' . $cleanFact;
         }
     }
 }
@@ -180,7 +220,7 @@ if (isset($body['history']) && is_array($body['history'])) {
             continue;
         }
         $role = ($entry['role'] ?? '') === 'model' ? 'model' : 'user';
-        $text = isset($entry['text']) && is_string($entry['text']) ? substr(trim($entry['text']), 0, 500) : '';
+        $text = $cleanAriaStr($entry['text'] ?? '', 500);
         if ($text !== '') {
             $history[] = ['role' => $role, 'parts' => [['text' => $text]]];
         }
@@ -229,22 +269,24 @@ VOICE & GUARDRAILS:
 
 {$modeInstruction}
 
-{$tier}
+__ARIA_TIER_PERSONA_PLACEHOLDER__
 PROMPT;
 
-// Replace placeholder with exact tier persona text
+// Replace unique placeholder with exact tier persona text
 $tierText = buildTierPersona($tier);
-$systemInstruction = str_replace("\n{$tier}", "\n{$tierText}", $systemInstruction);
+$systemInstruction = str_replace('__ARIA_TIER_PERSONA_PLACEHOLDER__', $tierText, $systemInstruction);
 $systemInstruction .= "\n\nCURRENT IMPERIAL DATE: {$imperialDate}\nCURRENT SHIP STATUS: {$campaignStatus}\n\nCANON FACT SHEET (HARD TRUTH BOUNDARY):\n{$canonBlock}{$bioBlock}";
 
-// Load Bluehost server-side config
-define('ALLOWED_ACCESS', true);
+// Load Bluehost server-side config safely
+if (!defined('ALLOWED_ACCESS')) {
+    define('ALLOWED_ACCESS', true);
+}
 $configPath = __DIR__ . '/config.php';
 $apiKey = '';
 $model = 'gemini-2.5-flash';
 
-if (file_exists($configPath)) {
-    $cfg = require $configPath;
+if (is_file($configPath) && is_readable($configPath)) {
+    $cfg = @require $configPath;
     if (is_array($cfg)) {
         $apiKey = isset($cfg['gemini_api_key']) && is_string($cfg['gemini_api_key']) ? trim($cfg['gemini_api_key']) : '';
         if (!empty($cfg['model']) && is_string($cfg['model'])) {

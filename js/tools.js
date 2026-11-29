@@ -1,9 +1,10 @@
 /**
- * PLAIN-ENGLISH WEBSITE CHECKUP & TEAM PLAYBOOKS (js/tools.js)
- * - Queries /api/dns-lookup.php and parses exact lowercase records (a, aaaa, cname, ns, mx, txt)
- *   and snake_case ssl fields (status, verified, issuer, subject, valid_from, valid_to, days_remaining, san).
- * - Translates live diagnostics into 3 warm, plain-English health cards first, with raw tables inside
- *   an optional drawer + clearly badged OFFLINE SNAPSHOT fallback if PHP is unreachable.
+ * PLAIN-ENGLISH WEBSITE CHECKUP & UNIFIED WORKBENCH (js/tools.js)
+ * - Queries /api/dns-lookup.php and renders 3 warm human health cards above the fold.
+ * - Renders a unified 2-tab Support Workbench:
+ *   Tab 1: Master-Detail Team Scribe Runbook Binder (4 playbooks)
+ *   Tab 2: Interactive Before & After Snag Inspector (2 sandboxes)
+ * - Honors deep hashes (#scribe-guides-grid, #sop-01..#sop-04, #sandbox-menu, #sandbox-dns).
  */
 
 (function () {
@@ -48,8 +49,8 @@
 
     if (isOfflineSnapshot) {
       pill.className = "status-pill warn";
-      pill.textContent = `OFFLINE SNAPSHOT · ${domain}`;
-      timing.textContent = "Showing saved snapshot (live PHP endpoint runs on jacobdavis.tech)";
+      pill.textContent = `SAVED SNAPSHOT · ${domain}`;
+      timing.textContent = "Live lookup active on jacobdavis.tech";
     } else {
       pill.className = "status-pill";
       pill.textContent = `✓ Checked ${domain}`;
@@ -62,21 +63,21 @@
     const reachBadge = hasWebAddress ? "✓ Front Door Open" : "⚠ Needs Attention";
     const reachCopy = hasWebAddress
       ? cnameList.length > 0
-        ? `Visitors typing ${domain} are smoothly connected to ${cnameList[0].target}. No dead-end address loop detected.`
+        ? `Visitors typing ${domain} connect smoothly to ${cnameList[0].target}. No parked-domain loop detected.`
         : `Visitors typing ${domain} reach a live web server (${aList[0] ? aList[0].ip : aaaaList[0].ipv6}) right away.`
-      : `No active website address (A or CNAME) came back yet—visitors may hit a "site can't be reached" screen.`;
+      : `No active website address (A or CNAME) came back—visitors may hit a "site can't be reached" screen.`;
 
     // 2. Human Health Card: Security Padlock
     const sslActive = ssl.status === "ACTIVE";
     const sslTone = sslActive ? "good" : "warn";
     const daysText =
-      typeof ssl.days_remaining === "number" ? ` (${ssl.days_remaining} days left before auto-renewal)` : "";
+      typeof ssl.days_remaining === "number" ? ` (${ssl.days_remaining}d left)` : "";
     const sslBadge = sslActive ? "✓ Padlock Trusted" : `⚠ ${ssl.status || "No Lock"}`;
     const sslCopy = sslActive
-      ? `Customers see a safe HTTPS security lock issued by ${ssl.issuer || "a trusted authority"}${daysText}—zero scary browser warnings.`
+      ? `Customers see a trusted HTTPS lock from ${ssl.issuer || "a certificate authority"}${daysText}—zero browser warnings.`
       : ssl.status === "EXPIRED"
-        ? `The security lock expired on ${ssl.valid_to || "recently"}, so browsers will warn hungry customers away until renewed.`
-        : `We couldn't verify an active HTTPS security lock on port 443 (${ssl.status || "NONE"}).`;
+        ? `The security lock expired on ${ssl.valid_to || "recently"}, warning hungry customers away until renewed.`
+        : `No active HTTPS security lock answered on port 443 (${ssl.status || "NONE"}).`;
 
     // 3. Human Health Card: Team Email
     const hasMx = mxList.length > 0;
@@ -84,10 +85,10 @@
     const mailTone = hasMx ? "good" : "warn";
     const mailBadge = hasMx ? (hasSpf ? "✓ Email & Spam-Safe" : "✓ Email Routed") : "○ No Mail Server";
     const mailCopy = hasMx
-      ? `Team email routes to ${mxList[0].target}${
-          hasSpf ? ", and sender protection (SPF) is active so order receipts stay out of spam." : "."
+      ? `Staff email routes to ${mxList[0].target}${
+          hasSpf ? " with SPF sender protection active." : "."
         }`
-      : `No email inbox records (MX) are set on ${domain}—totally fine for a redirect domain, or worth checking if staff expect email here.`;
+      : `No inbox records (MX) set on ${domain}—fine for a redirect domain, or worth checking if staff expect mail.`;
 
     healthGrid.innerHTML = `
       <div class="health-card" data-health="${reachTone}">
@@ -107,7 +108,6 @@
       </div>
     `;
 
-    // Raw Technical Tables inside collapsible drawer
     const formatRecs = (arr, fn) =>
       arr && arr.length ? arr.map(fn).join("<br>") : '<span class="muted">None</span>';
 
@@ -148,7 +148,7 @@
       const res = await fetch(`/api/dns-lookup.php?domain=${encodeURIComponent(domain)}`);
       const contentType = res.headers.get("content-type") || "";
       if (!contentType.includes("application/json")) {
-        throw new Error("Non-JSON response in static preview");
+        throw new Error("Non-JSON response");
       }
       const data = await res.json();
 
@@ -175,10 +175,112 @@
         );
       } else if (pill) {
         pill.className = "status-pill warn";
-        pill.textContent = "OFFLINE SNAPSHOT · Live PHP check runs on jacobdavis.tech";
+        pill.textContent = "SAVED SNAPSHOT · Live lookup runs on jacobdavis.tech";
       }
     }
   };
+
+  function renderScribeBinder() {
+    const binder = document.getElementById("scribe-binder");
+    const guides =
+      window.PORTFOLIO_DATA &&
+      window.PORTFOLIO_DATA.tools &&
+      window.PORTFOLIO_DATA.tools.scribeFieldGuides;
+    if (!binder || !Array.isArray(guides) || !guides.length) return null;
+
+    let activeSopIdx = 0;
+
+    binder.innerHTML = `
+      <div class="binder-nav" role="tablist" aria-label="Scribe runbooks">
+        ${guides
+          .map(
+            (g, idx) => `
+          <button
+            type="button"
+            class="binder-nav-btn"
+            role="tab"
+            id="btab-${escapeHtml(g.id)}"
+            data-sop-id="${escapeHtml(g.id)}"
+            data-sop-idx="${idx}"
+            aria-controls="${escapeHtml(g.id)}"
+            aria-selected="${idx === 0 ? "true" : "false"}"
+            tabindex="${idx === 0 ? "0" : "-1"}"
+          >
+            <span class="binder-nav-code">${escapeHtml(g.code.split("//")[0].trim())}</span>
+            <span class="binder-nav-title">${escapeHtml(g.shortTitle || g.title)}</span>
+          </button>`
+          )
+          .join("")}
+      </div>
+      <div class="binder-detail">
+        ${guides
+          .map(
+            (g, idx) => `
+          <article
+            class="binder-sheet"
+            role="tabpanel"
+            id="${escapeHtml(g.id)}"
+            aria-labelledby="btab-${escapeHtml(g.id)}"
+            ${idx === 0 ? "" : "hidden"}
+          >
+            <span class="mono-eyebrow">${escapeHtml(g.code)}</span>
+            <h3 class="binder-sheet-title">${escapeHtml(g.title)}</h3>
+            <p class="health-copy">${escapeHtml(g.humanSummary)}</p>
+            <div class="teammate-tip"><strong>Teammate tip:</strong> ${escapeHtml(g.teammateNote)}</div>
+            <ol class="steps binder-steps">
+              ${(g.steps || [])
+                .map((s) => {
+                  const formatted = escapeHtml(s).replace(/`([^`]+)`/g, "<code>$1</code>");
+                  return `<li><div>${formatted}</div></li>`;
+                })
+                .join("")}
+            </ol>
+          </article>`
+          )
+          .join("")}
+      </div>
+    `;
+
+    const navBtns = Array.from(binder.querySelectorAll(".binder-nav-btn"));
+    const sheets = Array.from(binder.querySelectorAll(".binder-sheet"));
+
+    function selectSop(idx, focusBtn) {
+      activeSopIdx = idx;
+      navBtns.forEach((b, i) => {
+        b.setAttribute("aria-selected", String(i === activeSopIdx));
+        b.setAttribute("tabindex", i === activeSopIdx ? "0" : "-1");
+        if (i === activeSopIdx && focusBtn) b.focus();
+      });
+      sheets.forEach((s, i) => {
+        s.hidden = i !== activeSopIdx;
+      });
+    }
+
+    navBtns.forEach((btn, idx) => {
+      btn.addEventListener("click", () => selectSop(idx, false));
+      btn.addEventListener("keydown", (e) => {
+        if (!["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+        e.preventDefault();
+        let next = idx;
+        if (e.key === "ArrowDown" || e.key === "ArrowRight") next = (idx + 1) % navBtns.length;
+        if (e.key === "ArrowUp" || e.key === "ArrowLeft") next = (idx - 1 + navBtns.length) % navBtns.length;
+        if (e.key === "Home") next = 0;
+        if (e.key === "End") next = navBtns.length - 1;
+        selectSop(next, true);
+      });
+    });
+
+    return {
+      selectById(id) {
+        const foundIdx = guides.findIndex((g) => g.id === id);
+        if (foundIdx >= 0) {
+          selectSop(foundIdx, false);
+          return true;
+        }
+        return false;
+      }
+    };
+  }
 
   function renderSandboxes() {
     const grid = document.getElementById("sandboxes-grid");
@@ -246,31 +348,52 @@
     });
   }
 
-  function renderScribeGuides() {
-    const grid = document.getElementById("scribe-guides-grid");
-    const guides =
-      window.PORTFOLIO_DATA &&
-      window.PORTFOLIO_DATA.tools &&
-      window.PORTFOLIO_DATA.tools.scribeFieldGuides;
-    if (!grid || !Array.isArray(guides)) return;
+  function setupWorkbenchTabs(binderCtrl) {
+    const tabBtns = Array.from(document.querySelectorAll(".wb-tab[data-wb-tab]"));
+    const panelPlaybooks = document.getElementById("wbpanel-playbooks");
+    const panelSandboxes = document.getElementById("wbpanel-sandboxes");
+    if (!tabBtns.length || !panelPlaybooks || !panelSandboxes) return;
 
-    grid.innerHTML = guides
-      .map(
-        (g) => `
-        <article class="sop-card" id="${escapeHtml(g.id)}">
-          <span class="mono-eyebrow">${escapeHtml(g.code)}</span>
-          <h3 class="health-title">${escapeHtml(g.title)}</h3>
-          <p class="health-copy">${escapeHtml(g.humanSummary)}</p>
-          <div class="teammate-tip"><strong>Teammate tip:</strong> ${escapeHtml(g.teammateNote)}</div>
-          <details class="journey-tech-details">
-            <summary>Show step-by-step runbook ▾</summary>
-            <ul class="bullets">
-              ${(g.steps || []).map((s) => `<li>${escapeHtml(s)}</li>`).join("")}
-            </ul>
-          </details>
-        </article>`
-      )
-      .join("");
+    function activateTab(tabKey, focusTab) {
+      tabBtns.forEach((btn) => {
+        const selected = btn.getAttribute("data-wb-tab") === tabKey;
+        btn.setAttribute("aria-selected", String(selected));
+        btn.setAttribute("tabindex", selected ? "0" : "-1");
+        if (selected && focusTab) btn.focus();
+      });
+      panelPlaybooks.hidden = tabKey !== "playbooks";
+      panelSandboxes.hidden = tabKey !== "sandboxes";
+    }
+
+    tabBtns.forEach((btn, idx) => {
+      btn.addEventListener("click", () => activateTab(btn.getAttribute("data-wb-tab"), false));
+      btn.addEventListener("keydown", (e) => {
+        if (!["ArrowRight", "ArrowLeft"].includes(e.key)) return;
+        e.preventDefault();
+        const next = tabBtns[(idx + 1) % tabBtns.length];
+        activateTab(next.getAttribute("data-wb-tab"), true);
+      });
+    });
+
+    function syncHash() {
+      const rawHash = (window.location.hash || "").replace(/^#/, "");
+      if (!rawHash) return;
+      if (rawHash === "sandboxes-grid" || rawHash === "sandbox-menu" || rawHash === "sandbox-dns") {
+        activateTab("sandboxes", false);
+        const el = document.getElementById(rawHash);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else if (rawHash === "scribe-guides-grid" || rawHash.startsWith("sop-")) {
+        activateTab("playbooks", false);
+        if (binderCtrl && rawHash.startsWith("sop-")) {
+          binderCtrl.selectById(rawHash);
+        }
+        const wrap = document.getElementById("scribe-guides-grid");
+        if (wrap) wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    window.addEventListener("hashchange", syncHash);
+    syncHash();
   }
 
   function initTools() {
@@ -289,8 +412,9 @@
       });
     });
 
+    const binderCtrl = renderScribeBinder();
     renderSandboxes();
-    renderScribeGuides();
+    setupWorkbenchTabs(binderCtrl);
 
     const params = new URLSearchParams(window.location.search);
     const initialDomain = params.get("domain") || (input && input.value) || "jacobdavis.tech";

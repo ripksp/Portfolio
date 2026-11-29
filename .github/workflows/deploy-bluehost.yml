@@ -57,10 +57,19 @@ jobs:
             database.rules.json
             *.py
             **/*.py
+            *.sh
+            **/*.sh
+            *.bak
+            **/*.bak
+            *.sql
+            **/*.sql
+            *.jsonl
+            **/*.jsonl
+            *.map
+            **/*.map
             .DS_Store
             **/.DS_Store
             Thumbs.db
             **/Thumbs.db
             *.log
             **/*.log
-

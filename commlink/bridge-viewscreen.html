@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SS AEGIS DAWN // BRIDGE VIEWSCREEN</title>
+  <meta name="robots" content="noindex, nofollow" />
   <style>
     :root {
       --crt-void: #0A0F0A;
@@ -579,6 +580,15 @@
     setInterval(updateClock, 1000);
     updateClock();
 
+    function escHtml(val) {
+      return String(val == null ? "" : val)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
     // --- Render UI ---
     function renderState(data) {
       currentSession = data;
@@ -620,14 +630,14 @@
 
       // Crits
       const critEntries = [
-        ["M-DRIVE", crits.mDrive || 0],
-        ["PWR PLANT", crits.powerPlant || 0],
-        ["SENSORS", crits.sensors || 0],
-        ["WEAPONS", crits.weapons || 0],
-        ["COMPUTER", crits.computer || 0]
+        ["M-DRIVE", Number(crits.mDrive) || 0],
+        ["PWR PLANT", Number(crits.powerPlant) || 0],
+        ["SENSORS", Number(crits.sensors) || 0],
+        ["WEAPONS", Number(crits.weapons) || 0],
+        ["COMPUTER", Number(crits.computer) || 0]
       ];
       critGrid.innerHTML = critEntries.map(([name, lvl]) =>
-        `<div class="crit-item ${lvl > 0 ? "damaged" : ""}"><span>${name}</span><span>LVL ${lvl}</span></div>`
+        `<div class="crit-item ${lvl > 0 ? "damaged" : ""}"><span>${escHtml(name)}</span><span>LVL ${escHtml(lvl)}</span></div>`
       ).join("");
 
       // Side List (Contacts or Anomalies)
@@ -636,14 +646,15 @@
         const lockedId = data.stations?.gunner?.lockedTargetId;
         sideList.innerHTML = contacts.length
           ? contacts.map(([id, c]) => {
+              const safeContact = c && typeof c === "object" ? c : {};
               const lockTag = id === lockedId ? "<span style='color:var(--crt-alert)'>[LOCK] </span>" : "";
-              return `<div style="margin-bottom:6px;">${lockTag}<strong>${c.name}</strong><br/><span style="color:var(--crt-text-dim)">${c.rangeBand} // ${c.transponder || "UNKNOWN"}</span></div>`;
+              return `<div style="margin-bottom:6px;">${lockTag}<strong>${escHtml(safeContact.name || "UNKNOWN")}</strong><br/><span style="color:var(--crt-text-dim)">${escHtml(safeContact.rangeBand || "UNKNOWN")} // ${escHtml(safeContact.transponder || "UNKNOWN")}</span></div>`;
             }).join("")
           : "<div>No radar contacts.</div>";
       } else {
-        const anomalies = orbital.anomalies || [];
+        const anomalies = Array.isArray(orbital.anomalies) ? orbital.anomalies : Object.values(orbital.anomalies || {});
         sideList.innerHTML = anomalies.length
-          ? anomalies.map(a => `<div style="margin-bottom:4px;">• ${a}</div>`).join("")
+          ? anomalies.map(a => `<div style="margin-bottom:4px;">• ${escHtml(a)}</div>`).join("")
           : "<div>No anomalies logged.</div>";
       }
 

@@ -4,11 +4,13 @@
       "$pin": {
         ".read": "auth != null",
         ".write": "auth != null && (!data.exists() || data.child('meta/refereeUid').val() === auth.uid)",
+        ".validate": "$pin.length >= 4 && $pin.length <= 12",
         "meta": {
           ".write": "auth != null && (!data.exists() || data.child('refereeUid').val() === auth.uid || !data.child('refereeUid').exists())"
         },
         "shipState": {
-          ".write": "auth != null"
+          ".write": "auth != null",
+          ".validate": "newData.exists()"
         },
         "stations": {
           "pilot": {
@@ -35,12 +37,18 @@
         "tacticalMap": {
           ".write": "auth != null && root.child('sessions/' + $pin + '/meta/refereeUid').val() === auth.uid"
         },
-        "feed": { ".write": "auth != null" },
-        "comms": { ".read": "auth != null", ".write": "auth != null" }
+        "feed": {
+          ".write": "auth != null && (newData.exists() || root.child('sessions/' + $pin + '/meta/refereeUid').val() === auth.uid)"
+        },
+        "comms": {
+          ".read": "auth != null",
+          ".write": "auth != null && (newData.exists() || root.child('sessions/' + $pin + '/meta/refereeUid').val() === auth.uid)"
+        }
       }
     },
     "campaigns": {
       "$cid": {
+        ".validate": "$cid.length >= 4 && $cid.length <= 48",
         "meta": {
           ".read": "auth != null",
           ".write": "auth != null && (!data.exists() || data.child('refereeUid').val() === auth.uid)"
@@ -54,7 +62,8 @@
         },
         "public": {
           ".read": "auth != null && (root.child('campaigns/' + $cid + '/meta/refereeUid').val() === auth.uid || root.child('campaigns/' + $cid + '/members/' + auth.uid).exists())",
-          ".write": "auth != null && (root.child('campaigns/' + $cid + '/meta/refereeUid').val() === auth.uid || root.child('campaigns/' + $cid + '/members/' + auth.uid).exists())"
+          ".write": "auth != null && (root.child('campaigns/' + $cid + '/meta/refereeUid').val() === auth.uid || root.child('campaigns/' + $cid + '/members/' + auth.uid).exists())",
+          ".validate": "newData.exists()"
         },
         "private": {
           ".read": "auth != null && root.child('campaigns/' + $cid + '/meta/refereeUid').val() === auth.uid",

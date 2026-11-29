@@ -30,9 +30,9 @@ window.PORTFOLIO_DATA = {
   },
 
   hero: {
-    eyebrow: "Online Ordering Support Specialist at DoorDash · Omaha, NE",
+    eyebrow: "Online Ordering Support at DoorDash · Omaha, NE",
     headline: "When technology gets loud, I help people breathe easy again.",
-    lead: "Heyyo! I'm Jacob — an Online Ordering Support Specialist at DoorDash in Omaha, NE. When a local restaurant's website goes sideways ten minutes before the Friday dinner rush, I bring a friendly voice, untangle the snag behind the scenes, and leave behind a simple guide so the whole team wins next time.",
+    lead: "Heyyo! I'm Jacob. When a restaurant's ordering site goes sideways ten minutes before Friday dinner, I bring a steady voice, untangle the snag behind the scenes, and write the playbook so teammates win next time.",
     subheadline: "Calm under Friday-rush pressure, warm on remote teams, and curious until the real fix sticks.",
     deskModes: {
       rush: {
@@ -41,19 +41,19 @@ window.PORTFOLIO_DATA = {
         polaroidNote: "Taking a breath & opening the first chat warmly",
         cards: [
           {
-            id: "card-domain",
-            tag: "URGENT · 4 LOCATIONS",
+            id: "card-app",
+            tag: "URGENT · MOBILE APP",
             tone: "rush",
-            title: "Regulars can't reach our dinner menu!",
-            body: "A restaurant group just moved their website address—and hungry customers are seeing a scary browser security warning instead of checkout.",
-            foot: "Owner on the line · Patio filling up"
+            title: "Branded iOS app says we're closed at 5:45 PM!",
+            body: "Patio tables are full, yet regulars see 'Closed for Dinner' on mobile.",
+            foot: "GM on chat · Friday rush starting"
           },
           {
             id: "card-menu",
             tag: "QUEUE HEATING UP",
             tone: "rush",
-            title: "Two stores show last month's prices",
-            body: "Weekend specials updated in the dining room, but mobile ordering is rejecting dinner combos at checkout.",
+            title: "Weekend family combos fail at checkout",
+            body: "Updated dinner specials reject orders whenever guests pick two sides.",
             foot: "Teammates asking in Slack if it's widespread"
           },
           {
@@ -61,69 +61,69 @@ window.PORTFOLIO_DATA = {
             tag: "PEAK SERVICE",
             tone: "rush",
             title: "Online orders aren't printing on the line",
-            body: "Tablets show orders arriving, yet the kitchen printer goes silent right as Friday service hits full speed.",
+            body: "Tablets show orders arriving, yet the kitchen printer stays silent.",
             foot: "Servers hand-writing tickets"
           }
         ]
       },
       calm: {
         badge: "6:02 PM · CALM & SORTED",
-        caption: "Panic lowered, snags untangled in plain English, dinner orders flowing.",
-        polaroidNote: "Heyyo! Dinner is flowing again across all 4 stores",
+        caption: "Panic lowered, snags untangled, dinner orders flowing.",
+        polaroidNote: "Heyyo! Dinner is flowing across web, app & kitchen",
         cards: [
           {
-            id: "card-domain",
-            tag: "SORTED · ZERO JARGON",
+            id: "card-app",
+            tag: "SORTED · APP LIVE",
             tone: "calm",
-            title: "Lowered the panic in the first 60 seconds",
-            body: "Reassured the owner in plain human English, cleared the leftover web-address loop behind the scenes, and got their green security lock live.",
-            foot: "All 4 storefronts welcoming Friday regulars"
+            title: "Cleared holiday hours overriding Friday dinner",
+            body: "Spotted a leftover holiday-hours override, synced mobile hours, and reassured the GM.",
+            foot: "App orders flowing in under 4 minutes"
           },
           {
             id: "card-menu",
             tag: "TEAM SYNCED",
             tone: "calm",
             title: "Found the sold-out side blocking combos",
-            body: "Spotted one sold-out side dish that still required two picks, fixed the rule with the manager, and gave product engineering a clean summary.",
-            foot: "Mobile & web menus matching in real time"
+            body: "Fixed one sold-out side dish still requiring two picks and shared notes in Slack.",
+            foot: "Web & mobile menus matching cleanly"
           },
           {
             id: "card-kitchen",
             tag: "QUIETLY RELIABLE",
             tone: "calm",
             title: "Gave kitchen printers their own lane",
-            body: "Realized packed patio guest Wi-Fi was crowding out the printers at 6 PM—separated guest phones from kitchen gear for good.",
-            foot: "Zero missed tickets for the rest of the weekend"
+            body: "Separated packed patio guest Wi-Fi from kitchen printers so tickets print instantly.",
+            foot: "Zero missed tickets all weekend"
           }
         ]
       },
       guide: {
-        badge: "MONDAY · SHARED TEAM GUIDE",
-        caption: "One tough Friday fix turned into a visual 3-step shortcut for 20+ teammates.",
-        polaroidNote: "Sharing the Scribe guide before team huddles",
+        badge: "MONDAY · SHARED TEAM PLAYBOOK",
+        caption: "Friday's curveballs turned into 2-minute visual shortcuts for 20+ teammates.",
+        polaroidNote: "Sharing fresh Scribe guides before huddle",
         cards: [
           {
-            id: "card-domain",
-            tag: "STEP 01 · SPOT IT FAST",
+            id: "card-app",
+            tag: "STEP 01 · FAST CHECK",
             tone: "guide",
-            title: "2-minute pre-launch website check",
-            body: "Screenshots showing exactly where hidden old web addresses hide—so any specialist can spot the snag in two minutes flat.",
-            foot: "Saved in shared Scribe playbook"
+            title: "60-second store-hours & override check",
+            body: "Annotated screenshots showing where hidden holiday overrides hide before Friday service.",
+            foot: "Saved in shared Scribe binder"
           },
           {
             id: "card-menu",
-            tag: "STEP 02 · HUMAN REPLY",
+            tag: "STEP 02 · WARM REPLY",
             tone: "guide",
-            title: "Copy-ready, reassuring owner message",
-            body: "Warm, plain-language note explaining what happened and what's fixed—no confusing acronyms forwarded to a busy chef.",
-            foot: "Keeps merchant trust high"
+            title: "Copy-ready, reassuring merchant note",
+            body: "Clear, human update explaining what happened and how to prevent repeat snags.",
+            foot: "Keeps partner trust high"
           },
           {
             id: "card-kitchen",
             tag: "STEP 03 · PAY IT FORWARD",
             tone: "guide",
-            title: "Onboarding shortcut for newer teammates",
-            body: "Dropped into the team channel with a friendly GIF so the next specialist facing the same curveball finishes before lunch.",
+            title: "Onboarding shortcut for newer specialists",
+            body: "Pinned in the team channel so the next person solves it in minutes.",
             foot: "Used across the support queue"
           }
         ]
@@ -131,20 +131,20 @@ window.PORTFOLIO_DATA = {
     },
     horseReactions: [
       {
+        label: "Balcony Horse Energy",
+        line: "A stray setting breaking checkout at 5:44 PM is like spotting a horse on a balcony—nobody knows how it got up there, so you smile, stay calm, and guide it safely down."
+      },
+      {
         label: "Side-Eye Horse",
-        line: "Watching a domain company quietly replace a busy pizzeria's Friday menu with a 'Buy This Website!' page at 5:44 PM."
+        line: "Watching a leftover holiday-hours toggle convince a packed Friday patio that the restaurant is 'Closed Until Tuesday.'"
       },
       {
-        label: "Polite Suit-and-Tie Horse",
-        line: "Showing up to co-lead DoorDash Culture Committee with an icebreaker ready so remote teammates actually get to laugh together."
-      },
-      {
-        label: "Calm Pasture Horse",
-        line: "Staying steady and unhurried on the call while untangling four storefront settings behind the curtain."
+        label: "Suit-and-Tie Horse",
+        line: "Showing up to co-lead Culture Committee with an icebreaker ready so remote teammates actually get to laugh together."
       },
       {
         label: "Proud Clipboard Horse",
-        line: "Turning a weird three-hour mystery into a clean 4-step Scribe visual guide so nobody else has to suffer twice."
+        line: "Turning a weird three-hour mystery into a clean 4-step Scribe guide so nobody on the team has to suffer twice."
       }
     ]
   },
@@ -152,9 +152,8 @@ window.PORTFOLIO_DATA = {
   summary: {
     resumeSummary: "People-first Online Ordering Support Specialist with 8+ years helping restaurant partners, enterprise teams, and neighbors through high-stakes technical moments across SaaS, POS, fintech, and broadband. At DoorDash, pairs calm merchant communication and Culture Committee leadership with custom domain/SSL lifecycles, Snowflake (Mode SQL) menu payload diagnostics, engineering escalations, and visual Scribe SOP runbooks.",
     philosophyParagraphs: [
-      "Heyyo! For the past eight-plus years, my favorite part of support has never been sounding like a textbook—it's that audible sigh of relief when a stressed restaurant owner or teammate realizes someone genuinely has their back.",
-      "On remote teams, energy matters. At DoorDash, I co-lead Culture Committee sessions ahead of department trainings and love breaking the ice with warmth and humor so teammates feel connected instead of siloed. When something breaks, I bring that same steady, ego-free calm—listening carefully, translating tech snags into plain English, and staying curious until the real cause is solved.",
-      "Best of all, I never keep a good fix to myself. Whether I was sitting beside retirees at Omaha's Do Space or writing visual Scribe guides for fellow specialists today, my goal is simple: leave every person calmer and every workflow clearer than I found it."
+      "Eight-plus years in support taught me that the best part of the job is never sounding like a manual—it's that audible sigh of relief when a stressed restaurant owner or teammate realizes someone genuinely has their back.",
+      "On remote queues, warmth is contagious. From kicking off pre-training team icebreakers to turning gnarly fixes into visual Scribe guides, I try to leave every person calmer and every workflow clearer than I found it."
     ]
   },
 
@@ -163,89 +162,89 @@ window.PORTFOLIO_DATA = {
       id: "pillar-calm",
       code: "01 // CALM UNDER PRESSURE",
       title: "Lowering the Room's Heart Rate",
-      description: "When a restaurant's ordering site stalls before dinner or an escalation gets tense, I lead with warmth and steady ownership first—so people feel heard before we touch a single setting.",
-      inPractice: "Earned Toast's peer-nominated \"Lead with Humility Toasty\" Award for staying composed on live dining-room outages and helping teammates through tough calls.",
-      tags: ["De-escalation", "Ego-Free Ownership", "Merchant Empathy"]
+      description: "When an ordering site stalls before dinner or an escalation gets tense, I lead with steady warmth and ownership so people feel heard first.",
+      keepsakeStamp: "Toast · \"Lead with Humility Toasty\" Award · 2022",
+      keepsakeNote: "Peer-voted recognition for composure on live dining-room outages and frontline coaching."
     },
     {
       id: "pillar-culture",
-      code: "02 // REMOTE TEAM ENERGY",
-      title: "Culture Committee Warmth",
-      description: "Remote support queues work better when people actually know and enjoy each other. I co-lead Culture Committee sessions at DoorDash to bring genuine connection, humor, and energy to team gatherings.",
-      inPractice: "Known for opening tough threads with a friendly \"Heyyo!\", celebrating teammates' wins, and keeping morale light when queues get busy.",
-      tags: ["DoorDash Culture Committee", "Psychological Safety", "Team Morale"]
+      code: "02 // REMOTE ENERGY & PLAYBOOKS",
+      title: "Warm Huddles & Shared Shortcuts",
+      description: "Remote queues thrive on real connection and shared notes—I bring levity to team sessions and turn tricky fixes into visual Scribe guides.",
+      keepsakeStamp: "DoorDash · Culture Committee & Scribe Runbooks · 2026",
+      keepsakeNote: "Co-leading pre-training department icebreakers and authoring visual triage playbooks."
     },
     {
       id: "scribe-docs",
-      code: "03 // MULTIPLYING THE TEAM",
-      title: "Leaving Clear Trails Behind",
-      description: "Solving a tricky snag once helps one merchant; turning it into a visual step-by-step Scribe guide helps twenty teammates breeze through it in five minutes next week.",
-      inPractice: "Authored visual onboarding and triage guides at DoorDash and earned two Collaboration & Inclusion Spot Awards at PayPal for sharing repeatable notes.",
-      tags: ["Visual Scribe Guides", "Onboarding Support", "Knowledge Sharing"]
+      code: "03 // CROSS-TEAM COLLABORATION",
+      title: "Generous Behind the Curtain",
+      description: "Whether pairing with a teammate on an edge case or packaging a clean reproduction for engineering, every queue is a team sport.",
+      keepsakeStamp: "PayPal · 2× Collaboration & Inclusion Spot Awards",
+      keepsakeNote: "Recognized twice (2019 & 2020) for helping peers navigate complex disputes and sharing notes."
     },
     {
       id: "dospace",
-      code: "04 // PLAIN-ENGLISH CLARITY",
-      title: "Patience Practiced Offline",
-      description: "Years of volunteering at Omaha's Do Space taught me how to explain tricky technology to anyone—from first-time computer users to busy chefs—with zero condescension or jargon.",
-      inPractice: "Six years hosting Tech Help Tuesdays in Omaha, translating scary error messages into calm, everyday human language.",
-      tags: ["Zero-Jargon Communication", "Omaha Community", "6 Yrs Mentoring"]
+      code: "04 // NEIGHBOR-FIRST PATIENCE",
+      title: "Clarity Practiced Offline",
+      description: "Six years volunteering at Omaha's community tech library taught me how to explain any snag with patience, respect, and everyday clarity.",
+      keepsakeStamp: "Do Space Omaha · 6 Years Volunteer Tech Mentor",
+      keepsakeNote: "Hosted Tech Help Tuesdays (2018–2024) helping neighbors troubleshoot devices and Wi-Fi."
     }
   ],
 
-  /* Three Human Rescue Stories: People-first front + concise nerdy receipt on the flip back */
+  /* Three Human Rescue Stories: Concise human front (~385px) + technical receipt on flip back */
   caseStudies: [
     {
       id: "case-dns",
       organization: "DoorDash · Online Ordering",
-      stamp: "Friday Launch · 4 Locations",
+      stamp: "Friday · 4 Stores",
       category: "Storefront Launch Rescue",
-      title: "Four restaurants, Friday dinner rush, and a locked front door.",
-      humanMoment: "A local restaurant group switched website providers right before the weekend—and suddenly hungry regulars hit a scary security warning instead of the dinner menu.",
-      humanAction: "Kept the owner reassured in plain English, cleared the leftover address loop behind the scenes, and turned the fix into a visual launch checklist for our team.",
-      humanOutcome: "All 4 locations welcomed Friday dinner orders on time—and future launches got a 2-minute pre-check.",
-      problem: "Multi-unit SMB restaurant storefronts hit SSL certificate warnings and menu sync drops across web and white-label mobile apps right after a domain move.",
-      diagnostics: "Audited authoritative DNS (A, CNAME, TXT, MX) and root CAA policies while querying Snowflake via Mode Analytics to verify store UUID mappings and menu sync status.",
-      resolution: "Removed conflicting legacy parking A-records, aligned unproxied edge CNAMEs, authorized Let's Encrypt CAA issuance, and documented a repeatable Scribe SOP.",
-      receiptCode: "DNS: Removed stale parking A-record loop\nTLS: Added CAA allow -> Let's Encrypt active\nSQL: Reconciled 4 storefront_uuid mappings",
+      title: "Four stores, Friday rush, and a locked front door.",
+      humanMoment: "A 4-store group moved web hosts before Friday dinner, and regulars hit a scary security warning.",
+      humanAction: "Kept the owner calm, cleared a leftover address loop, and wrote a 2-minute team launch check.",
+      humanOutcome: "All 4 stores live before peak dinner + shared Scribe guide.",
+      problem: "4 SMB storefronts hit SSL warnings and menu drops after a domain move.",
+      diagnostics: "Audited DNS (A, CNAME, CAA) and Mode SQL store UUID mappings.",
+      resolution: "Cleared stale parking A-record, allowed Let's Encrypt CAA, and wrote a Scribe SOP.",
+      receiptCode: "DNS: Cleared parking A-record loop\nTLS: CAA allow -> Let's Encrypt active",
       metrics: "100% storefront availability restored before peak Friday dinner + shared Scribe launch guide",
-      tags: ["Custom Domains & SSL", "Snowflake SQL", "Scribe Playbook"]
+      tags: ["Domains & SSL", "Snowflake SQL", "Scribe SOP"]
     },
     {
       id: "case-api",
-      organization: "365 Retail Markets · Kiosk Support",
-      stamp: "Lunch Rush · Self-Checkout",
+      organization: "365 Retail Markets · Kiosks",
+      stamp: "Lunch Rush · Checkout",
       category: "Checkout & Partner Trust",
-      title: "Lunch rush at the self-checkout—and cards kept freezing.",
-      humanMoment: "Everyday breakroom shoppers were tapping their cards for lunch, watching the kiosk screen spin, and walking away frustrated with duplicate pending holds.",
-      humanAction: "Gave site managers fast remote relief, partnered with engineering to trace one tiny punctuation quirk in the item list, and cleared the bottleneck across sites.",
-      humanOutcome: "Smooth lunch lines, relieved site operators, and zero repeat card-hold headaches.",
-      problem: "Unattended self-service kiosks intermittently froze on payment authorization screens during peak lunch rush, creating duplicate authorization holds.",
-      diagnostics: "Recovered affected terminals via remote CLI, reconciled local logs against cloud settlement ledgers, and replayed the REST payment payload in Postman.",
-      resolution: "Isolated an unescaped special character in catalog item data causing gateway parsing timeouts on specific card-reader firmware and shipped validation rules.",
-      receiptCode: "CLI: Remote service recovery + log pull\nAPI: Postman replay isolated 504 timeout\nFIX: Input sanitization + ledger reconciliation",
+      title: "Lunch rush self-checkout—and cards kept freezing.",
+      humanMoment: "Breakroom shoppers tapped cards for lunch, watched kiosks spin, and left with duplicate holds.",
+      humanAction: "Recovered kiosks remotely for site managers and traced a catalog punctuation timeout with engineering.",
+      humanOutcome: "Smooth lunch lines and zero repeat card-hold headaches.",
+      problem: "Self-service kiosks froze on payment auth during lunch, causing duplicate holds.",
+      diagnostics: "Recovered via remote CLI, reconciled cloud ledgers, and replayed JSON in Postman.",
+      resolution: "Isolated unescaped catalog punctuation causing timeouts and shipped validation.",
+      receiptCode: "CLI: Remote service recovery + log pull\nAPI: Postman replay isolated 504 timeout",
       metrics: "Eliminated peak-hour payment freezes & duplicate card holds across affected breakrooms",
-      tags: ["Postman REST API", "Remote Recovery", "Cross-Team Fix"]
+      tags: ["Postman API", "Remote CLI", "Ledger Sync"]
     },
     {
       id: "case-network",
-      organization: "Toast, Inc. · Restaurant Support",
-      stamp: "Packed Patio · Kitchen Line",
+      organization: "Toast, Inc. · POS Support",
+      stamp: "Packed Patio · Kitchen",
       category: "Peak-Hour Calm",
       title: "A packed dining room and a silent kitchen printer.",
-      humanMoment: "Every Friday around 6 PM—just as every table filled up—online orders stopped printing on the kitchen line while staff scrambled to copy tickets by hand.",
-      humanAction: "Listened closely to the chef's timing clue, spotted patio guest Wi-Fi crowding out the kitchen printers at peak hour, and gave kitchen gear its own dedicated lane.",
-      humanOutcome: "Stress-free Friday kitchen service—and a simple checklist shared with fellow specialists.",
-      problem: "High-volume multi-station restaurant experienced silent ticket drops on Epson thermal kitchen printers exclusively during Friday and Saturday dinner peaks.",
-      diagnostics: "Inspected managed switch ports, ARP tables, and router DHCP leases—discovering guest Wi-Fi phones exhausting the flat subnet pool and colliding with static printer IPs.",
-      resolution: "Segmented Android POS terminals and Epson thermal printers onto dedicated VLAN 20 with reserved DHCP bindings, isolating them from guest VLAN 99 traffic.",
-      receiptCode: "LAN: Guest Wi-Fi exhausted shared DHCP pool\nPOS: Isolated terminals & printers on VLAN 20\nSOP: Adopted as Tier II network isolation guide",
+      humanMoment: "Every Friday at 6 PM—right as tables filled—orders stopped printing while staff hand-wrote tickets.",
+      humanAction: "Used the chef's timing clue to spot patio Wi-Fi crowding kitchen printers and gave POS its own lane.",
+      humanOutcome: "Zero dropped Friday tickets—adopted as a peer coaching guide.",
+      problem: "Restaurant dropped thermal kitchen tickets exclusively during Friday dinner peaks.",
+      diagnostics: "Checked switch ports, ARP, and DHCP—guest phones exhausted the flat subnet.",
+      resolution: "Isolated POS terminals and Epson printers onto VLAN 20 with reserved DHCP.",
+      receiptCode: "LAN: Guest Wi-Fi exhausted shared DHCP\nPOS: Isolated printers onto VLAN 20",
       metrics: "Zero dropped Friday dinner tickets & adopted as a coaching playbook for Tier I/II peers",
-      tags: ["POS Network Isolation", "Kitchen Printers", "Peer Coaching"]
+      tags: ["VLAN Isolation", "POS Printers", "Peer Coaching"]
     }
   ],
 
-  /* 5-Layer Experience Arc: Canonical bullets for Resume/ATS + Plain-English human highlights for Homepage */
+  /* 5-Layer Experience Arc: Canonical bullets for Resume/ATS + Crisp highlights for Homepage */
   experience: [
     {
       id: "doordash",
@@ -256,12 +255,11 @@ window.PORTFOLIO_DATA = {
       location: "Remote",
       period: "Jan 2026 – Present",
       current: true,
-      summary: "Helping independent restaurants and multi-location groups keep their branded websites and mobile ordering apps welcoming, accurate, and stress-free.",
+      summary: "Helping independent restaurants and multi-unit groups keep branded websites and mobile apps welcoming and accurate.",
       humanHighlights: [
-        "First calm, friendly point of contact when a restaurant's online menu, checkout, or custom website hits a snag before service.",
-        "Co-lead Culture Committee sessions ahead of department trainings so remote teammates connect, laugh, and feel part of one crew.",
-        "Turn tricky one-off fixes into visual step-by-step Scribe guides that help newer specialists ramp faster and solve tickets with confidence.",
-        "Bridge the gap between busy restaurant owners and product engineering squads—translating technical findings into clear, human updates."
+        "Steady first point of contact when a restaurant's online menu, checkout, or custom domain hits a snag.",
+        "Co-lead Culture Committee sessions ahead of department trainings so remote teammates connect and laugh.",
+        "Author visual Scribe guides that help newer specialists ramp faster and solve tickets with confidence."
       ],
       bullets: [
         "Query Snowflake via Mode Analytics to inspect raw menu ingestion JSON payloads, validate modifier and pricing constraints, and reconcile multi-unit merchant storefront mappings.",
@@ -269,7 +267,12 @@ window.PORTFOLIO_DATA = {
         "Partner with product engineering squads via Slack threads and Intercom side-conversations—packaging payload diffs, store UUIDs, and deterministic reproductions to isolate platform defects.",
         "Standardize team workflows by authoring step-by-step Scribe technical SOP runbooks for menu triage and specialist onboarding, while co-leading Culture Committee sessions."
       ],
-      skills: ["Custom Domains & HTTPS", "Menu Sync & SQL", "Visual Scribe Guides", "Engineering Partnership", "Culture Committee"]
+      journeyScopes: [
+        "Query Snowflake (Mode SQL) to inspect menu JSON payloads, modifier rules, and store mappings.",
+        "Manage custom domain lifecycles (DNS A, CNAME, MX, TXT, CAA, TLS 1.3) and mobile app sync.",
+        "Package payload diffs and clean reproductions for product engineering via Slack & Intercom."
+      ],
+      skills: ["Custom Domains & HTTPS", "Snowflake Mode SQL", "Visual Scribe Guides", "Engineering Escalations"]
     },
     {
       id: "365retail",
@@ -282,16 +285,21 @@ window.PORTFOLIO_DATA = {
       current: false,
       summary: "Kept everyday breakroom and workplace self-checkout kiosks running smoothly for site operators and hungry commuters.",
       humanHighlights: [
-        "Helped on-site operators recover frozen self-checkout kiosks remotely in minutes—saving costly technician visits and lunch-rush headaches.",
-        "Untangled confusing duplicate card holds and refund questions with clear, reassuring answers backed by ledger verification.",
-        "Partnered closely with payment and firmware engineers whenever a recurring checkout hiccup pointed to a deeper bug."
+        "Recovered frozen self-checkout kiosks remotely in minutes—saving technician visits and lunch-rush headaches.",
+        "Untangled duplicate card holds and refund questions with clear answers backed by ledger verification.",
+        "Partnered with payment and firmware engineers whenever recurring checkout hiccups pointed to a deeper bug."
       ],
       bullets: [
         "Debugged payment gateway REST integrations in Postman—validating request/response JSON schemas, HTTP status codes, and webhook timeout behavior.",
         "Executed remote CLI OS recovery, peripheral service restarts, and local network diagnostics across unattended self-service kiosks and EMV card readers.",
         "Reconciled local kiosk transaction logs against cloud settlement ledgers to resolve duplicate authorization holds, refund states, and catalog sync discrepancies."
       ],
-      skills: ["Self-Service Kiosks", "Payment Flows", "Remote Recovery", "Postman API"]
+      journeyScopes: [
+        "Debugged payment gateway REST APIs and webhook timeouts in Postman.",
+        "Executed remote CLI OS recovery and peripheral restarts across kiosks and EMV card readers.",
+        "Reconciled local kiosk logs against cloud settlement ledgers to clear duplicate holds."
+      ],
+      skills: ["Self-Service Kiosks", "Postman REST API", "Remote CLI Recovery", "Ledger Reconciliation"]
     },
     {
       id: "toast",
@@ -304,16 +312,21 @@ window.PORTFOLIO_DATA = {
       current: false,
       summary: "Three years stepping into live dining-room emergencies—helping chefs, GMs, and fellow support specialists untangle tough point-of-sale and kitchen outages.",
       humanHighlights: [
-        "Stepped in as the calm escalation partner when a busy restaurant's card readers, handhelds, or kitchen printers went down mid-shift.",
-        "Coached Tier I teammates side-by-side so they felt supported learning how restaurant networks fit together—earning the peer-voted 'Lead with Humility Toasty' Award.",
-        "Translated messy live symptoms into clean, repeatable evidence so engineering teams could ship permanent fixes."
+        "Calm escalation partner when a busy restaurant's card readers, handhelds, or kitchen printers went down mid-shift.",
+        "Coached Tier I peers side-by-side on restaurant networking—earning the peer-voted 'Lead with Humility Toasty' Award.",
+        "Translated messy live symptoms into clean, repeatable evidence so engineering could ship permanent fixes."
       ],
       bullets: [
         "Owned escalated Tier II technical incidents for single- and multi-unit restaurant groups experiencing live order-routing, payment, or LAN outages during peak service.",
         "Diagnosed complex network topologies across managed switches, routers, DHCP lease scopes, custom subnets, VLAN segmentation, Android POS terminals, and Epson thermal printers.",
         "Coached Tier I specialists on structured network isolation workflows and supplied engineering squads with packet and log evidence for reproducible firmware/app defects."
       ],
-      skills: ["Tier II Escalations", "Teammate Coaching", "Restaurant POS & Wi-Fi", "Calm Outage Ownership"]
+      journeyScopes: [
+        "Owned escalated Tier II live order-routing, payment, and LAN outages during peak restaurant service.",
+        "Diagnosed managed switches, DHCP scopes, VLAN segmentation, Android POS terminals, and thermal printers.",
+        "Coached Tier I peers on network isolation and supplied packet/log evidence to engineering."
+      ],
+      skills: ["Tier II Escalations", "VLAN & POS Networking", "Teammate Coaching", "Outage Ownership"]
     },
     {
       id: "paypal",
@@ -327,13 +340,18 @@ window.PORTFOLIO_DATA = {
       summary: "Protected people's accounts and livelihoods during stressful payment disputes and unauthorized-access scares.",
       humanHighlights: [
         "Brought patience and empathy to people stressed about missing funds, disputed charges, or locked accounts.",
-        "Recognized twice with Spot Awards for Collaboration & Inclusion for helping teammates untangle tricky edge cases and sharing clear triage notes."
+        "Earned 2× Spot Awards for Collaboration & Inclusion for helping teammates untangle tricky edge cases."
       ],
       bullets: [
         "Investigated escalated payment disputes, chargeback lifecycles, and account-takeover (ATO) risk signals within strict banking, Regulation E, and PII compliance standards.",
         "Traced authorization, settlement, and ACH/card ledger states across internal risk tools to separate legitimate merchant/buyer claims from fraudulent activity."
       ],
-      skills: ["Customer Trust & Safety", "Dispute Resolution", "2x Collaboration Awards", "Account Protection"]
+      journeyScopes: [
+        "Investigated escalated disputes, chargebacks, and ATO risk signals under strict Reg E & PII compliance.",
+        "Traced authorization, settlement, and ACH/card ledger states across internal risk tools.",
+        "Authored repeatable edge-case triage notes shared across operations queues."
+      ],
+      skills: ["Dispute & Risk Operations", "Reg E Compliance", "Ledger Tracing", "2x Collaboration Awards"]
     },
     {
       id: "cox",
@@ -344,16 +362,21 @@ window.PORTFOLIO_DATA = {
       location: "Omaha, NE",
       period: "2017 – 2019",
       current: false,
-      summary: "Where my habit of translating technical mysteries into plain, neighborly English began—helping homes and small businesses stay connected.",
+      summary: "Where my habit of translating technical mysteries into neighborly, everyday clarity began—helping homes and small businesses stay connected.",
       humanHighlights: [
-        "Guided families and local business owners step-by-step to get Wi-Fi and phones working without making anyone feel talked down to.",
-        "Saved customers unnecessary technician wait times by spotting neighborhood line issues early and coaching newer teammates on diagnostic tools."
+        "Guided families and local business owners step-by-step to restore Wi-Fi and phones with zero condescension.",
+        "Saved unnecessary technician waits by spotting outside line issues early and coaching newer teammates."
       ],
       bullets: [
         "Executed DOCSIS modem provisioning, upstream/downstream RF power and SNR diagnostics, and commercial/residential gateway routing and NAT troubleshooting.",
         "Isolated outside-plant node impairments from customer LAN faults prior to field dispatch and coached teammates on internal RF diagnostic utilities."
       ],
-      skills: ["Home & SMB Connectivity", "Plain-Language Guidance", "Pre-Dispatch Triage", "Peer Support"]
+      journeyScopes: [
+        "Executed DOCSIS modem provisioning, RF power/SNR diagnostics, and gateway NAT routing.",
+        "Isolated outside-plant node impairments from customer LAN faults prior to field dispatch.",
+        "Coached fellow specialists on internal RF diagnostic workflows."
+      ],
+      skills: ["DOCSIS & RF Triage", "Gateway & NAT Routing", "Pre-Dispatch Isolation", "Peer Coaching"]
     }
   ],
 
@@ -367,7 +390,7 @@ window.PORTFOLIO_DATA = {
         "Specialist Onboarding & Peer Coaching",
         "Cross-Squad Slack & Intercom Escalations",
         "Culture Committee Facilitation",
-        "Plain-Language Customer Communication"
+        "Clear Customer Communication"
       ]
     },
     {
@@ -443,7 +466,7 @@ window.PORTFOLIO_DATA = {
       title: "Volunteer Technology Mentor",
       org: "Do Space · Omaha, NE",
       period: "2018 – 2024 (Pre-pandemic)",
-      description: "Hosted Tech Help Tuesdays helping Omaha neighbors troubleshoot hardware, home networking, and foundational web skills in plain language."
+      description: "Hosted Tech Help Tuesdays helping Omaha neighbors troubleshoot hardware, home networking, and foundational web skills with patience."
     }
   ],
 
@@ -463,43 +486,19 @@ window.PORTFOLIO_DATA = {
       checked: true
     },
     {
-      id: "chk-team",
-      label: "Making remote teammates laugh, connect, and feel supported",
+      id: "chk-guide",
+      label: "Writing the visual 4-step Scribe playbook we all wished existed yesterday",
       checked: true
     },
     {
-      id: "chk-guide",
-      label: "Writing the visual 4-step guide we all wished existed yesterday",
+      id: "chk-team",
+      label: "Bringing warmth, levity, and real connection to remote queues",
+      checked: true
+    },
+    {
+      id: "chk-bridge",
+      label: "Packaging clean reproductions that save engineering hours",
       checked: false
-    },
-    {
-      id: "chk-plain",
-      label: "Explaining tricky tech in warm, zero-jargon English (with a good GIF)",
-      checked: false
-    }
-  ],
-
-  faq: [
-    {
-      q: "What is Jacob like to work with day-to-day?",
-      a: "Warm, steady, and ego-free. Whether a merchant is stressed before dinner service or a teammate pings with a tricky edge case, I bring a calm voice, zero condescension, and a genuine habit of sharing whatever I learn."
-    },
-    {
-      q: "What do you focus on at DoorDash right now?",
-      a: "I'm an Online Ordering Support Specialist (Jan 2026 – Present) helping restaurant partners with their branded websites, mobile ordering apps, domains, and menus—while authoring Scribe team guides and co-leading Culture Committee sessions."
-    },
-    {
-      q: "Why does this portfolio lead with plain English instead of tech acronyms?",
-      a: "Because a restaurant owner at 5:45 PM on a Friday doesn't want a lecture on network protocols—they want dinner orders flowing and a human who has their back! If you enjoy the technical receipts, just flip any story card or peek inside the Website Checkup tool.",
-      link: { href: "/tools", label: "Try the Plain-English Website Checkup" }
-    },
-    {
-      q: "How do you help a whole support team move faster?",
-      a: "Whenever I untangle a confusing issue, I capture it as a clean, visual Scribe step-by-step guide so twenty teammates can solve it in minutes next time instead of starting from scratch."
-    },
-    {
-      q: "Wait—what's the story behind the horse reaction button on the desk?",
-      a: "Every support team needs a little levity! A stray website setting showing up ten minutes before dinner rush feels a lot like seeing a horse on a balcony—nobody knows how it got up there, so you smile, stay calm, and guide it safely down."
     }
   ],
 
@@ -582,6 +581,7 @@ window.PORTFOLIO_DATA = {
       {
         id: "sop-01",
         code: "SOP-01 // DOMAIN CUTOVER",
+        shortTitle: "Custom Domain Launch Check",
         title: "Custom Ordering Website Pre-Flight & Launch Check",
         humanSummary: "Helps a specialist verify in two minutes why a restaurant's new web address isn't loading—without accidentally breaking their staff email.",
         teammateNote: "Always reassure the owner first that their email (MX records) stays untouched while we point the ordering address cleanly.",
@@ -595,9 +595,10 @@ window.PORTFOLIO_DATA = {
       {
         id: "sop-02",
         code: "SOP-02 // TLS & CAA LIFECYCLE",
+        shortTitle: "Clearing 'Not Secure' Warnings",
         title: "Clearing Stuck 'Not Secure' Padlock Warnings",
         humanSummary: "Turns scary browser security warnings after a domain switch into a quick, predictable checklist.",
-        teammateNote: "Explain to the merchant in plain language: 'We just need to add a one-line permission slip so your security lock can renew automatically.'",
+        teammateNote: "Explain to the merchant simply: 'We just need to add a one-line permission slip so your security lock can renew automatically.'",
         steps: [
           "Inspect live port 443 certificate (`openssl s_client -servername`) to see which certificate is answering.",
           "Check both the ordering subdomain and root domain for restrictive `CAA` issuer rules.",
@@ -608,9 +609,10 @@ window.PORTFOLIO_DATA = {
       {
         id: "sop-03",
         code: "SOP-03 // SNOWFLAKE & MENU JSON",
+        shortTitle: "Sold-Out Combo & Menu Sync",
         title: "Untangling Missing Menu Items & Sold-Out Combo Rules",
         humanSummary: "Shows teammates how to spot when a single sold-out side dish quietly blocks a whole dinner combo from syncing to mobile apps.",
-        teammateNote: "Send the manager the exact item and modifier group name in plain English so they can fix it in 30 seconds.",
+        teammateNote: "Send the manager the exact item and modifier group name clearly so they can fix it in 30 seconds.",
         steps: [
           "Reconcile active `storefront_uuid` in Mode / Snowflake SQL so multi-location stores aren't cross-wired.",
           "Check `raw_payload:validation_errors` for modifier groups requiring more picks than in-stock options (`min_selections > active_options_count`).",
@@ -620,6 +622,7 @@ window.PORTFOLIO_DATA = {
       {
         id: "sop-04",
         code: "SOP-04 // POS VLAN & PRINTERS",
+        shortTitle: "Friday Rush Kitchen Printers",
         title: "Keeping Kitchen Printers Online During Friday Rush",
         humanSummary: "Separates crowded guest Wi-Fi traffic from kitchen ticket printers so Friday dinner service stays quiet and reliable.",
         teammateNote: "Ask the chef *when* tickets drop—if it only happens when the dining room is packed, guest Wi-Fi crowding is clue #1.",
@@ -633,7 +636,7 @@ window.PORTFOLIO_DATA = {
     diagnosticSandboxes: {
       menuPayloadInspector: {
         title: "Menu Sync Detective: Why did the Friday combo fail?",
-        humanIntro: "Toggle between the broken combo rule and the clean fix to see what happens behind the curtain when a side dish sells out.",
+        humanIntro: "Toggle between the broken combo rule and the clean fix when a popular side sells out.",
         sqlQuery: "SELECT store_name, storefront_uuid, sync_status, raw_payload:validation_errors AS errors\nFROM storefront_menu_ingestion\nWHERE merchant_group_id = 'mg_omaha_bistro'\nORDER BY ingested_at DESC LIMIT 2;",
         cases: {
           broken: {
@@ -650,7 +653,7 @@ window.PORTFOLIO_DATA = {
       },
       dnsCutoverSimulator: {
         title: "Website Launch Check: Clearing the 'Not Secure' Warning",
-        humanIntro: "Compare a tangled post-move domain setup with the clean, welcoming setup customers expect.",
+        humanIntro: "Compare a tangled post-move domain setup with the clean setup customers expect.",
         zones: {
           broken: {
             badge: "BEFORE · BROWSER WARNING",

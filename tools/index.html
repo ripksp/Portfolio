@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Plain-English Website Checkup | Jacob Davis</title>
-  <meta name="description" content="Check if any restaurant or team website is reachable, secure, and email-ready in plain human English—with full DNS and SSL records tucked neatly underneath." />
+  <title>Plain-English Website Checkup &amp; Playbooks | Jacob Davis</title>
+  <meta name="description" content="Check if any restaurant or team website is reachable, secure, and email-ready in plain human English—plus browse Jacob's 4 visual Scribe playbooks." />
   <meta name="theme-color" content="#f7f3ea" />
-  <script src="/js/theme-init.js?v=20261128a"></script>
+  <script src="/js/theme-init.js?v=20261129a"></script>
   <link rel="canonical" href="https://jacobdavis.tech/tools" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&amp;family=Instrument+Serif:ital@0;1&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css?v=20261128a" />
+  <link rel="stylesheet" href="/css/styles.css?v=20261129a" />
 </head>
 <body data-page="tools">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -37,7 +37,7 @@
           <span class="theme-label-dark">🌙 Night</span>
           <span class="theme-label-light">☀️ Paper</span>
         </button>
-        <a href="/#contact" class="btn btn-primary btn-sm hide-md">Say Heyyo</a>
+        <a href="/resume" class="btn btn-primary btn-sm hide-md">1-Page Resume</a>
         <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="mobile-nav" aria-label="Open menu" data-menu-toggle>
           <span></span><span></span><span></span>
         </button>
@@ -50,35 +50,42 @@
     <a href="/#work">Rescue Stories</a>
     <a href="/#story">How I Show Up</a>
     <a href="/#experience">Career Journey</a>
-    <a href="/tools">Website Checkup</a>
-    <a href="/resume">Living Resume</a>
+    <a href="/tools">Site Checkup</a>
+    <a href="/resume">1-Page Resume</a>
     <a href="/#contact" class="btn btn-primary">Say Heyyo →</a>
   </nav>
 
   <main id="main">
-    <section class="subpage-hero">
-      <div class="container">
-        <div class="breadcrumb"><a href="/">Home</a> <span>/</span> <span>Website Checkup</span></div>
-        <span class="eyebrow-note">Friendly answers first · Nerdy receipts underneath</span>
-        <h1 class="display hero-title">Plain-English <em>Website Checkup</em></h1>
+    <section class="subpage-hero subpage-hero--compact">
+      <div class="container subpage-hero-split">
+        <div>
+          <div class="breadcrumb"><a href="/">Home</a> <span>/</span> <span>Site Checkup &amp; Playbooks</span></div>
+          <h1 class="display hero-title">Plain-English <em>Website Checkup</em></h1>
+        </div>
         <p class="hero-lead">
-          When a restaurant owner asks why their ordering site feels broken, handing them a wall of server codes never helps. This live tool checks any public domain and translates what's happening into three calm, human answers—with raw technical records ready whenever you need them.
+          Check any public domain for three calm answers a busy restaurant owner actually cares about—with raw DNS &amp; TLS records tucked neatly underneath.
         </p>
       </div>
     </section>
 
     <section class="subpage-section">
       <div class="container">
-        <!-- 1. Live Plain-English Checkup Panel -->
-        <article class="panel">
-          <form class="form-row" id="dns-lookup-form">
-            <label for="dns-domain-input" class="visually-hidden">Website domain name</label>
-            <input type="text" class="text-input" id="dns-domain-input" value="jacobdavis.tech" placeholder="Enter a domain (e.g. jacobdavis.tech)" required autocomplete="off" spellcheck="false" />
-            <button type="submit" class="btn btn-primary" id="dns-run-btn">Check Website</button>
-            <button type="button" class="btn btn-secondary" data-quick-domain="jacobdavis.tech">jacobdavis.tech</button>
-            <button type="button" class="btn btn-secondary" data-quick-domain="doordash.com">doordash.com</button>
-            <button type="button" class="btn btn-secondary" data-quick-domain="toasttab.com">toasttab.com</button>
-          </form>
+        <!-- 1. Above-the-Fold Live Plain-English Checkup Panel -->
+        <article class="panel panel--compact">
+          <div class="checkup-bar">
+            <form class="checkup-form" id="dns-lookup-form">
+              <label for="dns-domain-input" class="visually-hidden">Website domain name</label>
+              <input type="text" class="text-input" id="dns-domain-input" value="jacobdavis.tech" placeholder="Enter a domain (e.g. jacobdavis.tech)" required autocomplete="off" spellcheck="false" />
+              <button type="submit" class="btn btn-primary" id="dns-run-btn">Check Website</button>
+            </form>
+
+            <div class="quick-domains-row" aria-label="Sample domains">
+              <span class="quick-domains-label">Quick try:</span>
+              <button type="button" class="wb-chip" data-quick-domain="jacobdavis.tech">jacobdavis.tech</button>
+              <button type="button" class="wb-chip" data-quick-domain="doordash.com">doordash.com</button>
+              <button type="button" class="wb-chip" data-quick-domain="toasttab.com">toasttab.com</button>
+            </div>
+          </div>
 
           <div class="dns-status">
             <span class="status-pill" id="dns-status-pill">Ready to check website health</span>
@@ -132,75 +139,63 @@
           </details>
         </article>
 
-        <!-- 2. Interactive Before / After Walkthroughs -->
-        <article class="panel">
-          <span class="mono-eyebrow">Interactive before &amp; after</span>
-          <h2 class="panel-title">See how tiny hidden snags block Friday orders</h2>
-          <p class="panel-sub">
-            Toggle between the "Before" snag and the "After" fix to see how a confusing error translates into a simple human solution.
-          </p>
-          <div class="grid-2" id="sandboxes-grid"></div>
-        </article>
+        <!-- 2. Unified Tabbed Support Workbench: Master-Detail Scribe Binder + Before/After Snag Inspector -->
+        <article class="panel" id="scribe-guides-grid">
+          <div class="wb-tabs-header">
+            <div>
+              <span class="mono-eyebrow">Team enablement &amp; triage</span>
+              <h2 class="panel-title">Shared Playbooks &amp; Snag Inspector</h2>
+            </div>
+            <div class="workbench-tabs" role="tablist" aria-label="Support workbench views">
+              <button type="button" class="wb-tab" role="tab" id="wbtab-playbooks" data-wb-tab="playbooks" aria-selected="true" aria-controls="wbpanel-playbooks" tabindex="0">
+                📓 Team Scribe Playbooks (4)
+              </button>
+              <button type="button" class="wb-tab" role="tab" id="wbtab-sandboxes" data-wb-tab="sandboxes" aria-selected="false" aria-controls="wbpanel-sandboxes" tabindex="-1">
+                🔀 Before &amp; After Snag Inspector (2)
+              </button>
+            </div>
+          </div>
 
-        <!-- 3. Visual Scribe-Style Team Playbooks -->
-        <article class="panel">
-          <span class="mono-eyebrow">Team enablement · Visual Scribe guides</span>
-          <h2 class="panel-title">Playbooks written so twenty teammates win next time</h2>
-          <p class="panel-sub">
-            Whenever I solve a tricky launch or menu mystery, I write down the human tip first and tuck the step-by-step check underneath.
-          </p>
-          <div class="grid-2" id="scribe-guides-grid"></div>
+          <!-- Tab 1: Master-Detail Scribe Runbook Binder -->
+          <div class="wb-tabpanel" role="tabpanel" id="wbpanel-playbooks" aria-labelledby="wbtab-playbooks">
+            <div class="binder-layout" id="scribe-binder">
+              <!-- Populated by js/tools.js -->
+            </div>
+          </div>
+
+          <!-- Tab 2: Before & After Snag Inspector -->
+          <div class="wb-tabpanel" role="tabpanel" id="wbpanel-sandboxes" aria-labelledby="wbtab-sandboxes" hidden>
+            <div class="grid-2" id="sandboxes-grid">
+              <!-- Populated by js/tools.js -->
+            </div>
+          </div>
         </article>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <div class="container">
-      <div class="footer-grid">
-        <div class="footer-brand">
-          <a href="/" class="brand-link">
-            <img src="/assets/jacob-davis.png" alt="" class="brand-avatar" width="36" height="36" />
-            <span>Jacob Davis</span>
-          </a>
-          <p>Online Ordering Support Specialist · Calm Friday-rush problem solver, Scribe guide author &amp; Culture Committee co-lead in Omaha, NE.</p>
-        </div>
-        <div class="footer-col">
-          <h4>Portfolio</h4>
-          <ul>
-            <li><a href="/">Home</a></li>
-            <li><a href="/#work">Rescue Stories</a></li>
-            <li><a href="/#story">How I Show Up</a></li>
-            <li><a href="/#experience">Career Journey</a></li>
-          </ul>
-        </div>
-        <div class="footer-col">
-          <h4>Explore More</h4>
-          <ul>
-            <li><a href="/tools">Website Checkup Tool</a></li>
-            <li><a href="/resume">Living Resume &amp; PDF</a></li>
-            <li><a href="/projects">Workshop &amp; Notes</a></li>
-          </ul>
-        </div>
-        <div class="footer-col">
-          <h4>Connect</h4>
-          <ul>
-            <li><a href="mailto:jacobdavissupport@gmail.com">Email Jacob</a></li>
-            <li><a href="https://www.linkedin.com/in/jacobdavistech" target="_blank" rel="noopener">LinkedIn</a></li>
-            <li><a href="https://github.com/ripksp" target="_blank" rel="noopener">GitHub</a></li>
-          </ul>
-        </div>
+    <div class="container footer-colophon">
+      <div class="colophon-left">
+        <a href="/" class="colophon-brand">Jacob Davis</a>
+        <span class="colophon-sep" aria-hidden="true">·</span>
+        <span>Online Ordering Support at DoorDash · Omaha, NE (Remote)</span>
       </div>
-      <div class="footer-bottom">
-        <span>&copy; <span data-year>2026</span> Jacob Davis · jacobdavis.tech</span>
-        <span>Omaha, NE · Remote</span>
-      </div>
+      <nav class="colophon-links" aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/#work">Stories</a>
+        <a href="/resume">Resume</a>
+        <a href="mailto:jacobdavissupport@gmail.com">Email</a>
+        <a href="https://www.linkedin.com/in/jacobdavistech" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
+        <a href="https://github.com/ripksp" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        <span class="colophon-copy">&copy; <span data-year>2026</span></span>
+      </nav>
     </div>
   </footer>
 
-  <script src="/data/profile.js?v=20261128a"></script>
-  <script src="/js/app.js?v=20261128a"></script>
-  <script src="/js/tools.js?v=20261128a"></script>
-  <script src="/js/assistant.js?v=20261128a"></script>
+  <script src="/data/profile.js?v=20261129a"></script>
+  <script src="/js/app.js?v=20261129a"></script>
+  <script src="/js/tools.js?v=20261129a"></script>
+  <script src="/js/assistant.js?v=20261129a"></script>
 </body>
 </html>

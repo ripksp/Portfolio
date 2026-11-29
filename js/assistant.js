@@ -1,14 +1,25 @@
 /**
  * CARL — WARM, PEOPLE-FIRST SUPPORT SIDEKICK (js/assistant.js)
  * Connects to /api/chat.php with multi-turn memory, human starter chips,
- * Escape-to-close focus restoration, fixed lowercase DNS/SSL card schema,
- * and helpful offline fallback answers when Gemini API isn't configured.
+ * Carl's own illustrated botanical SVG badge (keeping Jacob's portrait exclusively Jacob's),
+ * compact 46x46 mobile FAB, strict priority allowlist, and graceful fallback notes.
  */
 
 (function () {
   "use strict";
 
   const chatHistory = [];
+
+  const CARL_BADGE_SVG = `
+    <svg class="carl-badge-svg" viewBox="0 0 36 36" width="28" height="28" aria-hidden="true" focusable="false">
+      <circle cx="18" cy="18" r="17" class="carl-svg-bg" />
+      <path d="M10 19a8 8 0 0 1 16 0" class="carl-svg-stroke" fill="none" stroke-width="2.2" stroke-linecap="round" />
+      <rect x="8.2" y="17.5" width="3.8" height="6.5" rx="1.9" class="carl-svg-fill" />
+      <rect x="24" y="17.5" width="3.8" height="6.5" rx="1.9" class="carl-svg-fill" />
+      <path d="M25.8 23.5c0 2.6-2.4 4.2-6.2 4.2h-2" class="carl-svg-stroke" fill="none" stroke-width="2" stroke-linecap="round" />
+      <path d="M18 11.5l1.1 2.5 2.5 1.1-2.5 1.1-1.1 2.5-1.1-2.5-2.5-1.1 2.5-1.1z" class="carl-svg-spark" />
+    </svg>
+  `;
 
   function esc(str) {
     return String(str == null ? "" : str)
@@ -47,7 +58,14 @@
     if (/friday|story|rush|dinner|restaurant/i.test(q)) {
       return {
         reply:
-          "One classic Friday moment: a 4-location restaurant group moved their website right before dinner rush and regulars hit a scary browser security warning. Jacob kept the owner calm in plain English, cleared a leftover address loop behind the scenes, and turned it into a 2-minute launch checklist for the whole team!"
+          "One classic Friday moment: a 4-location restaurant group moved their website right before dinner rush and regulars hit a scary browser security warning. Jacob kept the owner calm, cleared a leftover address loop behind the scenes, and turned it into a 2-minute launch checklist for the whole team!"
+      };
+    }
+    if (/horse|balcony|juan/i.test(q)) {
+      return {
+        reply:
+          "Every support team needs a little levity! A stray website setting ten minutes before dinner rush feels like spotting a horse on a balcony—nobody knows how it got up there, so you smile, stay calm, and guide it safely down.",
+        tool: { name: "toggle_juan_mode", args: { enabled: true } }
       };
     }
     if (/note|escalate|email|contact|message|reach/i.test(q)) {
@@ -66,7 +84,7 @@
     }
     return {
       reply:
-        "Heyyo! Live AI chat isn't active in this preview environment, so I'm running on local notes—try asking what Jacob is like on a team, hear a Friday-rush story, check jacobdavis.tech, or send Jacob a note at jacobdavissupport@gmail.com!"
+        "I'm answering from my quick-reference playbook right now—ask what Jacob is like on a team, hear a Friday-rush story, check any domain (like jacobdavis.tech), or leave Jacob a note!"
     };
   }
 
@@ -77,12 +95,12 @@
     fab.type = "button";
     fab.id = "ai-assistant-fab";
     fab.className = "ai-fab";
-    fab.setAttribute("aria-label", "Chat with Carl");
+    fab.setAttribute("aria-label", "Ask Carl");
     fab.setAttribute("aria-expanded", "false");
     fab.setAttribute("aria-controls", "ai-assistant-drawer");
     fab.innerHTML = `
       <span class="ai-fab-avatar-wrap">
-        <img src="/assets/jacob-davis.png" alt="" class="ai-fab-avatar" width="28" height="28" />
+        ${CARL_BADGE_SVG}
         <span class="ai-online-dot" aria-hidden="true"></span>
       </span>
       <span class="ai-fab-label">Ask Carl</span>
@@ -95,13 +113,13 @@
     drawer.innerHTML = `
       <div class="ai-drawer-header">
         <div class="ai-drawer-brand">
-          <div class="ai-avatar-wrap">
-            <img src="/assets/jacob-davis.png" alt="Carl" class="ai-avatar" width="38" height="38" />
+          <div class="ai-avatar-wrap ai-avatar-wrap--lg">
+            ${CARL_BADGE_SVG}
             <span class="ai-online-dot" aria-hidden="true"></span>
           </div>
           <div>
             <div class="ai-drawer-title">Carl</div>
-            <div class="ai-drawer-sub">Jacob's friendly support sidekick</div>
+            <div class="ai-drawer-sub">Jacob's support sidekick</div>
           </div>
         </div>
         <div class="ai-header-actions">
@@ -118,7 +136,7 @@
       </div>
       <form class="ai-input-form" id="ai-input-form">
         <label for="ai-input-field" class="visually-hidden">Message Carl</label>
-        <input type="text" class="text-input" id="ai-input-field" placeholder="Ask anything in plain English..." autocomplete="off" />
+        <input type="text" class="text-input" id="ai-input-field" placeholder="Ask anything..." autocomplete="off" />
         <button type="submit" class="btn btn-primary btn-sm" id="ai-send-btn">Send</button>
       </form>
     `;
@@ -147,7 +165,7 @@
       messagesEl.innerHTML = "";
       appendMessage(
         "model",
-        "Heyyo! 👋 I'm Carl. Ask me what Jacob is like on a team, hear a Friday-rush story, or run a plain-English checkup on any website."
+        "Hi there! 👋 I'm Carl. Ask me what Jacob is like on a team, hear a Friday-rush story, or run a live checkup on any website."
       );
     }
 
@@ -220,7 +238,7 @@
 
         const contentType = res.headers.get("content-type") || "";
         if (!contentType.includes("application/json")) {
-          throw new Error("Static environment");
+          throw new Error("Static fallback");
         }
 
         const payload = await res.json();
@@ -254,8 +272,9 @@
   function buildEscalationCard(args) {
     const ticketId = randomTicketId();
     const reason = args.reason || "Note for Jacob";
-    const rawPriority = String(args.priority || "Normal");
-    const priority = rawPriority.toLowerCase() === "hiring" ? "Escalation" : rawPriority;
+    const priorityMap = { normal: "Normal", high: "High", escalation: "Escalation" };
+    const priorityKey = String(args.priority || "normal").trim().toLowerCase();
+    const priority = priorityMap[priorityKey] || "Normal";
     const summary = args.summary || "Visitor left a note for Jacob Davis.";
 
     const card = document.createElement("div");
@@ -263,7 +282,7 @@
     card.innerHTML = `
       <div class="ai-ticket-top">
         <span class="ai-ticket-id">#${esc(ticketId)}</span>
-        <span class="ai-ticket-badge ai-ticket-badge--${esc(priority.toLowerCase())}">${esc(priority)}</span>
+        <span class="ai-ticket-badge ai-ticket-badge--${priority.toLowerCase()}">${esc(priority)}</span>
       </div>
       <div class="ai-ticket-title">${esc(reason)}</div>
       <p class="ai-ticket-summary">${esc(summary)}</p>
@@ -350,7 +369,7 @@
           : `✓ Logged #${ticketId} — use Open Email or Copy to send directly.`;
         sendBtn.textContent = data.delivered ? "✓ Sent" : "Logged ✓";
       } catch (_err) {
-        statusEl.textContent = "Preview mode — click Open Email or Copy to reach Jacob directly.";
+        statusEl.textContent = "Use Open Email or Copy above to reach Jacob directly.";
         sendBtn.disabled = false;
         sendBtn.textContent = "Send to Jacob";
       }
@@ -371,7 +390,7 @@
         : `${ssl.status || "NONE"}`;
 
     bodyEl.innerHTML = `
-      ${isOffline ? '<div class="mono-eyebrow">OFFLINE SNAPSHOT</div>' : ""}
+      ${isOffline ? '<div class="mono-eyebrow">SAVED SNAPSHOT</div>' : ""}
       <div class="ai-dns-grid">
         <span><strong>Reachable (A):</strong> ${esc(aList)}</span>
         <span><strong>Padlock (SSL):</strong> ${esc(sslText)}</span>
@@ -397,7 +416,7 @@
       </div>
       <div class="ai-tool-body">Checking website reachability &amp; security lock...</div>
       <div class="ai-tool-foot">
-        <a href="/tools?domain=${encodeURIComponent(domain)}" class="ai-tool-link">Open Plain-English Checkup →</a>
+        <a href="/tools?domain=${encodeURIComponent(domain)}" class="ai-tool-link">Open Full Checkup →</a>
       </div>
     `;
 
@@ -405,7 +424,7 @@
     fetch(`/api/dns-lookup.php?domain=${encodeURIComponent(domain)}`)
       .then((r) => {
         const ct = r.headers.get("content-type") || "";
-        if (!ct.includes("application/json")) throw new Error("Static preview");
+        if (!ct.includes("application/json")) throw new Error("Static fallback");
         return r.json().then((d) => ({ ok: r.ok, d }));
       })
       .then(({ ok, d }) => {
@@ -425,7 +444,7 @@
         if (snap) {
           renderDnsCardBody(bodyEl, snap, true);
         } else {
-          bodyEl.textContent = "Live check runs on jacobdavis.tech — click below to open /tools!";
+          bodyEl.textContent = "Open /tools below to run a full domain checkup!";
         }
       });
 

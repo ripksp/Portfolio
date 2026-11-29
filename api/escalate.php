@@ -13,7 +13,7 @@ if (function_exists('header_remove')) {
 
 header('Content-Type: application/json; charset=UTF-8');
 header('X-Content-Type-Options: nosniff');
-header('X-Frame-Options: SAMEORIGIN');
+header('X-Frame-Options: DENY');
 header('Cache-Control: no-store');
 header('Vary: Origin');
 
@@ -30,8 +30,6 @@ function isAllowedEscalateOrigin(string $origin): bool
     $allowedExact = [
         'https://jacobdavis.tech',
         'https://www.jacobdavis.tech',
-        'https://jakedavis.tech',
-        'https://www.jakedavis.tech',
     ];
     if (in_array($origin, $allowedExact, true)) {
         return true;
@@ -76,6 +74,11 @@ if ($requestMethod !== 'POST') {
     respondEscalateJson(405, ['error' => 'Method not allowed. Please use POST.']);
 }
 
+$contentType = $_SERVER['CONTENT_TYPE'] ?? ($_SERVER['HTTP_CONTENT_TYPE'] ?? '');
+if (!is_string($contentType) || stripos($contentType, 'application/json') !== 0) {
+    respondEscalateJson(415, ['error' => 'Content-Type must be application/json.']);
+}
+
 // Rate limiter (max 5 escalations per 10 minutes per IP)
 $rawIp = $_SERVER['REMOTE_ADDR'] ?? '';
 $validatedIp = is_string($rawIp) ? filter_var(trim($rawIp), FILTER_VALIDATE_IP) : false;
@@ -93,6 +96,20 @@ if ($canUseRateDir && function_exists('getmyuid') && @fileowner($rateDir) !== ge
 
 if ($canUseRateDir) {
     @chmod($rateDir, 0700);
+    if (@mt_rand(1, 200) === 1) {
+        $cutoff = time() - 3600;
+        $entries = @scandir($rateDir);
+        if (is_array($entries)) {
+            foreach ($entries as $entry) {
+                if ($entry !== '.' && $entry !== '..' && str_ends_with($entry, '.json')) {
+                    $p = $rateDir . '/' . $entry;
+                    if (is_file($p) && !is_link($p) && (@filemtime($p) ?: $cutoff) < $cutoff) {
+                        @unlink($p);
+                    }
+                }
+            }
+        }
+    }
     $rateLimitFile = $rateDir . '/escalate_' . hash('sha256', 'escalate:' . $rateKey) . '.json';
     if (!is_link($rateLimitFile)) {
         $fp = @fopen($rateLimitFile, 'c+');
@@ -164,7 +181,11 @@ if ($ticketId === '' || preg_match('/^#?JD-[A-Z0-9]{4,8}\z/i', $ticketId) !== 1)
 
 $visitorName = $clean($data['visitorName'] ?? 'Portfolio Visitor', 80);
 $visitorEmail = $clean($data['visitorEmail'] ?? '', 120);
-$priority = $clean($data['priority'] ?? 'Normal', 24);
+
+$rawPriority = $clean($data['priority'] ?? 'Normal', 24);
+$allowedPriorities = ['Normal', 'High', 'Escalation'];
+$priority = in_array($rawPriority, $allowedPriorities, true) ? $rawPriority : 'Normal';
+
 $reason = $clean($data['reason'] ?? 'General Escalation', 120);
 $summary = $clean($data['summary'] ?? '', 1200);
 $notes = $clean($data['notes'] ?? '', 1200);
@@ -177,12 +198,13 @@ if ($summary === '' && $notes === '') {
     respondEscalateJson(400, ['error' => 'Please include a summary or note for the escalation.']);
 }
 
-// Strip newlines from header-adjacent fields to prevent email header injection
+// Strip CR/LF from all header-adjacent fields to prevent email header injection
+$safePriorityPart = str_replace(["\r", "\n"], '', $priority);
 $safeSubjectPart = str_replace(["\r", "\n"], ' ', $reason);
 $safeTicketPart = str_replace(["\r", "\n"], '', $ticketId);
 
 $to = 'jacobdavissupport@gmail.com';
-$subject = "[{$safeTicketPart}] [{$priority}] Carl Escalation: {$safeSubjectPart}";
+$subject = "[{$safeTicketPart}] [{$safePriorityPart}] Carl Escalation: {$safeSubjectPart}";
 
 $bodyLines = [
     "Heyyo Jacob! Carl escalated a ticket from jacobdavis.tech:",

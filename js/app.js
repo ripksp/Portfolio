@@ -28,7 +28,7 @@
     (list || []).map((t) => `<span class="tech-tag">${escapeHtml(t)}</span>`).join("");
 
   /* ------------------------------------------------------------------------
-     1. HOMEPAGE SECTIONS
+     1. HOMEPAGE SECTIONS (5 CRISP ACTS)
      ------------------------------------------------------------------------ */
   function renderWorkStories() {
     const grid = $("#work-grid");
@@ -52,13 +52,13 @@
                   <p>${escapeHtml(cs.humanMoment || cs.problem)}</p>
                 </div>
                 <div class="story-moment-block">
-                  <strong>How we solved it together</strong>
+                  <strong>How we solved it</strong>
                   <p>${escapeHtml(cs.humanAction || cs.resolution)}</p>
                 </div>
               </div>
               <div class="story-outcome-pill">✓ ${escapeHtml(cs.humanOutcome || cs.metrics)}</div>
               <button type="button" class="story-flip-btn" data-flip-toggle aria-expanded="false">
-                <span>↻ Flip for the nerdy receipt</span>
+                <span>↻ Flip for technical receipt</span>
                 <span aria-hidden="true">→</span>
               </button>
             </div>
@@ -122,7 +122,7 @@
       flipAllBtn.setAttribute("aria-pressed", String(allFlipped));
       flipAllBtn.textContent = allFlipped
         ? "↻ Flip all back to human stories"
-        : "↻ Flip all for nerdy receipts";
+        : "↻ Flip all for technical receipts";
     }
 
     if (flipAllBtn) {
@@ -149,16 +149,18 @@
     el.innerHTML = (data.pillars || [])
       .map((p, idx) => {
         return `
-        <article class="pillar-card reveal" id="${escapeHtml(p.id)}" data-stagger="${(idx % 4) + 1}">
+        <article class="ledger-item reveal" id="${escapeHtml(p.id)}" data-stagger="${(idx % 4) + 1}">
           <span class="pillar-num">${escapeHtml(p.code)}</span>
           <h3 class="pillar-title">${escapeHtml(p.title)}</h3>
           <p class="pillar-desc">${escapeHtml(p.description)}</p>
           ${
-            p.inPractice
-              ? `<div class="pillar-proof"><strong>In real life:</strong> ${escapeHtml(p.inPractice)}</div>`
+            p.keepsakeStamp
+              ? `<div class="keepsake-stamp-block">
+                   <span class="keepsake-stamp-badge">✦ ${escapeHtml(p.keepsakeStamp)}</span>
+                   ${p.keepsakeNote ? `<p class="keepsake-stamp-note">${escapeHtml(p.keepsakeNote)}</p>` : ""}
+                 </div>`
               : ""
           }
-          <div class="tag-row">${tags(p.tags)}</div>
         </article>`;
       })
       .join("");
@@ -167,10 +169,8 @@
   function renderJourneyPass() {
     const tabsWrap = $("#journey-tabs");
     const panelsWrap = $("#journey-panels");
-    const allBtn = $("#journey-all-btn");
     if (!tabsWrap || !panelsWrap || !data || !Array.isArray(data.experience)) return;
 
-    let showAll = false;
     let activeIdx = 0;
 
     tabsWrap.innerHTML = data.experience
@@ -213,22 +213,19 @@
           <p class="journey-summary">${escapeHtml(exp.summary)}</p>
 
           <div class="journey-columns">
-            <div class="journey-box">
-              <div class="journey-box-title">How I helped people &amp; the team</div>
+            <div class="journey-col">
+              <div class="journey-box-title">How I showed up for people &amp; peers</div>
               <ul class="bullets">
                 ${(exp.humanHighlights || exp.bullets).map((b) => `<li>${escapeHtml(b)}</li>`).join("")}
               </ul>
             </div>
 
-            <div class="journey-box">
-              <div class="journey-box-title">What I owned behind the scenes</div>
-              <div class="tag-row">${tags(exp.skills)}</div>
-              <details class="journey-tech-details">
-                <summary>Peek at technical scope ▾</summary>
-                <ul class="bullets">
-                  ${(exp.bullets || []).map((b) => `<li>${escapeHtml(b)}</li>`).join("")}
-                </ul>
-              </details>
+            <div class="journey-col journey-col--scope">
+              <div class="journey-box-title">Systems &amp; technical ownership</div>
+              <ul class="bullets">
+                ${(exp.journeyScopes || (exp.bullets || []).slice(0, 3)).map((b) => `<li>${escapeHtml(b)}</li>`).join("")}
+              </ul>
+              <div class="tag-row journey-tags">${tags(exp.skills)}</div>
             </div>
           </div>
         </article>`
@@ -241,27 +238,18 @@
     function updateJourney(idx, focusTab) {
       activeIdx = idx;
       tabBtns.forEach((btn, i) => {
-        const selected = showAll ? true : i === activeIdx;
         btn.setAttribute("aria-selected", String(i === activeIdx));
         btn.setAttribute("tabindex", i === activeIdx ? "0" : "-1");
         if (i === activeIdx && focusTab) btn.focus();
-        void selected;
       });
 
       panels.forEach((panel, i) => {
-        panel.hidden = showAll ? false : i !== activeIdx;
+        panel.hidden = i !== activeIdx;
       });
     }
 
     tabBtns.forEach((btn, idx) => {
-      btn.addEventListener("click", () => {
-        if (showAll && allBtn) {
-          showAll = false;
-          allBtn.setAttribute("aria-pressed", "false");
-          allBtn.textContent = "Show all 5 stops";
-        }
-        updateJourney(idx, false);
-      });
+      btn.addEventListener("click", () => updateJourney(idx, false));
 
       btn.addEventListener("keydown", (e) => {
         if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
@@ -271,58 +259,9 @@
         if (e.key === "ArrowLeft") next = (idx - 1 + tabBtns.length) % tabBtns.length;
         if (e.key === "Home") next = 0;
         if (e.key === "End") next = tabBtns.length - 1;
-        showAll = false;
-        if (allBtn) {
-          allBtn.setAttribute("aria-pressed", "false");
-          allBtn.textContent = "Show all 5 stops";
-        }
         updateJourney(next, true);
       });
     });
-
-    if (allBtn) {
-      allBtn.addEventListener("click", () => {
-        showAll = !showAll;
-        allBtn.setAttribute("aria-pressed", String(showAll));
-        allBtn.textContent = showAll ? "Focus one stop at a time" : "Show all 5 stops";
-        updateJourney(activeIdx, false);
-      });
-    }
-  }
-
-  function renderRecognition() {
-    const grid = $("#recognition-grid");
-    if (!grid || !data) return;
-    grid.innerHTML = (data.recognitionAndCommunity || [])
-      .map(
-        (r, idx) => `
-        <article class="review-card reveal" id="${escapeHtml(r.id)}" data-stagger="${(idx % 4) + 1}">
-          <div class="review-top">
-            <span class="review-type">${escapeHtml(r.type)}</span>
-            <span class="review-stamp">${escapeHtml(r.stamp || `${r.org} · ${r.period}`)}</span>
-          </div>
-          <h3 class="review-title">${escapeHtml(r.title)}</h3>
-          <p class="review-desc">${escapeHtml(r.description)}</p>
-        </article>`
-      )
-      .join("");
-  }
-
-  function renderFaq() {
-    const list = $("#faq-list");
-    if (!list || !data || !data.faq) return;
-    list.innerHTML = data.faq
-      .map(
-        (f, idx) => `
-        <details class="faq-item reveal" name="faq" data-stagger="${(idx % 4) + 1}"${idx === 0 ? " open" : ""}>
-          <summary>${escapeHtml(f.q)}<span class="chev" aria-hidden="true">▾</span></summary>
-          <div class="faq-answer">
-            <p>${escapeHtml(f.a)}</p>
-            ${f.link ? `<a href="${escapeHtml(f.link.href)}">${escapeHtml(f.link.label)} →</a>` : ""}
-          </div>
-        </details>`
-      )
-      .join("");
   }
 
   function renderChecklist() {
@@ -339,13 +278,11 @@
       if (meter) meter.textContent = `${count} / ${total} checked`;
       if (!foot) return;
       if (count === total) {
-        foot.textContent = "All 4 checked — yep, we'd have a blast on the same team!";
+        foot.textContent = "All 4 checked — tough escalations, clear playbooks, and good team energy are my sweet spot.";
       } else if (count >= 2) {
-        foot.textContent = "That's my favorite kind of workday. Check another if it resonates!";
-      } else if (count === 1) {
-        foot.textContent = "One good shared habit already makes a queue feel lighter.";
+        foot.textContent = "Working on tough escalations, onboarding guides, or team culture? Always glad to connect.";
       } else {
-        foot.textContent = "Click any box above that sounds like your kind of team!";
+        foot.textContent = "Toggle any habit above—always glad to swap support notes or say hello.";
       }
     }
 
@@ -432,7 +369,7 @@
         <div class="resume-contact-list">
           <div>${escapeHtml(m.location)} · ${escapeHtml(m.availability)}</div>
           <div><a href="${escapeHtml(m.websiteUrl)}">${escapeHtml(m.domain)}</a> · <a href="mailto:${escapeHtml(m.email)}">${escapeHtml(m.email)}</a></div>
-          <div><a href="${escapeHtml(m.linkedinUrl)}" target="_blank" rel="noopener">${escapeHtml(m.linkedinLabel)}</a> · <a href="${escapeHtml(m.githubUrl)}" target="_blank" rel="noopener">${escapeHtml(m.githubHandle)}</a></div>
+          <div><a href="${escapeHtml(m.linkedinUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.linkedinLabel)}</a> · <a href="${escapeHtml(m.githubUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.githubHandle)}</a></div>
         </div>
       </header>
       <section class="resume-section">
@@ -461,7 +398,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     3. SHARED UI (Theme Toggle, Header, Mobile Nav, Copy Email, Reveals)
+     3. SHARED UI (Theme Toggle, Header, Mobile Nav, ScrollSpy, Copy Email)
      ------------------------------------------------------------------------ */
   function setupThemeToggle() {
     const buttons = $$("[data-theme-toggle]");
@@ -539,8 +476,19 @@
     const links = $$(".nav-link[data-spy]");
     if (!links.length || !("IntersectionObserver" in window)) return;
     const byId = new Map(links.map((l) => [l.dataset.spy, l]));
+
+    const clearTopIfNeeded = () => {
+      if (window.scrollY < 220) {
+        links.forEach((l) => l.classList.remove("is-active"));
+      }
+    };
+
     const io = new IntersectionObserver(
       (entries) => {
+        if (window.scrollY < 220) {
+          links.forEach((l) => l.classList.remove("is-active"));
+          return;
+        }
         entries.forEach((entry) => {
           if (!entry.isIntersecting) return;
           links.forEach((l) => l.classList.remove("is-active"));
@@ -550,10 +498,14 @@
       },
       { rootMargin: "-42% 0px -50% 0px" }
     );
+
     byId.forEach((_l, id) => {
       const section = document.getElementById(id);
       if (section) io.observe(section);
     });
+
+    window.addEventListener("scroll", clearTopIfNeeded, { passive: true });
+    clearTopIfNeeded();
   }
 
   let revealObserver = null;
@@ -617,8 +569,6 @@
       renderStory();
       renderPillars();
       renderJourneyPass();
-      renderRecognition();
-      renderFaq();
       renderChecklist();
       renderLivingResume();
     } else {

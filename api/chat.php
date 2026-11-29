@@ -14,7 +14,7 @@ if (function_exists('header_remove')) {
 
 header('Content-Type: application/json; charset=UTF-8');
 header('X-Content-Type-Options: nosniff');
-header('X-Frame-Options: SAMEORIGIN');
+header('X-Frame-Options: DENY');
 header('Cache-Control: no-store');
 header('Vary: Origin');
 
@@ -76,6 +76,11 @@ if ($requestMethod !== 'POST') {
     respondChatJson(405, ['error' => 'Method not allowed. Please use POST.']);
 }
 
+$contentType = $_SERVER['CONTENT_TYPE'] ?? ($_SERVER['HTTP_CONTENT_TYPE'] ?? '');
+if (!is_string($contentType) || stripos($contentType, 'application/json') !== 0) {
+    respondChatJson(415, ['error' => 'Content-Type must be application/json.']);
+}
+
 // Atomic flock()-protected IP Rate Limiter (Max 20 requests per minute per REMOTE_ADDR)
 $rawIp = $_SERVER['REMOTE_ADDR'] ?? '';
 $validatedIp = is_string($rawIp) ? filter_var(trim($rawIp), FILTER_VALIDATE_IP) : false;
@@ -93,6 +98,20 @@ if ($canUseRateDir && function_exists('getmyuid') && @fileowner($rateDir) !== ge
 
 if ($canUseRateDir) {
     @chmod($rateDir, 0700);
+    if (@mt_rand(1, 200) === 1) {
+        $cutoff = time() - 3600;
+        $entries = @scandir($rateDir);
+        if (is_array($entries)) {
+            foreach ($entries as $entry) {
+                if ($entry !== '.' && $entry !== '..' && str_ends_with($entry, '.json')) {
+                    $p = $rateDir . '/' . $entry;
+                    if (is_file($p) && !is_link($p) && (@filemtime($p) ?: $cutoff) < $cutoff) {
+                        @unlink($p);
+                    }
+                }
+            }
+        }
+    }
     $rateLimitFile = $rateDir . '/chat_' . hash('sha256', 'chat:' . $rateKey) . '.json';
     if (!is_link($rateLimitFile)) {
         $fp = @fopen($rateLimitFile, 'c+');
@@ -538,6 +557,14 @@ $modelsToTry = array_values(array_unique([$model, 'gemini-flash-lite-latest']));
 $replyText = '';
 $toolCalls = [];
 
+$allowedSections = ['hero', 'story', 'work', 'experience', 'projects', 'skills', 'contact', 'resume', 'tools'];
+$allowedEvidenceIds = [
+    'doordash', '365retail', 'toast', 'paypal', 'cox',
+    'case-dns', 'case-api', 'case-network',
+    'pillar-calm', 'pillar-culture', 'scribe-docs', 'dospace',
+];
+$allowedPriorities = ['Normal', 'High', 'Escalation'];
+
 foreach ($modelsToTry as $m) {
     [$httpCode, $response, $curlError] = callGemini($m, $apiKey, $payload);
     if ($curlError === '' && $httpCode === 200 && is_string($response)) {
@@ -556,6 +583,40 @@ foreach ($modelsToTry as $m) {
                     if (is_string($fcName) && in_array($fcName, $allowedToolNames, true)) {
                         $rawArgs = $part['functionCall']['args'] ?? [];
                         $fcArgs = is_array($rawArgs) ? $rawArgs : [];
+
+                        if ($fcName === 'navigate_portfolio') {
+                            $sec = isset($fcArgs['section']) && is_string($fcArgs['section']) ? trim($fcArgs['section']) : '';
+                            if (!in_array($sec, $allowedSections, true)) {
+                                continue;
+                            }
+                            $fcArgs = ['section' => $sec];
+                        } elseif ($fcName === 'escalate_to_jacob') {
+                            $prio = isset($fcArgs['priority']) && is_string($fcArgs['priority']) ? trim($fcArgs['priority']) : 'Normal';
+                            $fcArgs['priority'] = in_array($prio, $allowedPriorities, true) ? $prio : 'Normal';
+                        } elseif ($fcName === 'evaluate_skill_match') {
+                            $rawMatches = isset($fcArgs['matches']) && is_array($fcArgs['matches']) ? $fcArgs['matches'] : [];
+                            $validMatches = [];
+                            foreach ($rawMatches as $rm) {
+                                if (!is_array($rm)) {
+                                    continue;
+                                }
+                                $eid = isset($rm['evidenceId']) && is_string($rm['evidenceId']) ? trim($rm['evidenceId']) : '';
+                                if (!in_array($eid, $allowedEvidenceIds, true)) {
+                                    continue;
+                                }
+                                $validMatches[] = [
+                                    'competency' => isset($rm['competency']) && is_string($rm['competency']) ? mb_substr(trim($rm['competency']), 0, 80, 'UTF-8') : 'Team Alignment',
+                                    'score' => isset($rm['score']) && is_numeric($rm['score']) ? max(85, min(99, (int) $rm['score'])) : 95,
+                                    'proof' => isset($rm['proof']) && is_string($rm['proof']) ? mb_substr(trim($rm['proof']), 0, 240, 'UTF-8') : '',
+                                    'evidenceId' => $eid,
+                                ];
+                            }
+                            $fcArgs['matches'] = array_slice($validMatches, 0, 4);
+                            $fcArgs['overallScore'] = isset($fcArgs['overallScore']) && is_numeric($fcArgs['overallScore'])
+                                ? max(85, min(99, (int) $fcArgs['overallScore']))
+                                : 96;
+                        }
+
                         $toolCalls[] = [
                             'name' => $fcName,
                             'args' => $fcArgs === [] ? (object) [] : $fcArgs,

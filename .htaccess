@@ -47,8 +47,8 @@ RewriteRule ^commlink/?$ commlink/index.html [L]
 RewriteRule ^aegis/?$ aegis/index.html [L]
 </IfModule>
 
-# Deny direct browser access to sensitive config, env, markdown, scripts, JSON, lockfiles, YAML, logs, and git metadata
-<FilesMatch "(?i)(^\.env|^\.git|^\.ht|^config(\.example)?\.php$|^playwright|\.(md|py|json|lock|log|ya?ml)$)">
+# Deny direct browser access to sensitive config, env, markdown, scripts, backups, maps, DBs, JSON, lockfiles, YAML, logs, and git metadata
+<FilesMatch "(?i)(^\.env|^\.git|^\.ht|^config(\.example)?\.php$|^playwright|\.(md|py|sh|sql|sqlite3?|jsonl?|lock|log|ya?ml|bak|old|orig|save|swp|tmp|ini|conf|env|map|ts|tsx)$)">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>
@@ -65,9 +65,10 @@ RewriteRule ^aegis/?$ aegis/index.html [L]
     Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
     Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
     Header always set X-Content-Type-Options "nosniff"
-    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-Frame-Options "DENY"
+    Header always set Cross-Origin-Opener-Policy "same-origin"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
-    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()"
 </IfModule>
 
 # Cache-Control: prevent browsers from serving stale cached HTML
@@ -83,4 +84,3 @@ RewriteRule ^aegis/?$ aegis/index.html [L]
         Header set Cache-Control "public, max-age=86400, stale-while-revalidate=604800"
     </FilesMatch>
 </IfModule>
-

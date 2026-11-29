@@ -13,7 +13,7 @@ if (function_exists('header_remove')) {
 
 header('Content-Type: application/json; charset=UTF-8');
 header('X-Content-Type-Options: nosniff');
-header('X-Frame-Options: SAMEORIGIN');
+header('X-Frame-Options: DENY');
 header('Cache-Control: no-store');
 header('Vary: Origin');
 
@@ -247,6 +247,20 @@ if ($canUseRateDir && function_exists('getmyuid') && @fileowner($rateDir) !== ge
 
 if ($canUseRateDir) {
     @chmod($rateDir, 0700);
+    if (@mt_rand(1, 200) === 1) {
+        $cutoff = time() - 3600;
+        $entries = @scandir($rateDir);
+        if (is_array($entries)) {
+            foreach ($entries as $entry) {
+                if ($entry !== '.' && $entry !== '..' && str_ends_with($entry, '.json')) {
+                    $p = $rateDir . '/' . $entry;
+                    if (is_file($p) && !is_link($p) && (@filemtime($p) ?: $cutoff) < $cutoff) {
+                        @unlink($p);
+                    }
+                }
+            }
+        }
+    }
     $rateLimitFile = $rateDir . '/dns_' . hash('sha256', 'dns:' . $rateKey) . '.json';
     if (!is_link($rateLimitFile)) {
         $fp = @fopen($rateLimitFile, 'c+');
@@ -524,16 +538,19 @@ if (is_array($fallbackIps)) {
     }
 }
 
-// Resolve CNAME chain (up to 3 hops) for SSRF verification and TLS candidate IP collection
+// Resolve CNAME chain (up to 3 hops, max 4 targets/hop, 4.0s wall-clock cap)
 $visitedCnames = [$domain => true];
-$cnameQueue = array_values(array_unique($cnameTargets));
+$cnameQueue = array_slice(array_values(array_unique($cnameTargets)), 0, 4);
 $hop = 0;
 
-while (!empty($cnameQueue) && $hop < 3) {
+while (!empty($cnameQueue) && $hop < 3 && (microtime(true) - $startTime) < 4.0) {
     $hop++;
     $nextQueue = [];
 
     foreach ($cnameQueue as $cnameTarget) {
+        if ((microtime(true) - $startTime) >= 4.0) {
+            break;
+        }
         if (isset($visitedCnames[$cnameTarget])) {
             continue;
         }
@@ -584,7 +601,7 @@ while (!empty($cnameQueue) && $hop < 3) {
         }
     }
 
-    $cnameQueue = array_values(array_unique($nextQueue));
+    $cnameQueue = array_slice(array_values(array_unique($nextQueue)), 0, 4);
 }
 
 $allResolvedIps = array_values(array_unique($allResolvedIps));
@@ -663,8 +680,13 @@ $tlsTargets = array_slice(array_merge($candidateV4, $candidateV6), 0, 3);
 
 if (empty($tlsTargets)) {
     $sslInfo['issuer'] = 'Skipped (no A/AAAA records)';
+} elseif ((microtime(true) - $startTime) >= 6.5) {
+    $sslInfo['issuer'] = 'Skipped (DNS query deadline reached)';
 } else {
     foreach ($tlsTargets as $targetIp) {
+        if ((microtime(true) - $startTime) >= 6.5) {
+            break;
+        }
         if (!isPublicIp($targetIp)) {
             continue;
         }
@@ -684,11 +706,12 @@ if (empty($tlsTargets)) {
 
         $errno = 0;
         $errstr = '';
+        $remainingTimeout = max(0.5, min(2.5, 6.5 - (microtime(true) - $startTime)));
         $socket = @stream_socket_client(
             $endpoint,
             $errno,
             $errstr,
-            2.5,
+            $remainingTimeout,
             STREAM_CLIENT_CONNECT,
             $verifiedCtx
         );
@@ -696,7 +719,7 @@ if (empty($tlsTargets)) {
         $verified = ($socket !== false);
 
         // If TLS chain/name verification failed during handshake (errno === 0), probe once unverified solely to read cert metadata
-        if ($socket === false && $errno === 0) {
+        if ($socket === false && $errno === 0 && (microtime(true) - $startTime) < 6.5) {
             $unverifiedCtx = stream_context_create([
                 'ssl' => [
                     'capture_peer_cert' => true,
@@ -706,11 +729,12 @@ if (empty($tlsTargets)) {
                     'peer_name' => $domain,
                 ],
             ]);
+            $remainingFallback = max(0.5, min(2.0, 6.5 - (microtime(true) - $startTime)));
             $socket = @stream_socket_client(
                 $endpoint,
                 $errno,
                 $errstr,
-                2.5,
+                $remainingFallback,
                 STREAM_CLIENT_CONNECT,
                 $unverifiedCtx
             );

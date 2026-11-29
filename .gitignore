@@ -4,13 +4,25 @@
 .env.local
 api/config.php
 *.log
+*.bak
+*.old
+*.orig
+*.swp
+*.tmp
+*.sql
+*.sqlite
+*.sqlite3
 
 # Python cache
 __pycache__/
 *.pyc
+.venv/
 
-# Node dependencies
+# Node & Playwright artifacts
 node_modules/
+playwright-report/
+test-results/
+blob-report/
 
 # OS Files
 .DS_Store

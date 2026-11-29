@@ -1,5 +1,11 @@
 User-agent: *
 Allow: /
+Allow: /tools
+Allow: /resume
 Disallow: /api/
+Disallow: /stellar/
+Disallow: /commlink/
+Disallow: /aegis/
+Disallow: /bridge-viewscreen.html
 
 Sitemap: https://jacobdavis.tech/sitemap.xml
