@@ -150,7 +150,7 @@ window.PORTFOLIO_DATA = {
   },
 
   summary: {
-    resumeSummary: "People-first Online Ordering Support Specialist with 8+ years helping restaurant partners, enterprise teams, and neighbors through high-stakes technical moments across SaaS, POS, fintech, and broadband. At DoorDash, pairs calm merchant communication and Culture Committee leadership with custom domain/SSL lifecycles, Snowflake (Mode SQL) menu payload diagnostics, engineering escalations, and visual Scribe SOP runbooks.",
+    resumeSummary: "People-first Online Ordering Support Specialist with 8+ years helping restaurant partners, enterprise teams, and neighbors through high-stakes technical moments across SaaS, POS, fintech, and broadband. At DoorDash, pairs calm partner calls and Culture Committee leadership with POS dual-menu sync diagnostics, Snowflake (Mode SQL) payload triage, live checkout & loyalty reproductions, custom domain/SSL & GTM/CSP troubleshooting, and visual Scribe SOP runbooks.",
     philosophyParagraphs: [
       "Eight-plus years in support taught me that the best part of the job is never sounding like a manual—it's that audible sigh of relief when a stressed restaurant owner or teammate realizes someone genuinely has their back.",
       "On remote queues, warmth is contagious. From kicking off pre-training team icebreakers to turning gnarly fixes into visual Scribe guides, I try to leave every person calmer and every workflow clearer than I found it."
@@ -192,42 +192,45 @@ window.PORTFOLIO_DATA = {
     }
   ],
 
-  /* Three Human Rescue Stories: Concise human front (~385px) + technical receipt on flip back */
+  /* Six Real, Anonymized Rescue Stories across Featured (3), DoorDash Cases (4), and Prior POS & Kiosk (2) */
   caseStudies: [
     {
-      id: "case-dns",
+      id: "case-dual-menu",
+      groups: ["featured", "doordash"],
       organization: "DoorDash · Online Ordering",
-      stamp: "Friday · 4 Stores",
-      category: "Storefront Launch Rescue",
-      title: "Four stores, Friday rush, and a locked front door.",
-      humanMoment: "A 4-store group moved web hosts before Friday dinner, and regulars hit a scary security warning.",
-      humanAction: "Kept the owner calm, cleared a leftover address loop, and wrote a 2-minute team launch check.",
-      humanOutcome: "All 4 stores live before peak dinner + shared Scribe guide.",
-      problem: "4 SMB storefronts hit SSL warnings and menu drops after a domain move.",
-      diagnostics: "Audited DNS (A, CNAME, CAA) and Mode SQL store UUID mappings.",
-      resolution: "Cleared stale parking A-record, allowed Let's Encrypt CAA, and wrote a Scribe SOP.",
-      receiptCode: "DNS: Cleared parking A-record loop\nTLS: CAA allow -> Let's Encrypt active",
-      metrics: "100% storefront availability restored before peak Friday dinner + shared Scribe launch guide",
-      tags: ["Domains & SSL", "Snowflake SQL", "Scribe SOP"]
+      stamp: "Urgent · 90+ Locations",
+      category: "90+ Location Menu & Pricing Rescue",
+      title: "90+ locations, wrong prices, and a missed first call.",
+      humanMoment: "A 90+ location fast-casual brand lost its dual-menu sync and was charging guests wrong prices after an earlier phone call hadn't caught the snag.",
+      humanAction: "Took ownership, traced the break to a recent dual-menu integration update, partnered with engineering, and audited sister stores.",
+      humanOutcome: "Dual menus restored ~10 hrs from intake + pricing verified.",
+      problem: "90+ location brand lost POS dual-storefront menu sync, serving wrong prices.",
+      diagnostics: "Traced break to a recent dual-menu integration update and audited sister locations.",
+      resolution: "Partnered with engineering to restore dual-menu pulls and followed up on prevention.",
+      receiptCode: "SYNC: Dual-menu integration break isolated\nAUDIT: Sister stores verified ~10h from intake",
+      metrics: "Dual menus restored ~10 hours from intake, pricing confirmed with partner, and engineering follow-up completed",
+      tags: ["Dual-Menu POS", "90+ Store Audit", "Eng Escalation"]
     },
     {
-      id: "case-api",
-      organization: "365 Retail Markets · Kiosks",
-      stamp: "Lunch Rush · Checkout",
-      category: "Checkout & Partner Trust",
-      title: "Lunch rush self-checkout—and cards kept freezing.",
-      humanMoment: "Breakroom shoppers tapped cards for lunch, watched kiosks spin, and left with duplicate holds.",
-      humanAction: "Recovered kiosks remotely for site managers and traced a catalog punctuation timeout with engineering.",
-      humanOutcome: "Smooth lunch lines and zero repeat card-hold headaches.",
-      problem: "Self-service kiosks froze on payment auth during lunch, causing duplicate holds.",
-      diagnostics: "Recovered via remote CLI, reconciled cloud ledgers, and replayed JSON in Postman.",
-      resolution: "Isolated unescaped catalog punctuation causing timeouts and shipped validation.",
-      receiptCode: "CLI: Remote service recovery + log pull\nAPI: Postman replay isolated 504 timeout",
-      metrics: "Eliminated peak-hour payment freezes & duplicate card holds across affected breakrooms",
-      tags: ["Postman API", "Remote CLI", "Ledger Sync"]
+      id: "case-loyalty",
+      groups: ["featured", "doordash"],
+      organization: "DoorDash · Online Ordering",
+      stamp: "6-Wk Stall · $2.15 Test",
+      category: "Live Test Call & Loyalty Rescue",
+      title: "The $2.15 test call that saved a 6-week loyalty launch.",
+      humanMoment: "After six weeks of failing loyalty points since launch, a frustrated regional restaurant group owner was ready to shut the program down.",
+      humanAction: "Called the store directly to run a live $2.15 test swipe, handed exact details to engineering, and isolated one misconfigured location.",
+      humanOutcome: "Engineering shipped the fix—saving the loyalty program.",
+      problem: "Loyalty points failed for 6+ weeks post-launch, putting partner rollout at risk.",
+      diagnostics: "Ran live $2.15 test-card transaction with store staff; isolated single-location config gap.",
+      resolution: "Handed deterministic transaction evidence to engineering and audited guest reports after fix.",
+      receiptCode: "LIVE: $2.15 test-card swipe -> exact tx ID\nFIX: Single-store config isolated; points live",
+      metrics: "Rescued partner loyalty program after 6-week stall with deterministic live test evidence",
+      tags: ["Live Test Call", "Loyalty Triage", "Partner Trust"]
     },
     {
       id: "case-network",
+      groups: ["featured", "pos"],
       organization: "Toast, Inc. · POS Support",
       stamp: "Packed Patio · Kitchen",
       category: "Peak-Hour Calm",
@@ -241,6 +244,57 @@ window.PORTFOLIO_DATA = {
       receiptCode: "LAN: Guest Wi-Fi exhausted shared DHCP\nPOS: Isolated printers onto VLAN 20",
       metrics: "Zero dropped Friday dinner tickets & adopted as a coaching playbook for Tier I/II peers",
       tags: ["VLAN Isolation", "POS Printers", "Peer Coaching"]
+    },
+    {
+      id: "case-menu-split",
+      groups: ["doordash"],
+      organization: "DoorDash · Online Ordering",
+      stamp: "Live Call · Multi-Store",
+      category: "Multi-Store Menu Decoupling",
+      title: "Stepping off email-only to split locked store menus.",
+      humanMoment: "A multi-unit restaurant group's website pulled directly from delivery, locking in-store and delivery prices together while an internal tool snag slowed setup.",
+      humanAction: "Stepped outside an email-only queue for a live partner call, ingested every store menu one by one, and cleared duplicate categories.",
+      humanOutcome: "Clean website vs. delivery pricing + grateful partner note.",
+      problem: "Website menu pulled from delivery, locking pricing across locations amid an internal tool snag.",
+      diagnostics: "Ingested each location's menu individually on a live call and spotted duplicate category pulls.",
+      resolution: "Re-ingested affected store to clear duplicates, decoupled pricing, and guided photo updates.",
+      receiptCode: "MENU: Decoupled web vs. delivery pricing\nQA: Re-ingested store to clear duplicate cats",
+      metrics: "Cleanly separated website and delivery menus across all locations and cleared duplicate categories",
+      tags: ["Menu Ingestion", "High-Touch Call", "Multi-Location"]
+    },
+    {
+      id: "case-pixels",
+      groups: ["doordash"],
+      organization: "DoorDash · Online Ordering",
+      stamp: "Multi-Brand · GTM & CSP",
+      category: "Ad Pixel, GTM & CSP Triage",
+      title: "Untangling 'ours vs. yours' on blocked ad pixels.",
+      humanMoment: "Two multi-location dining groups couldn't track ad conversions and weren't sure whether storefront security rules or their own tags were to blame.",
+      humanAction: "Spotted a mismatched GTM container ID on one brand, coordinated pixel allowlisting with engineering on the other, and guided a Meta currency fix.",
+      humanOutcome: "Clean attribution flowing within SLA: 'We have what we need.'",
+      problem: "Ad conversion pixels failed across two restaurant groups due to CSP blocks and tag mismatches.",
+      diagnostics: "Separated storefront CSP allowlist blocks from a mismatched GTM ID and Meta currency warning.",
+      resolution: "Coordinated engineering pixel allowlist and walked merchant through GTM/Meta tag fixes.",
+      receiptCode: "GTM: Caught container ID mismatch + Meta warn\nCSP: Coordinated third-party pixel allowlist",
+      metrics: "Restored ad conversion tracking within SLA across both multi-location restaurant groups",
+      tags: ["GTM & Ad Pixels", "CSP Security", "Clear Guidance"]
+    },
+    {
+      id: "case-api",
+      groups: ["pos"],
+      organization: "365 Retail Markets · Kiosks",
+      stamp: "Lunch Rush · Checkout",
+      category: "Checkout & Partner Trust",
+      title: "Lunch rush self-checkout—and cards kept freezing.",
+      humanMoment: "Breakroom shoppers tapped cards for lunch, watched kiosks spin, and left with duplicate holds.",
+      humanAction: "Recovered kiosks remotely for site managers and traced a catalog punctuation timeout with engineering.",
+      humanOutcome: "Smooth lunch lines and zero repeat card-hold headaches.",
+      problem: "Self-service kiosks froze on payment auth during lunch, causing duplicate holds.",
+      diagnostics: "Recovered via remote CLI, reconciled cloud ledgers, and replayed JSON in Postman.",
+      resolution: "Isolated unescaped catalog punctuation causing timeouts and shipped validation.",
+      receiptCode: "CLI: Remote service recovery + log pull\nAPI: Postman replay isolated 504 timeout",
+      metrics: "Eliminated peak-hour payment freezes & duplicate card holds across affected breakrooms",
+      tags: ["Postman API", "Remote CLI", "Ledger Sync"]
     }
   ],
 
@@ -255,24 +309,24 @@ window.PORTFOLIO_DATA = {
       location: "Remote",
       period: "Jan 2026 – Present",
       current: true,
-      summary: "Helping independent restaurants and multi-unit groups keep branded websites and mobile apps welcoming and accurate.",
+      summary: "Helping independent restaurants and 90+ location groups keep branded websites, dual-menu POS syncs, loyalty programs, and custom domains welcoming and accurate.",
       humanHighlights: [
-        "Steady first point of contact when a restaurant's online menu, checkout, or custom domain hits a snag.",
+        "Take calm ownership on high-visibility snags—from 90+ store menu-pricing outages to running live test calls with restaurant staff to rescue stalled loyalty launches.",
         "Co-lead Culture Committee sessions ahead of department trainings so remote teammates connect and laugh.",
-        "Author visual Scribe guides that help newer specialists ramp faster and solve tickets with confidence."
+        "Step onto live partner calls when email queues fall short and author visual Scribe guides so teammates ramp with confidence."
       ],
       bullets: [
-        "Query Snowflake via Mode Analytics to inspect raw menu ingestion JSON payloads, validate modifier and pricing constraints, and reconcile multi-unit merchant storefront mappings.",
-        "Manage end-to-end custom domain lifecycles (DNS A, CNAME, TXT, MX, CAA, and TLS 1.3 certificates) and troubleshoot white-label iOS and Android storefront synchronization.",
-        "Partner with product engineering squads via Slack threads and Intercom side-conversations—packaging payload diffs, store UUIDs, and deterministic reproductions to isolate platform defects.",
+        "Query Snowflake via Mode Analytics and trace POS dual-menu integrations—auditing raw menu JSON payloads, pricing/modifier syncs, and multi-unit storefront mappings across 90+ location brands.",
+        "Manage custom domain lifecycles (DNS A, CNAME, TXT, MX, CAA, TLS 1.3), troubleshoot white-label iOS/Android sync, and untangle Google Tag Manager (GTM), ad pixel, and storefront CSP issues.",
+        "Partner with engineering via Slack and Intercom—running live test-card checkout/loyalty reproductions and packaging deterministic transaction IDs, store UUIDs, and payload diffs to resolve defects.",
         "Standardize team workflows by authoring step-by-step Scribe technical SOP runbooks for menu triage and specialist onboarding, while co-leading Culture Committee sessions."
       ],
       journeyScopes: [
-        "Query Snowflake (Mode SQL) to inspect menu JSON payloads, modifier rules, and store mappings.",
-        "Manage custom domain lifecycles (DNS A, CNAME, MX, TXT, CAA, TLS 1.3) and mobile app sync.",
-        "Package payload diffs and clean reproductions for product engineering via Slack & Intercom."
+        "Trace POS dual-menu syncs and query Snowflake (Mode SQL) across 90+ location restaurant brands.",
+        "Manage custom domains/TLS 1.3, mobile app sync, and GTM / ad pixel / storefront CSP triage.",
+        "Run live checkout & loyalty reproductions and package deterministic evidence for engineering."
       ],
-      skills: ["Custom Domains & HTTPS", "Snowflake Mode SQL", "Visual Scribe Guides", "Engineering Escalations"]
+      skills: ["Dual-Menu POS & SQL", "Custom Domains & CSP", "Live Test Reproductions", "Visual Scribe Guides"]
     },
     {
       id: "365retail",
@@ -386,11 +440,11 @@ window.PORTFOLIO_DATA = {
       code: "stack.people_leadership",
       items: [
         "Calm Peak-Hour De-Escalation",
+        "High-Touch Multi-Unit Partner Calls",
         "Scribe Visual SOP Runbooks",
         "Specialist Onboarding & Peer Coaching",
         "Cross-Squad Slack & Intercom Escalations",
-        "Culture Committee Facilitation",
-        "Clear Customer Communication"
+        "Culture Committee Facilitation"
       ]
     },
     {
@@ -399,10 +453,10 @@ window.PORTFOLIO_DATA = {
       items: [
         "Custom Domain Lifecycles (A, CNAME, MX, TXT, CAA)",
         "SSL / TLS 1.3 Certificate Provisioning",
+        "GTM, Ad Pixels & Storefront CSP Triage",
         "White-Label iOS & Android Storefronts",
         "Multi-Unit Storefront Mapping",
-        "cPanel, Registrars & GitHub",
-        "Knowledge Base Curation"
+        "cPanel, Registrars & GitHub"
       ]
     },
     {
@@ -410,11 +464,11 @@ window.PORTFOLIO_DATA = {
       code: "stack.data_apis",
       items: [
         "Snowflake SQL (Mode Analytics)",
-        "Menu Ingestion JSON Payload Triage",
+        "POS Dual-Menu & JSON Payload Triage",
+        "Live Loyalty & Checkout Reproductions",
         "Postman REST API & Webhook Debugging",
         "Payment Ledger Reconciliation",
-        "AI-Assisted & HITL Support Workflows",
-        "Python & HTML/CSS/JS"
+        "AI-Assisted & HITL Support Workflows"
       ]
     },
     {
@@ -502,22 +556,85 @@ window.PORTFOLIO_DATA = {
     }
   ],
 
-  /* Keep empty until sanitized real-world workflow examples are ready to publish.
-   * Drop-in schema when ready:
-   * {
-   *   id: "workflow-slug",
-   *   name: "Workflow Title",
-   *   category: "Support Enablement",
-   *   badge: "Team Playbook",
-   *   challengeTitle: "The Human Bottleneck",
-   *   challenge: "Plain-English description of what slowed the team down.",
-   *   solutionTitle: "How It Helps",
-   *   solution: "How the workflow simplifies triage and keeps quality high.",
-   *   highlights: ["Outcome 1", "Outcome 2"],
-   *   stack: ["Scribe", "Claude", "Mode SQL"]
-   * }
-   */
-  projects: [],
+  /* Four Real, Anonymized DoorDash Case File Deep-Dives (STAR Storytelling) */
+  projects: [
+    {
+      id: "case-file-dual-menu",
+      eyebrow: "CASE FILE 01 // DOORDASH ONLINE ORDERING",
+      name: "Urgent 90+ Location Menu & Pricing Outage",
+      category: "Multi-Unit POS Dual-Menu Sync & Sister-Store Audit",
+      badge: "~10 Hr Full Recovery",
+      challengeLabel: "The Situation & Stakes",
+      challengeTitle: "90+ stores charging wrong prices after an earlier call missed it",
+      challenge: "A 90+ location fast-casual restaurant brand lost its POS dual-storefront menu sync and started charging guests inaccurate prices online. The escalation arrived marked urgent, and an earlier support phone call hadn't resolved the underlying break.",
+      solutionLabel: "How I Stepped In & Solved It",
+      solutionTitle: "End-to-end ownership, root-cause isolation & sister-store sweep",
+      solution: "I took full ownership of the thread, traced the sync break to a recent update in the dual-menu integration affecting menu pulls, partnered directly with engineering on the fix, and proactively audited sister locations so no store was left behind.",
+      highlights: [
+        "Restored accurate dual-storefront menus roughly 10 hours from intake",
+        "Confirmed live pricing accuracy directly with the restaurant partner",
+        "Followed up with engineering post-fix to help prevent repeat sync breaks"
+      ],
+      stack: ["POS Dual-Menu Sync", "90+ Location Audit", "Engineering Escalation", "Partner Reassurance"]
+    },
+    {
+      id: "case-file-loyalty",
+      eyebrow: "CASE FILE 02 // DOORDASH ONLINE ORDERING",
+      name: "The $2.15 Live Test Call That Saved a Loyalty Rollout",
+      category: "Deterministic Live Reproduction & Partner Trust Recovery",
+      badge: "6-Week Stall Rescued",
+      challengeLabel: "The Situation & Stakes",
+      challengeTitle: "Six weeks of missing loyalty points had the owner ready to cancel",
+      challenge: "Loyalty points for a multi-location Italian kitchen group had been failing since launch. After more than six weeks without a working resolution, partner trust was frayed and the owner was ready to shut the loyalty program down altogether.",
+      solutionLabel: "How I Stepped In & Solved It",
+      solutionTitle: "Picked up the phone for a live $2.15 test-card swipe with the store",
+      solution: "Instead of sending another back-and-forth email, I called the restaurant directly to run a live $2.15 transaction on a test card, handed exact transaction details to engineering, narrowed the failure to a single location's configuration, kept the owner warmly updated, and audited guest reports afterward.",
+      highlights: [
+        "Captured deterministic live transaction evidence so engineering could ship the fix",
+        "Restored linked-card loyalty points earning cleanly across locations",
+        "Saved a multi-location loyalty program the owner had been ready to abandon"
+      ],
+      stack: ["Live Test-Card Reproduction", "Single-Store Isolation", "Executive Partner Updates", "Post-Fix Audit"]
+    },
+    {
+      id: "case-file-menu-split",
+      eyebrow: "CASE FILE 03 // DOORDASH ONLINE ORDERING",
+      name: "Separating In-Store & Delivery Menus Across Locations",
+      category: "Email-Queue Call Exception & Store-by-Store Menu Decoupling",
+      badge: "Multi-Unit Menu Split",
+      challengeLabel: "The Situation & Stakes",
+      challengeTitle: "Website and delivery pricing locked together across every store",
+      challenge: "A multi-unit restaurant group's branded website was pulling its menu directly from delivery, locking in-store pickup and delivery pricing together across locations—just as an internal tooling snag complicated standard setup.",
+      solutionLabel: "How I Stepped In & Solved It",
+      solutionTitle: "Stepped outside an email-only queue for a live hands-on call",
+      solution: "Recognizing a long email chain would only frustrate the partner, I worked around the internal tooling snag, made a thoughtful exception on an email-only queue to hop on a live call, ingested each location's menu one by one, re-ingested a store when duplicate categories appeared, and guided them on menu photo fixes.",
+      highlights: [
+        "Cleanly decoupled website and delivery pricing across every store location",
+        "Caught and cleared duplicate menu categories before guests ever saw them",
+        "Closed the loop with photo guidance and a genuinely grateful partner thank-you"
+      ],
+      stack: ["Menu Ingestion", "Thoughtful Call Exception", "Duplicate Category QA", "Partner Enablement"]
+    },
+    {
+      id: "case-file-pixels",
+      eyebrow: "CASE FILE 04 // DOORDASH ONLINE ORDERING",
+      name: "Multi-Brand Ad Pixel, GTM & Storefront Security Triage",
+      category: "Platform CSP Rules vs. Merchant Marketing Tag Alignment",
+      badge: "Tracking Live in SLA",
+      challengeLabel: "The Situation & Stakes",
+      challengeTitle: "Blocked ad conversions across two multi-location dining groups",
+      challenge: "Two multi-location pizza and dining groups had ad conversion tracking failing or throwing errors on their ordering sites, with storefront Content Security Policies (CSP) and tag settings tangled together.",
+      solutionLabel: "How I Stepped In & Solved It",
+      solutionTitle: "Separated platform security rules from merchant tag setup clearly",
+      solution: "I audited both storefronts end to end—spotting a mismatched Google Tag Manager (GTM) container ID on one account, coordinating with engineering to allowlist blocked third-party ad pixels on the other, and walking the merchant through fixing a currency-format warning in their own Meta tag.",
+      highlights: [
+        "Restored clean conversion attribution within SLA ('Tracking is flowing and we have what we need')",
+        "Gave marketing teams a clear, blame-free breakdown of platform CSP vs. merchant tag settings",
+        "Prevented repeat ticket bounces between support, engineering, and agency marketers"
+      ],
+      stack: ["Google Tag Manager (GTM)", "Storefront CSP Allowlisting", "Meta Pixel Triage", "Clear Attribution"]
+    }
+  ],
 
   tools: {
     defaultDomain: "jacobdavis.tech",

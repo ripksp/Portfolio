@@ -106,7 +106,7 @@
           </p>
 
           <div class="hero-cta-row reveal">
-            <a href="#work" class="btn btn-primary btn-lg">Read 3 Friday-rush stories <span class="arrow" aria-hidden="true">→</span></a>
+            <a href="#work" class="btn btn-primary btn-lg">Read real rescue stories <span class="arrow" aria-hidden="true">→</span></a>
             <a href="#story" class="btn btn-secondary btn-lg">How I show up</a>
           </div>
 
@@ -177,25 +177,30 @@
       </div>
     </section>
 
-    <!-- ACT 2 (#work): THREE RESCUE STORIES + STUDIO CHECKUP STRIP -->
+    <!-- ACT 2 (#work): REAL SUPPORT MOMENTS + CATEGORY FILTER + STUDIO CHECKUP STRIP -->
     <section class="section section--tinted" id="work">
       <div class="container">
-        <div class="section-head-row">
+        <div class="section-head-row work-head-row">
           <div class="section-head reveal">
-            <span class="mono-eyebrow">01 // Real Friday-rush moments</span>
-            <h2 class="section-title">Three times dinner was <em>on the line.</em></h2>
+            <span class="mono-eyebrow">01 // Real support moments</span>
+            <h2 class="section-title">Real snags, <em>human rescues.</em></h2>
             <p class="section-sub">
-              Read the human moment up front, or flip any card for the technical receipt underneath.
+              Read the human moment up front, filter by DoorDash or prior POS cases, or flip any card for the technical receipt.
             </p>
           </div>
-          <div class="reveal">
+          <div class="work-controls reveal">
+            <div class="work-filter-bar" id="work-filter-bar" role="group" aria-label="Filter support rescue stories">
+              <button type="button" class="work-filter-pill" data-work-filter="featured" aria-pressed="true">Featured (3)</button>
+              <button type="button" class="work-filter-pill" data-work-filter="doordash" aria-pressed="false">DoorDash Cases (4)</button>
+              <button type="button" class="work-filter-pill" data-work-filter="pos" aria-pressed="false">Prior POS &amp; Kiosk (2)</button>
+            </div>
             <button type="button" class="btn btn-secondary btn-sm" id="flip-all-stories-btn" aria-pressed="false">
-              ↻ Flip all for technical receipts
+              ↻ Flip all
             </button>
           </div>
         </div>
 
-        <div class="stories-grid" id="work-grid">
+        <div class="stories-grid" id="work-grid" data-story-count="3">
           <!-- Rendered from data/profile.js -->
         </div>
 
@@ -320,6 +325,7 @@
       </div>
       <nav class="colophon-links" aria-label="Footer">
         <a href="#work">Stories</a>
+        <a href="/projects">Case Notes</a>
         <a href="/tools">Site Checkup</a>
         <a href="/resume">Resume</a>
         <a href="mailto:jacobdavissupport@gmail.com">Email</a>

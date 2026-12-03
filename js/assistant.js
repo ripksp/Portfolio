@@ -55,10 +55,16 @@
           "Teammates count on Jacob for two things: lowering the room's heart rate when a Friday queue gets loud, and turning tricky fixes into visual Scribe guides so everyone wins next time. He also co-leads Culture Committee sessions at DoorDash and earned Toast's peer-voted 'Lead with Humility' award!"
       };
     }
-    if (/friday|story|rush|dinner|restaurant/i.test(q)) {
+    if (/doordash|loyalty|90\+|90 |menu|friday|story|rush|dinner|restaurant/i.test(q)) {
+      if (/loyalty|\$2\.15|points/i.test(q)) {
+        return {
+          reply:
+            "One favorite DoorDash rescue: loyalty points had been failing for six weeks and the restaurant group owner was ready to cancel the program. Jacob called the store directly to run a live $2.15 test swipe, handed exact details to engineering, isolated one misconfigured store, and helped save the rollout!"
+        };
+      }
       return {
         reply:
-          "One classic Friday moment: a 4-location restaurant group moved their website right before dinner rush and regulars hit a scary browser security warning. Jacob kept the owner calm, cleared a leftover address loop behind the scenes, and turned it into a 2-minute launch checklist for the whole team!"
+          "At DoorDash, a 90+ location fast-casual brand lost its dual-menu sync and was charging guests wrong prices after an earlier phone call missed the break. Jacob stepped in, traced it to a dual-menu integration update, partnered with engineering, and audited sister locations—restoring accurate menus ~10 hours from intake! Ask me about the $2.15 loyalty test call too."
       };
     }
     if (/horse|balcony|juan/i.test(q)) {
@@ -84,7 +90,7 @@
     }
     return {
       reply:
-        "I'm answering from my quick-reference playbook right now—ask what Jacob is like on a team, hear a Friday-rush story, check any domain (like jacobdavis.tech), or leave Jacob a note!"
+        "I'm answering from my quick-reference playbook right now—ask what Jacob is like on a team, hear a real DoorDash rescue story, check any domain (like jacobdavis.tech), or leave Jacob a note!"
     };
   }
 
@@ -130,7 +136,7 @@
       <div class="ai-messages" id="ai-messages"></div>
       <div class="ai-suggestions" id="ai-suggestions" aria-label="Quick prompts">
         <button type="button" class="ai-chip" data-prompt="What is Jacob like on a team?">What is Jacob like on a team?</button>
-        <button type="button" class="ai-chip" data-prompt="Tell me a Friday dinner rush story">Friday rush story</button>
+        <button type="button" class="ai-chip" data-prompt="Tell me a real DoorDash rescue story">DoorDash rescue story</button>
         <button type="button" class="ai-chip" data-prompt="Check if jacobdavis.tech is healthy">Check jacobdavis.tech</button>
         <button type="button" class="ai-chip" data-prompt="Leave a note for Jacob">Leave a note</button>
       </div>
@@ -165,7 +171,7 @@
       messagesEl.innerHTML = "";
       appendMessage(
         "model",
-        "Hi there! 👋 I'm Carl. Ask me what Jacob is like on a team, hear a Friday-rush story, or run a live checkup on any website."
+        "Hi there! 👋 I'm Carl. Ask me what Jacob is like on a team, hear a real DoorDash rescue story, or run a live checkup on any website."
       );
     }
 
@@ -474,11 +480,21 @@
       <div class="ai-xray-list">${rows}</div>
     `;
 
+    function findOrRevealEvidence(id) {
+      if (!id) return null;
+      if (window.JD && typeof window.JD.revealWorkCard === "function") {
+        const revealed = window.JD.revealWorkCard(id);
+        if (revealed) return revealed;
+      }
+      return document.getElementById(id === "case-dns" ? "case-dual-menu" : id);
+    }
+
     card.querySelectorAll(".ai-xray-row").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.getAttribute("data-evidence-id");
-        const el = id ? document.getElementById(id) : null;
+        const el = findOrRevealEvidence(id);
         if (el) {
+          document.querySelectorAll(".xray-highlight").forEach((node) => node.classList.remove("xray-highlight"));
           el.classList.add("xray-highlight");
           el.scrollIntoView({ behavior: "smooth", block: "center" });
         }
@@ -540,7 +556,10 @@
         let firstHighlighted = null;
         matches.forEach((m) => {
           const id = m.evidenceId || "";
-          const el = document.getElementById(id);
+          const el =
+            window.JD && typeof window.JD.revealWorkCard === "function"
+              ? window.JD.revealWorkCard(id) || document.getElementById(id)
+              : document.getElementById(id === "case-dns" ? "case-dual-menu" : id);
           if (el) {
             el.classList.add("xray-highlight");
             if (!firstHighlighted) firstHighlighted = el;

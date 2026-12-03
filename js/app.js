@@ -30,14 +30,62 @@
   /* ------------------------------------------------------------------------
      1. HOMEPAGE SECTIONS (5 CRISP ACTS)
      ------------------------------------------------------------------------ */
+  let revealWorkCard = null;
+
   function renderWorkStories() {
     const grid = $("#work-grid");
     if (!grid || !data || !Array.isArray(data.caseStudies)) return;
 
-    grid.innerHTML = data.caseStudies
-      .map(
-        (cs, idx) => `
-        <article class="story-flip-card reveal" id="${escapeHtml(cs.id)}" data-flipped="false" data-stagger="${(idx % 3) + 1}">
+    const filterBtns = $$("[data-work-filter]");
+    const flipAllBtn = $("#flip-all-stories-btn");
+    let activeFilter = "featured";
+
+    function getFilteredCases(filterKey) {
+      return data.caseStudies.filter((cs) => {
+        const groups = Array.isArray(cs.groups) ? cs.groups : ["featured"];
+        return groups.includes(filterKey);
+      });
+    }
+
+    function setCardFlipped(card, flipped, focusTarget) {
+      card.setAttribute("data-flipped", String(flipped));
+      const front = $(".story-face--front", card);
+      const back = $(".story-face--back", card);
+      const frontBtn = $(".story-face--front [data-flip-toggle]", card);
+      const backBtn = $(".story-face--back [data-flip-toggle]", card);
+
+      if (front) front.setAttribute("aria-hidden", String(flipped));
+      if (back) back.setAttribute("aria-hidden", String(!flipped));
+      if (frontBtn) frontBtn.setAttribute("aria-expanded", String(flipped));
+
+      if (focusTarget) {
+        const btnToFocus = flipped ? backBtn : frontBtn;
+        if (btnToFocus) btnToFocus.focus();
+      }
+    }
+
+    function syncFlipAllButton() {
+      if (!flipAllBtn) return;
+      const cards = $$(".story-flip-card", grid);
+      const allFlipped = cards.length > 0 && cards.every((c) => c.getAttribute("data-flipped") === "true");
+      flipAllBtn.setAttribute("aria-pressed", String(allFlipped));
+      flipAllBtn.textContent = allFlipped ? "↻ Flip back" : "↻ Flip all";
+    }
+
+    function renderGrid(filterKey, animateIn) {
+      activeFilter = filterKey;
+      const cases = getFilteredCases(filterKey);
+      grid.setAttribute("data-story-count", String(cases.length));
+
+      filterBtns.forEach((btn) => {
+        const isMatch = btn.getAttribute("data-work-filter") === filterKey;
+        btn.setAttribute("aria-pressed", String(isMatch));
+      });
+
+      grid.innerHTML = cases
+        .map(
+          (cs, idx) => `
+        <article class="story-flip-card ${animateIn ? "is-visible" : "reveal"}" id="${escapeHtml(cs.id)}" data-flipped="false" data-stagger="${(idx % 4) + 1}">
           <div class="story-flip-inner">
             <!-- People-First Human Story Front -->
             <div class="story-face story-face--front">
@@ -84,46 +132,33 @@
             </div>
           </div>
         </article>`
-      )
-      .join("");
+        )
+        .join("");
 
-    function setCardFlipped(card, flipped, focusTarget) {
-      card.setAttribute("data-flipped", String(flipped));
-      const front = $(".story-face--front", card);
-      const back = $(".story-face--back", card);
-      const frontBtn = $(".story-face--front [data-flip-toggle]", card);
-      const backBtn = $(".story-face--back [data-flip-toggle]", card);
+      $$(".story-flip-card", grid).forEach((card) => {
+        $$("[data-flip-toggle]", card).forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const next = card.getAttribute("data-flipped") !== "true";
+            setCardFlipped(card, next, true);
+            syncFlipAllButton();
+          });
+        });
+      });
 
-      if (front) front.setAttribute("aria-hidden", String(flipped));
-      if (back) back.setAttribute("aria-hidden", String(!flipped));
-      if (frontBtn) frontBtn.setAttribute("aria-expanded", String(flipped));
-
-      if (focusTarget) {
-        const btnToFocus = flipped ? backBtn : frontBtn;
-        if (btnToFocus) btnToFocus.focus();
+      syncFlipAllButton();
+      if (!animateIn) {
+        observeReveals(grid);
       }
     }
 
-    $$(".story-flip-card", grid).forEach((card) => {
-      $$("[data-flip-toggle]", card).forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const next = card.getAttribute("data-flipped") !== "true";
-          setCardFlipped(card, next, true);
-          syncFlipAllButton();
-        });
+    filterBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextFilter = btn.getAttribute("data-work-filter") || "featured";
+        if (nextFilter !== activeFilter) {
+          renderGrid(nextFilter, true);
+        }
       });
     });
-
-    const flipAllBtn = $("#flip-all-stories-btn");
-    function syncFlipAllButton() {
-      if (!flipAllBtn) return;
-      const cards = $$(".story-flip-card", grid);
-      const allFlipped = cards.length > 0 && cards.every((c) => c.getAttribute("data-flipped") === "true");
-      flipAllBtn.setAttribute("aria-pressed", String(allFlipped));
-      flipAllBtn.textContent = allFlipped
-        ? "↻ Flip all back to human stories"
-        : "↻ Flip all for technical receipts";
-    }
 
     if (flipAllBtn) {
       flipAllBtn.addEventListener("click", () => {
@@ -133,6 +168,21 @@
         syncFlipAllButton();
       });
     }
+
+    revealWorkCard = function (caseId) {
+      const normalizedId = caseId === "case-dns" ? "case-dual-menu" : caseId;
+      let existing = document.getElementById(normalizedId);
+      if (existing) return existing;
+
+      const found = data.caseStudies.find((c) => c.id === normalizedId);
+      if (!found || !Array.isArray(found.groups) || !found.groups.length) return null;
+
+      const targetFilter = found.groups.includes("featured") ? "featured" : found.groups[0];
+      renderGrid(targetFilter, true);
+      return document.getElementById(normalizedId);
+    };
+
+    renderGrid("featured", false);
   }
 
   function renderStory() {
@@ -590,5 +640,9 @@
     init();
   }
 
-  window.JD = Object.assign(window.JD || {}, { escapeHtml, observeReveals });
+  window.JD = Object.assign(window.JD || {}, {
+    escapeHtml,
+    observeReveals,
+    revealWorkCard: (id) => (typeof revealWorkCard === "function" ? revealWorkCard(id) : document.getElementById(id))
+  });
 })();
