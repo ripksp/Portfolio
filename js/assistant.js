@@ -52,7 +52,7 @@
     if (/team|culture|manager|work with|show up/i.test(q)) {
       return {
         reply:
-          "Teammates count on Jacob for two things: lowering the room's heart rate when a Friday queue gets loud, and turning tricky fixes into visual Scribe guides so everyone wins next time. He also co-leads Culture Committee sessions at DoorDash and earned Toast's peer-voted 'Lead with Humility' award!"
+          "Teammates count on Jacob for staying calm when a Friday queue gets loud and sticking with stubborn, multi-week cases until they actually click. He's also an active contributor on our Culture Committee at DoorDash and earned Toast's peer-voted 'Lead with Humility' award!"
       };
     }
     if (/doordash|loyalty|90\+|90 |menu|friday|story|rush|dinner|restaurant/i.test(q)) {
@@ -90,7 +90,7 @@
     }
     return {
       reply:
-        "I'm answering from my quick-reference playbook right now—ask what Jacob is like on a team, hear a real DoorDash rescue story, check any domain (like jacobdavis.tech), or leave Jacob a note!"
+        "I'm answering from my offline notes right now—ask what Jacob is like on a team, hear a real DoorDash hard-case story, check any domain (like jacobdavis.tech), or leave Jacob a note!"
     };
   }
 
@@ -555,11 +555,12 @@
         });
         let firstHighlighted = null;
         matches.forEach((m) => {
-          const id = m.evidenceId || "";
+          const rawId = m.evidenceId || "";
+          const id = rawId === "case-dns" ? "case-dual-menu" : rawId;
           const el =
             window.JD && typeof window.JD.revealWorkCard === "function"
               ? window.JD.revealWorkCard(id) || document.getElementById(id)
-              : document.getElementById(id === "case-dns" ? "case-dual-menu" : id);
+              : document.getElementById(id);
           if (el) {
             el.classList.add("xray-highlight");
             if (!firstHighlighted) firstHighlighted = el;

@@ -1,10 +1,7 @@
 /**
- * PLAIN-ENGLISH WEBSITE CHECKUP & UNIFIED WORKBENCH (js/tools.js)
+ * PLAIN-ENGLISH WEBSITE CHECKUP & SNAG INSPECTOR (js/tools.js)
  * - Queries /api/dns-lookup.php and renders 3 warm human health cards above the fold.
- * - Renders a unified 2-tab Support Workbench:
- *   Tab 1: Master-Detail Team Scribe Runbook Binder (4 playbooks)
- *   Tab 2: Interactive Before & After Snag Inspector (2 sandboxes)
- * - Honors deep hashes (#scribe-guides-grid, #sop-01..#sop-04, #sandbox-menu, #sandbox-dns).
+ * - Renders the compact Before & After Snag Inspector (#sandbox-menu, #sandbox-dns).
  */
 
 (function () {
@@ -180,107 +177,7 @@
     }
   };
 
-  function renderScribeBinder() {
-    const binder = document.getElementById("scribe-binder");
-    const guides =
-      window.PORTFOLIO_DATA &&
-      window.PORTFOLIO_DATA.tools &&
-      window.PORTFOLIO_DATA.tools.scribeFieldGuides;
-    if (!binder || !Array.isArray(guides) || !guides.length) return null;
 
-    let activeSopIdx = 0;
-
-    binder.innerHTML = `
-      <div class="binder-nav" role="tablist" aria-label="Scribe runbooks">
-        ${guides
-          .map(
-            (g, idx) => `
-          <button
-            type="button"
-            class="binder-nav-btn"
-            role="tab"
-            id="btab-${escapeHtml(g.id)}"
-            data-sop-id="${escapeHtml(g.id)}"
-            data-sop-idx="${idx}"
-            aria-controls="${escapeHtml(g.id)}"
-            aria-selected="${idx === 0 ? "true" : "false"}"
-            tabindex="${idx === 0 ? "0" : "-1"}"
-          >
-            <span class="binder-nav-code">${escapeHtml(g.code.split("//")[0].trim())}</span>
-            <span class="binder-nav-title">${escapeHtml(g.shortTitle || g.title)}</span>
-          </button>`
-          )
-          .join("")}
-      </div>
-      <div class="binder-detail">
-        ${guides
-          .map(
-            (g, idx) => `
-          <article
-            class="binder-sheet"
-            role="tabpanel"
-            id="${escapeHtml(g.id)}"
-            aria-labelledby="btab-${escapeHtml(g.id)}"
-            ${idx === 0 ? "" : "hidden"}
-          >
-            <span class="mono-eyebrow">${escapeHtml(g.code)}</span>
-            <h3 class="binder-sheet-title">${escapeHtml(g.title)}</h3>
-            <p class="health-copy">${escapeHtml(g.humanSummary)}</p>
-            <div class="teammate-tip"><strong>Teammate tip:</strong> ${escapeHtml(g.teammateNote)}</div>
-            <ol class="steps binder-steps">
-              ${(g.steps || [])
-                .map((s) => {
-                  const formatted = escapeHtml(s).replace(/`([^`]+)`/g, "<code>$1</code>");
-                  return `<li><div>${formatted}</div></li>`;
-                })
-                .join("")}
-            </ol>
-          </article>`
-          )
-          .join("")}
-      </div>
-    `;
-
-    const navBtns = Array.from(binder.querySelectorAll(".binder-nav-btn"));
-    const sheets = Array.from(binder.querySelectorAll(".binder-sheet"));
-
-    function selectSop(idx, focusBtn) {
-      activeSopIdx = idx;
-      navBtns.forEach((b, i) => {
-        b.setAttribute("aria-selected", String(i === activeSopIdx));
-        b.setAttribute("tabindex", i === activeSopIdx ? "0" : "-1");
-        if (i === activeSopIdx && focusBtn) b.focus();
-      });
-      sheets.forEach((s, i) => {
-        s.hidden = i !== activeSopIdx;
-      });
-    }
-
-    navBtns.forEach((btn, idx) => {
-      btn.addEventListener("click", () => selectSop(idx, false));
-      btn.addEventListener("keydown", (e) => {
-        if (!["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
-        e.preventDefault();
-        let next = idx;
-        if (e.key === "ArrowDown" || e.key === "ArrowRight") next = (idx + 1) % navBtns.length;
-        if (e.key === "ArrowUp" || e.key === "ArrowLeft") next = (idx - 1 + navBtns.length) % navBtns.length;
-        if (e.key === "Home") next = 0;
-        if (e.key === "End") next = navBtns.length - 1;
-        selectSop(next, true);
-      });
-    });
-
-    return {
-      selectById(id) {
-        const foundIdx = guides.findIndex((g) => g.id === id);
-        if (foundIdx >= 0) {
-          selectSop(foundIdx, false);
-          return true;
-        }
-        return false;
-      }
-    };
-  }
 
   function renderSandboxes() {
     const grid = document.getElementById("sandboxes-grid");
@@ -348,52 +245,18 @@
     });
   }
 
-  function setupWorkbenchTabs(binderCtrl) {
-    const tabBtns = Array.from(document.querySelectorAll(".wb-tab[data-wb-tab]"));
-    const panelPlaybooks = document.getElementById("wbpanel-playbooks");
-    const panelSandboxes = document.getElementById("wbpanel-sandboxes");
-    if (!tabBtns.length || !panelPlaybooks || !panelSandboxes) return;
-
-    function activateTab(tabKey, focusTab) {
-      tabBtns.forEach((btn) => {
-        const selected = btn.getAttribute("data-wb-tab") === tabKey;
-        btn.setAttribute("aria-selected", String(selected));
-        btn.setAttribute("tabindex", selected ? "0" : "-1");
-        if (selected && focusTab) btn.focus();
-      });
-      panelPlaybooks.hidden = tabKey !== "playbooks";
-      panelSandboxes.hidden = tabKey !== "sandboxes";
+  function syncSandboxHash() {
+    const rawHash = (window.location.hash || "").replace(/^#/, "");
+    if (!rawHash) return;
+    if (
+      rawHash === "snag-inspector" ||
+      rawHash === "sandboxes-grid" ||
+      rawHash === "sandbox-menu" ||
+      rawHash === "sandbox-dns"
+    ) {
+      const el = document.getElementById(rawHash) || document.getElementById("snag-inspector");
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-
-    tabBtns.forEach((btn, idx) => {
-      btn.addEventListener("click", () => activateTab(btn.getAttribute("data-wb-tab"), false));
-      btn.addEventListener("keydown", (e) => {
-        if (!["ArrowRight", "ArrowLeft"].includes(e.key)) return;
-        e.preventDefault();
-        const next = tabBtns[(idx + 1) % tabBtns.length];
-        activateTab(next.getAttribute("data-wb-tab"), true);
-      });
-    });
-
-    function syncHash() {
-      const rawHash = (window.location.hash || "").replace(/^#/, "");
-      if (!rawHash) return;
-      if (rawHash === "sandboxes-grid" || rawHash === "sandbox-menu" || rawHash === "sandbox-dns") {
-        activateTab("sandboxes", false);
-        const el = document.getElementById(rawHash);
-        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-      } else if (rawHash === "scribe-guides-grid" || rawHash.startsWith("sop-")) {
-        activateTab("playbooks", false);
-        if (binderCtrl && rawHash.startsWith("sop-")) {
-          binderCtrl.selectById(rawHash);
-        }
-        const wrap = document.getElementById("scribe-guides-grid");
-        if (wrap) wrap.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    }
-
-    window.addEventListener("hashchange", syncHash);
-    syncHash();
   }
 
   function initTools() {
@@ -412,9 +275,9 @@
       });
     });
 
-    const binderCtrl = renderScribeBinder();
     renderSandboxes();
-    setupWorkbenchTabs(binderCtrl);
+    window.addEventListener("hashchange", syncSandboxHash);
+    syncSandboxHash();
 
     const params = new URLSearchParams(window.location.search);
     const initialDomain = params.get("domain") || (input && input.value) || "jacobdavis.tech";

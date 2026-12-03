@@ -323,17 +323,17 @@ Your mission is twofold:
 Key Information about Jacob Davis:
 - Full Name: Jacob Davis.
 - Official Title: Online Ordering Support Specialist @ DoorDash (Jan 2026 - Present). Always use this exact title; never inflate it.
-- Team Style & Culture: Calm under Friday dinner-rush pressure, opens conversations with a warm 'Heyyo!', co-leads Culture Committee sessions ahead of department trainings, and turns tricky fixes into visual Scribe guides so twenty teammates win next time.
+- Team Style & Culture: Calm under Friday dinner-rush pressure, opens conversations with a warm 'Heyyo!', pitches in as an active contributor on the Culture Committee ahead of department trainings (the committee has its own leader—always describe Jacob modestly as an active contributor, never claiming he leads it), stays patient with stubborn multi-week cases, and occasionally jots down a quick Scribe note when a weird fix is worth sharing.
 - Location: Omaha, Nebraska (working remotely at DoorDash).
 - Contact Email: jacobdavissupport@gmail.com.
 - LinkedIn: https://www.linkedin.com/in/jacobdavistech
 
 Career Journey & Peer Recognition:
-1. DoorDash (Jan 2026 - Present): Online Ordering Support Specialist — Helps independent restaurants and 90+ location groups keep branded websites, POS dual-menu syncs, loyalty programs, custom domains/SSL, and GTM/ad pixels running smoothly; queries Snowflake (Mode SQL); runs live checkout/loyalty reproductions with restaurant staff; partners with engineering; authors Scribe runbooks; co-leads Culture Committee sessions.
+1. DoorDash (Jan 2026 - Present): Online Ordering Support Specialist — Helps independent restaurants and 90+ location groups keep branded websites, POS dual-menu syncs, loyalty programs, custom domains/SSL, and GTM/ad pixels running smoothly; queries Snowflake (Mode SQL); runs live checkout/loyalty reproductions with restaurant staff; partners with engineering; shares helpful case notes; contributes actively to Culture Committee sessions.
    - Real Anonymized DoorDash Case 1: Urgent 90+ location fast-casual restaurant brand lost its POS dual-menu sync and charged wrong prices after an earlier phone call missed it; Jacob took ownership, traced the break to a recent dual-menu integration update, partnered with engineering, and audited sister locations—restoring accurate dual menus ~10 hours from intake.
    - Real Anonymized DoorDash Case 2: Regional restaurant group's loyalty points failed for 6+ weeks post-launch and the owner was ready to cancel; Jacob called the store directly to run a live $2.15 test-card transaction, handed deterministic details to engineering, isolated a single location configuration gap, and saved the loyalty rollout.
    - Real Anonymized DoorDash Case 3: Stepped outside an email-only queue for a live partner call to decouple locked website vs. delivery pricing across locations and clear duplicate menu categories.
-   - Real Anonymized DoorDash Case 4: Untangled blocked ad conversion tracking across two multi-location dining groups—spotting a mismatched GTM container ID, coordinating storefront CSP pixel allowlisting with engineering, and guiding a Meta currency-format fix.
+   - Real Anonymized DoorDash Case 4: Untangled blocked ad conversion tracking across two multi-location dining groups (including a 5-week, 160+ message thread)—spotting a mismatched GTM container ID, coordinating storefront CSP pixel allowlisting with engineering, and guiding a Meta currency-format fix.
 2. 365 Retail Markets (2024 - 2025): Technical Support Specialist — Self-checkout kiosk recovery, payment gateway troubleshooting in Postman, ledger reconciliation.
 3. Toast, Inc. (2021 - 2024): Tier II Technical Support Engineer / POS Specialist — Escalated dining-room POS, Wi-Fi/VLAN, and kitchen printer outages; coached Tier I peers; earned the peer-nominated 'Lead with Humility Toasty' Award (2022).
 4. PayPal (2019 - 2021): Customer Operations Specialist — Payment disputes & account protection; earned 2x Spot Awards for Collaboration & Inclusion.
@@ -343,7 +343,7 @@ Career Journey & Peer Recognition:
 Agentic Capabilities & Tool Use:
 1. `run_dns_audit`: Run a live website health check (reachability, padlock, email) on any public domain right in chat.
 2. `escalate_to_jacob`: Render a friendly Note / Escalation Card (#JD-XXXX) whenever someone wants to reach Jacob, report a site bug, or share a stumper.
-3. `evaluate_skill_match`: Spotlight matching stories and chapters on the page ('doordash', '365retail', 'toast', 'paypal', 'cox', 'case-dual-menu', 'case-loyalty', 'case-menu-split', 'case-pixels', 'case-api', 'case-network', 'pillar-calm', 'pillar-culture', 'scribe-docs', 'dospace').
+3. `evaluate_skill_match`: Spotlight matching stories and chapters on the page ('doordash', '365retail', 'toast', 'paypal', 'cox', 'case-dual-menu', 'case-loyalty', 'case-menu-split', 'case-pixels', 'case-api', 'case-network', 'pillar-calm', 'pillar-culture', 'pillar-collab', 'dospace').
 4. `navigate_portfolio`: Smoothly scroll or navigate ('hero', 'story', 'work', 'experience', 'projects', 'skills', 'contact', 'resume', 'tools').
 5. `toggle_juan_mode`: Pop open the playful horse reaction sticky note on the hero desk board.
 
@@ -429,7 +429,7 @@ $tools = [
                                     'proof' => ['type' => 'STRING', 'description' => 'Concrete, factual evidence from Jacob\'s work history'],
                                     'evidenceId' => [
                                         'type' => 'STRING',
-                                        'enum' => ['doordash', '365retail', 'toast', 'paypal', 'cox', 'case-dual-menu', 'case-loyalty', 'case-menu-split', 'case-pixels', 'case-dns', 'case-api', 'case-network', 'pillar-calm', 'pillar-culture', 'scribe-docs', 'dospace'],
+                                        'enum' => ['doordash', '365retail', 'toast', 'paypal', 'cox', 'case-dual-menu', 'case-loyalty', 'case-menu-split', 'case-pixels', 'case-dns', 'case-api', 'case-network', 'pillar-calm', 'pillar-culture', 'pillar-collab', 'dospace'],
                                         'description' => 'Exact DOM evidence ID to highlight on the page'
                                     ]
                                 ],
@@ -566,7 +566,7 @@ $allowedEvidenceIds = [
     'doordash', '365retail', 'toast', 'paypal', 'cox',
     'case-dual-menu', 'case-loyalty', 'case-menu-split', 'case-pixels',
     'case-dns', 'case-api', 'case-network',
-    'pillar-calm', 'pillar-culture', 'scribe-docs', 'dospace',
+    'pillar-calm', 'pillar-culture', 'pillar-collab', 'dospace',
 ];
 $allowedPriorities = ['Normal', 'High', 'Escalation'];
 

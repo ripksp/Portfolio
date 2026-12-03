@@ -67,9 +67,9 @@
       const colophonHtml = `
         <article class="panel panel--compact reveal">
           <span class="mono-eyebrow">Also built &amp; running on jacobdavis.tech</span>
-          <h2 class="panel-title">Want to test a live domain or browse my 4 Scribe team playbooks?</h2>
+          <h2 class="panel-title">Want to test a live domain or view my 1-page resume?</h2>
           <p class="panel-sub">
-            Try the plain-English Website Checkup tool, flip through interactive before-and-after snag sandboxes, or open my single-source 1-Page Resume.
+            Try the plain-English Website Checkup tool, inspect interactive before-and-after storefront snags, or open my single-source 1-Page Resume.
           </p>
           <div class="hero-cta-row">
             <a href="/tools" class="btn btn-primary">Open Website Checkup <span class="arrow" aria-hidden="true">→</span></a>
@@ -91,7 +91,7 @@
             <span class="status-pill">Shipped in Repo</span>
           </div>
 
-          <div class="grid-3">
+          <div class="grid-2">
             <div class="sop-card">
               <span class="mono-eyebrow">01 · Plain-English Checkup</span>
               <h3 class="health-title">Human-First Domain &amp; HTTPS Inspector</h3>
@@ -109,28 +109,6 @@
               </p>
               <div><a href="/resume" class="btn btn-secondary btn-sm">View Living Resume →</a></div>
             </div>
-
-            <div class="sop-card">
-              <span class="mono-eyebrow">03 · Team Shortcuts</span>
-              <h3 class="health-title">Visual Scribe Triage Playbooks</h3>
-              <p class="health-copy">
-                Four structured support guides pairing plain-language customer reassurance notes with step-by-step checks for domain launches, security locks, sold-out menu combos, and kitchen printers.
-              </p>
-              <div><a href="/tools#scribe-guides-grid" class="btn btn-secondary btn-sm">Browse 4 Playbooks →</a></div>
-            </div>
-          </div>
-        </article>
-
-        <article class="panel reveal">
-          <span class="mono-eyebrow">Saved space on the workbench</span>
-          <h2 class="panel-title">Upcoming: Sanitized AI &amp; Support Workflow Examples</h2>
-          <p class="panel-sub">
-            I'm putting together sanitized write-ups on how I use Claude and structured Scribe templates to speed up ticket summaries, payload comparisons, and specialist onboarding—without ever sharing private merchant or internal company data.
-          </p>
-          <div class="hero-cta-row">
-            <a href="/#work" class="btn btn-primary">Read 3 Friday-Rush Stories <span class="arrow" aria-hidden="true">→</span></a>
-            <a href="/tools" class="btn btn-secondary">Try Website Checkup</a>
-            <a href="/" class="btn btn-ghost">← Back to Home</a>
           </div>
         </article>
       `;

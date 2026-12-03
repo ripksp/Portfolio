@@ -32,8 +32,8 @@ window.PORTFOLIO_DATA = {
   hero: {
     eyebrow: "Online Ordering Support at DoorDash · Omaha, NE",
     headline: "When technology gets loud, I help people breathe easy again.",
-    lead: "Heyyo! I'm Jacob. When a restaurant's ordering site goes sideways ten minutes before Friday dinner, I bring a steady voice, untangle the snag behind the scenes, and write the playbook so teammates win next time.",
-    subheadline: "Calm under Friday-rush pressure, warm on remote teams, and curious until the real fix sticks.",
+    lead: "Heyyo! I'm Jacob. When a restaurant's ordering site goes sideways ten minutes before Friday dinner, I bring a steady voice, untangle the snag behind the scenes, and stay with tricky, multi-week puzzles until things genuinely work again.",
+    subheadline: "Calm under Friday-rush pressure, warm on remote teams, and patient with the hard cases.",
     deskModes: {
       rush: {
         badge: "5:45 PM · FRIDAY DINNER RUSH",
@@ -98,33 +98,33 @@ window.PORTFOLIO_DATA = {
         ]
       },
       guide: {
-        badge: "MONDAY · SHARED TEAM PLAYBOOK",
-        caption: "Friday's curveballs turned into 2-minute visual shortcuts for 20+ teammates.",
-        polaroidNote: "Sharing fresh Scribe guides before huddle",
+        badge: "FOLLOW-THROUGH · MAKING SURE IT STICKS",
+        caption: "Checking sister locations, confirming with engineering, and leaving clear notes.",
+        polaroidNote: "Double-checking sister stores before closing",
         cards: [
           {
             id: "card-app",
-            tag: "STEP 01 · FAST CHECK",
+            tag: "STEP 01 · WIDER CHECK",
             tone: "guide",
-            title: "60-second store-hours & override check",
-            body: "Annotated screenshots showing where hidden holiday overrides hide before Friday service.",
-            foot: "Saved in shared Scribe binder"
+            title: "Checked sister locations for the same snag",
+            body: "Made sure none of the partner's other stores quietly had the same menu or hours mismatch.",
+            foot: "No store left behind"
           },
           {
             id: "card-menu",
-            tag: "STEP 02 · WARM REPLY",
+            tag: "STEP 02 · CLEAN HANDOFF",
             tone: "guide",
-            title: "Copy-ready, reassuring merchant note",
-            body: "Clear, human update explaining what happened and how to prevent repeat snags.",
-            foot: "Keeps partner trust high"
+            title: "Gave engineering a $2.15 live test receipt",
+            body: "Ran a real test swipe on the phone with the store so engineering had exact timestamps, not guesses.",
+            foot: "Real evidence, faster fix"
           },
           {
             id: "card-kitchen",
-            tag: "STEP 03 · PAY IT FORWARD",
+            tag: "STEP 03 · QUICK TEAM NOTE",
             tone: "guide",
-            title: "Onboarding shortcut for newer specialists",
-            body: "Pinned in the team channel so the next person solves it in minutes.",
-            foot: "Used across the support queue"
+            title: "Shared a quick note in Slack",
+            body: "Dropped a short heads-up in the team channel in case another specialist runs into the same quirk.",
+            foot: "Helpful context for the queue"
           }
         ]
       }
@@ -140,20 +140,20 @@ window.PORTFOLIO_DATA = {
       },
       {
         label: "Suit-and-Tie Horse",
-        line: "Showing up to co-lead Culture Committee with an icebreaker ready so remote teammates actually get to laugh together."
+        line: "Pitching in on a Culture Committee icebreaker ahead of training so remote teammates actually get to laugh together."
       },
       {
         label: "Proud Clipboard Horse",
-        line: "Turning a weird three-hour mystery into a clean 4-step Scribe guide so nobody on the team has to suffer twice."
+        line: "Running a real $2.15 test order over the phone after a mystery bug dodged everyone for six weeks—and watching it finally click."
       }
     ]
   },
 
   summary: {
-    resumeSummary: "People-first Online Ordering Support Specialist with 8+ years helping restaurant partners, enterprise teams, and neighbors through high-stakes technical moments across SaaS, POS, fintech, and broadband. At DoorDash, pairs calm partner calls and Culture Committee leadership with POS dual-menu sync diagnostics, Snowflake (Mode SQL) payload triage, live checkout & loyalty reproductions, custom domain/SSL & GTM/CSP troubleshooting, and visual Scribe SOP runbooks.",
+    resumeSummary: "People-first Online Ordering Support Specialist with 8+ years helping restaurant partners, enterprise teams, and neighbors through high-stakes technical moments across SaaS, POS, fintech, and broadband. At DoorDash, pairs calm partner calls and active Culture Committee participation with POS dual-menu sync diagnostics, Snowflake (Mode SQL) payload triage, live checkout & loyalty reproductions, and custom domain/SSL & GTM/CSP troubleshooting.",
     philosophyParagraphs: [
       "Eight-plus years in support taught me that the best part of the job is never sounding like a manual—it's that audible sigh of relief when a stressed restaurant owner or teammate realizes someone genuinely has their back.",
-      "On remote queues, warmth is contagious. From kicking off pre-training team icebreakers to turning gnarly fixes into visual Scribe guides, I try to leave every person calmer and every workflow clearer than I found it."
+      "I'm not the loudest voice in the room, and I don't pretend to have every answer off the top of my head. What I do bring is patience for the tangled, multi-week tickets nobody wants, a friendly presence in team huddles, and clean notes for the next person."
     ]
   },
 
@@ -168,17 +168,17 @@ window.PORTFOLIO_DATA = {
     },
     {
       id: "pillar-culture",
-      code: "02 // REMOTE ENERGY & PLAYBOOKS",
-      title: "Warm Huddles & Shared Shortcuts",
-      description: "Remote queues thrive on real connection and shared notes—I bring levity to team sessions and turn tricky fixes into visual Scribe guides.",
-      keepsakeStamp: "DoorDash · Culture Committee & Scribe Runbooks · 2026",
-      keepsakeNote: "Co-leading pre-training department icebreakers and authoring visual triage playbooks."
+      code: "02 // REMOTE TEAM CONNECTION",
+      title: "Warmth on Remote Queues",
+      description: "Remote queues feel lighter when people stay connected—I pitch in on team activities and share quick triage notes whenever a tough case teaches us something useful.",
+      keepsakeStamp: "DoorDash · Culture Committee Contributor",
+      keepsakeNote: "Pitching in on pre-training team icebreakers and sharing quick triage notes when a tough case teaches us something new."
     },
     {
-      id: "scribe-docs",
+      id: "pillar-collab",
       code: "03 // CROSS-TEAM COLLABORATION",
-      title: "Generous Behind the Curtain",
-      description: "Whether pairing with a teammate on an edge case or packaging a clean reproduction for engineering, every queue is a team sport.",
+      title: "Steady on Hard Escalations",
+      description: "Whether pairing with a teammate on a stubborn multi-week mystery or packaging clean test evidence for engineering, every queue is a team sport.",
       keepsakeStamp: "PayPal · 2× Collaboration & Inclusion Spot Awards",
       keepsakeNote: "Recognized twice (2019 & 2020) for helping peers navigate complex disputes and sharing notes."
     },
@@ -242,7 +242,7 @@ window.PORTFOLIO_DATA = {
       diagnostics: "Checked switch ports, ARP, and DHCP—guest phones exhausted the flat subnet.",
       resolution: "Isolated POS terminals and Epson printers onto VLAN 20 with reserved DHCP.",
       receiptCode: "LAN: Guest Wi-Fi exhausted shared DHCP\nPOS: Isolated printers onto VLAN 20",
-      metrics: "Zero dropped Friday dinner tickets & adopted as a coaching playbook for Tier I/II peers",
+      metrics: "Zero dropped Friday dinner tickets & shared as a peer coaching reference for Tier I/II teammates",
       tags: ["VLAN Isolation", "POS Printers", "Peer Coaching"]
     },
     {
@@ -311,22 +311,22 @@ window.PORTFOLIO_DATA = {
       current: true,
       summary: "Helping independent restaurants and 90+ location groups keep branded websites, dual-menu POS syncs, loyalty programs, and custom domains welcoming and accurate.",
       humanHighlights: [
-        "Take calm ownership on high-visibility snags—from 90+ store menu-pricing outages to running live test calls with restaurant staff to rescue stalled loyalty launches.",
-        "Co-lead Culture Committee sessions ahead of department trainings so remote teammates connect and laugh.",
-        "Step onto live partner calls when email queues fall short and author visual Scribe guides so teammates ramp with confidence."
+        "Stay with stubborn, multi-week cases—from 90+ store menu-pricing outages to calling a store directly to run a live $2.15 test swipe and save a stalled loyalty rollout.",
+        "Active contributor on our Culture Committee—helping bring warmth and connection to remote team sessions.",
+        "Step onto live merchant calls when email back-and-forth isn't cutting it, and jot down quick triage notes for teammates."
       ],
       bullets: [
         "Query Snowflake via Mode Analytics and trace POS dual-menu integrations—auditing raw menu JSON payloads, pricing/modifier syncs, and multi-unit storefront mappings across 90+ location brands.",
         "Manage custom domain lifecycles (DNS A, CNAME, TXT, MX, CAA, TLS 1.3), troubleshoot white-label iOS/Android sync, and untangle Google Tag Manager (GTM), ad pixel, and storefront CSP issues.",
         "Partner with engineering via Slack and Intercom—running live test-card checkout/loyalty reproductions and packaging deterministic transaction IDs, store UUIDs, and payload diffs to resolve defects.",
-        "Standardize team workflows by authoring step-by-step Scribe technical SOP runbooks for menu triage and specialist onboarding, while co-leading Culture Committee sessions."
+        "Step onto live merchant calls for complex multi-location menu splits and escalations, share helpful Scribe guides and triage notes with teammates, and contribute actively to Culture Committee sessions."
       ],
       journeyScopes: [
         "Trace POS dual-menu syncs and query Snowflake (Mode SQL) across 90+ location restaurant brands.",
         "Manage custom domains/TLS 1.3, mobile app sync, and GTM / ad pixel / storefront CSP triage.",
         "Run live checkout & loyalty reproductions and package deterministic evidence for engineering."
       ],
-      skills: ["Dual-Menu POS & SQL", "Custom Domains & CSP", "Live Test Reproductions", "Visual Scribe Guides"]
+      skills: ["Dual-Menu POS & SQL", "Custom Domains & CSP", "Live Test Reproductions", "Multi-Location Triage"]
     },
     {
       id: "365retail",
@@ -441,10 +441,10 @@ window.PORTFOLIO_DATA = {
       items: [
         "Calm Peak-Hour De-Escalation",
         "High-Touch Multi-Unit Partner Calls",
-        "Scribe Visual SOP Runbooks",
+        "Clear Case Notes & Scribe Guides",
         "Specialist Onboarding & Peer Coaching",
         "Cross-Squad Slack & Intercom Escalations",
-        "Culture Committee Facilitation"
+        "Culture Committee Contributor"
       ]
     },
     {
@@ -506,12 +506,12 @@ window.PORTFOLIO_DATA = {
     },
     {
       id: "doordash-culture",
-      type: "Culture & Enablement",
+      type: "Team Culture & Notes",
       stamp: "DoorDash · Present",
-      title: "Culture Committee Co-Lead & Scribe Enablement",
+      title: "Culture Committee Contributor & Team Notes",
       org: "DoorDash",
       period: "2026 – Present",
-      description: "Co-leading team Culture Committee sessions ahead of department-wide MSO training and authoring shared Scribe runbooks that shorten triage time."
+      description: "Active contributor to team Culture Committee sessions ahead of department trainings, helping keep remote queues connected and sharing helpful triage notes."
     },
     {
       id: "dospace-mentor",
@@ -541,7 +541,7 @@ window.PORTFOLIO_DATA = {
     },
     {
       id: "chk-guide",
-      label: "Writing the visual 4-step Scribe playbook we all wished existed yesterday",
+      label: "Digging into stubborn, multi-week mysteries until we find the real cause",
       checked: true
     },
     {
@@ -618,19 +618,19 @@ window.PORTFOLIO_DATA = {
     {
       id: "case-file-pixels",
       eyebrow: "CASE FILE 04 // DOORDASH ONLINE ORDERING",
-      name: "Multi-Brand Ad Pixel, GTM & Storefront Security Triage",
+      name: "Untangling a 5-Week, 160-Message Ad Pixel & CSP Thread",
       category: "Platform CSP Rules vs. Merchant Marketing Tag Alignment",
       badge: "Tracking Live in SLA",
       challengeLabel: "The Situation & Stakes",
-      challengeTitle: "Blocked ad conversions across two multi-location dining groups",
-      challenge: "Two multi-location pizza and dining groups had ad conversion tracking failing or throwing errors on their ordering sites, with storefront Content Security Policies (CSP) and tag settings tangled together.",
+      challengeTitle: "Five weeks of back-and-forth across two multi-location dining groups",
+      challenge: "Across long, multi-week threads (including one 160+ message chain spanning five weeks), two multi-location dining groups had ad conversion tracking failing or throwing errors on their ordering sites, with storefront Content Security Policies (CSP) and merchant tag settings tangled together.",
       solutionLabel: "How I Stepped In & Solved It",
       solutionTitle: "Separated platform security rules from merchant tag setup clearly",
-      solution: "I audited both storefronts end to end—spotting a mismatched Google Tag Manager (GTM) container ID on one account, coordinating with engineering to allowlist blocked third-party ad pixels on the other, and walking the merchant through fixing a currency-format warning in their own Meta tag.",
+      solution: "I read through the full history and audited both storefronts end to end—spotting a mismatched Google Tag Manager (GTM) container ID on one account, coordinating with engineering to allowlist blocked third-party ad pixels on the other, and walking the merchant through fixing a currency-format warning in their own Meta tag.",
       highlights: [
         "Restored clean conversion attribution within SLA ('Tracking is flowing and we have what we need')",
         "Gave marketing teams a clear, blame-free breakdown of platform CSP vs. merchant tag settings",
-        "Prevented repeat ticket bounces between support, engineering, and agency marketers"
+        "Closed out a tangled multi-week back-and-forth without bouncing the merchant between teams"
       ],
       stack: ["Google Tag Manager (GTM)", "Storefront CSP Allowlisting", "Meta Pixel Triage", "Clear Attribution"]
     }
@@ -694,62 +694,6 @@ window.PORTFOLIO_DATA = {
         }
       }
     },
-    scribeFieldGuides: [
-      {
-        id: "sop-01",
-        code: "SOP-01 // DOMAIN CUTOVER",
-        shortTitle: "Custom Domain Launch Check",
-        title: "Custom Ordering Website Pre-Flight & Launch Check",
-        humanSummary: "Helps a specialist verify in two minutes why a restaurant's new web address isn't loading—without accidentally breaking their staff email.",
-        teammateNote: "Always reassure the owner first that their email (MX records) stays untouched while we point the ordering address cleanly.",
-        steps: [
-          "Check active nameservers (`dig NS`) so edits happen at the live DNS host, not an old registrar.",
-          "Inspect `A` and `CNAME` records to clear leftover 'parked domain' loops blocking the ordering page.",
-          "Confirm `MX` and `TXT` records remain untouched so restaurant email keeps flowing.",
-          "Verify clean HTTPS redirect (`curl -sIL`) before messaging the owner the good news."
-        ]
-      },
-      {
-        id: "sop-02",
-        code: "SOP-02 // TLS & CAA LIFECYCLE",
-        shortTitle: "Clearing 'Not Secure' Warnings",
-        title: "Clearing Stuck 'Not Secure' Padlock Warnings",
-        humanSummary: "Turns scary browser security warnings after a domain switch into a quick, predictable checklist.",
-        teammateNote: "Explain to the merchant simply: 'We just need to add a one-line permission slip so your security lock can renew automatically.'",
-        steps: [
-          "Inspect live port 443 certificate (`openssl s_client -servername`) to see which certificate is answering.",
-          "Check both the ordering subdomain and root domain for restrictive `CAA` issuer rules.",
-          "Confirm the `.well-known/acme-challenge` verification path isn't blocked by a proxy page.",
-          "Add an additive `CAA 0 issue \"letsencrypt.org\"` entry and confirm `TLS 1.3` goes active."
-        ]
-      },
-      {
-        id: "sop-03",
-        code: "SOP-03 // SNOWFLAKE & MENU JSON",
-        shortTitle: "Sold-Out Combo & Menu Sync",
-        title: "Untangling Missing Menu Items & Sold-Out Combo Rules",
-        humanSummary: "Shows teammates how to spot when a single sold-out side dish quietly blocks a whole dinner combo from syncing to mobile apps.",
-        teammateNote: "Send the manager the exact item and modifier group name clearly so they can fix it in 30 seconds.",
-        steps: [
-          "Reconcile active `storefront_uuid` in Mode / Snowflake SQL so multi-location stores aren't cross-wired.",
-          "Check `raw_payload:validation_errors` for modifier groups requiring more picks than in-stock options (`min_selections > active_options_count`).",
-          "Adjust modifier bounds with the merchant or package a clean before/after payload diff for engineering."
-        ]
-      },
-      {
-        id: "sop-04",
-        code: "SOP-04 // POS VLAN & PRINTERS",
-        shortTitle: "Friday Rush Kitchen Printers",
-        title: "Keeping Kitchen Printers Online During Friday Rush",
-        humanSummary: "Separates crowded guest Wi-Fi traffic from kitchen ticket printers so Friday dinner service stays quiet and reliable.",
-        teammateNote: "Ask the chef *when* tickets drop—if it only happens when the dining room is packed, guest Wi-Fi crowding is clue #1.",
-        steps: [
-          "Confirm whether the POS tablet received the order (`ACKNOWLEDGED_BY_POS`) to separate cloud from local kitchen Wi-Fi/LAN.",
-          "Check local router DHCP leases and `arp -a` printer MAC addresses for guest phone IP collisions.",
-          "Place POS terminals and Epson printers (`port 9100`) on dedicated `VLAN 20 POS_PROD` away from `VLAN 99 Guest`."
-        ]
-      }
-    ],
     diagnosticSandboxes: {
       menuPayloadInspector: {
         title: "Menu Sync Detective: Why did the Friday combo fail?",

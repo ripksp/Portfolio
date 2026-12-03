@@ -328,9 +328,9 @@
       if (meter) meter.textContent = `${count} / ${total} checked`;
       if (!foot) return;
       if (count === total) {
-        foot.textContent = "All 4 checked — tough escalations, clear playbooks, and good team energy are my sweet spot.";
+        foot.textContent = "All 4 checked — stubborn cases, calm calls, and good team energy are what I enjoy most.";
       } else if (count >= 2) {
-        foot.textContent = "Working on tough escalations, onboarding guides, or team culture? Always glad to connect.";
+        foot.textContent = "Working on stubborn escalations, multi-location puzzles, or remote team connection? Always glad to say hello.";
       } else {
         foot.textContent = "Toggle any habit above—always glad to swap support notes or say hello.";
       }

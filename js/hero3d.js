@@ -51,7 +51,7 @@
     const modeOrder = ["rush", "calm", "guide"];
     const nextLabels = {
       rush: "Calm the rush →",
-      calm: "Turn into team guide →",
+      calm: "See follow-through →",
       guide: "Replay 5:45 PM rush ↻"
     };
 
