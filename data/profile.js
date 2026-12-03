@@ -32,7 +32,7 @@ window.PORTFOLIO_DATA = {
   hero: {
     eyebrow: "Online Ordering Support at DoorDash · Omaha, NE",
     headline: "When technology gets loud, I help people breathe easy again.",
-    lead: "Heyyo! I'm Jacob. When a restaurant's ordering site goes sideways ten minutes before Friday dinner, I bring a steady voice, untangle the snag behind the scenes, and stay with tricky, multi-week puzzles until things genuinely work again.",
+    lead: "Heyyo! I'm Jacob. I help restaurant owners—from neighborhood spots to 90+ location brands—launch and run their direct websites, branded mobile apps, POS menus, and loyalty programs, staying with the tough, 50-message cases until they're right.",
     subheadline: "Calm under Friday-rush pressure, warm on remote teams, and patient with the hard cases.",
     deskModes: {
       rush: {
@@ -150,7 +150,7 @@ window.PORTFOLIO_DATA = {
   },
 
   summary: {
-    resumeSummary: "People-first Online Ordering Support Specialist with 8+ years helping restaurant partners, enterprise teams, and neighbors through high-stakes technical moments across SaaS, POS, fintech, and broadband. At DoorDash, pairs calm partner calls and active Culture Committee participation with POS dual-menu sync diagnostics, Snowflake (Mode SQL) payload triage, live checkout & loyalty reproductions, and custom domain/SSL & GTM/CSP troubleshooting.",
+    resumeSummary: "People-first Online Ordering Support Specialist with 8+ years helping independent restaurants, multi-unit groups, and enterprise teams through high-stakes technical moments across SaaS, POS, fintech, and broadband. At DoorDash, owns 1,200+ full-lifecycle ordering cases—pairing calm partner calls and retention rescues with custom domain/TLS & App Store launches, Toast/SpotOn/Qu/Givex POS sync diagnostics, Snowflake SQL triage, and loyalty & GTM/CSP troubleshooting.",
     philosophyParagraphs: [
       "Eight-plus years in support taught me that the best part of the job is never sounding like a manual—it's that audible sigh of relief when a stressed restaurant owner or teammate realizes someone genuinely has their back.",
       "I'm not the loudest voice in the room, and I don't pretend to have every answer off the top of my head. What I do bring is patience for the tangled, multi-week tickets nobody wants, a friendly presence in team huddles, and clean notes for the next person."
@@ -196,6 +196,8 @@ window.PORTFOLIO_DATA = {
   caseStudies: [
     {
       id: "case-dual-menu",
+      featured: true,
+      topic: "menus-pos",
       groups: ["featured", "doordash"],
       organization: "DoorDash · Online Ordering",
       stamp: "Urgent · 90+ Locations",
@@ -213,6 +215,8 @@ window.PORTFOLIO_DATA = {
     },
     {
       id: "case-loyalty",
+      featured: true,
+      topic: "loyalty-retention",
       groups: ["featured", "doordash"],
       organization: "DoorDash · Online Ordering",
       stamp: "6-Wk Stall · $2.15 Test",
@@ -230,6 +234,8 @@ window.PORTFOLIO_DATA = {
     },
     {
       id: "case-network",
+      featured: true,
+      topic: "menus-pos",
       groups: ["featured", "pos"],
       organization: "Toast, Inc. · POS Support",
       stamp: "Packed Patio · Kitchen",
@@ -247,6 +253,8 @@ window.PORTFOLIO_DATA = {
     },
     {
       id: "case-menu-split",
+      featured: false,
+      topic: "menus-pos",
       groups: ["doordash"],
       organization: "DoorDash · Online Ordering",
       stamp: "Live Call · Multi-Store",
@@ -264,6 +272,8 @@ window.PORTFOLIO_DATA = {
     },
     {
       id: "case-pixels",
+      featured: false,
+      topic: "tracking-pixels",
       groups: ["doordash"],
       organization: "DoorDash · Online Ordering",
       stamp: "Multi-Brand · GTM & CSP",
@@ -281,6 +291,8 @@ window.PORTFOLIO_DATA = {
     },
     {
       id: "case-api",
+      featured: false,
+      topic: "menus-pos",
       groups: ["pos"],
       organization: "365 Retail Markets · Kiosks",
       stamp: "Lunch Rush · Checkout",
@@ -309,24 +321,24 @@ window.PORTFOLIO_DATA = {
       location: "Remote",
       period: "Jan 2026 – Present",
       current: true,
-      summary: "Helping independent restaurants and 90+ location groups keep branded websites, dual-menu POS syncs, loyalty programs, and custom domains welcoming and accurate.",
+      summary: "Helping independent restaurants, multi-unit groups, and enterprise brands own their commission-free digital ordering—from first website or mobile app launch to long-term retention.",
       humanHighlights: [
-        "Stay with stubborn, multi-week cases—from 90+ store menu-pricing outages to calling a store directly to run a live $2.15 test swipe and save a stalled loyalty rollout.",
-        "Active contributor on our Culture Committee—helping bring warmth and connection to remote team sessions.",
-        "Step onto live merchant calls when email back-and-forth isn't cutting it, and jot down quick triage notes for teammates."
+        "Take ownership of complex, multi-week threads (~half running 50+ exchanges) and internal escalations from Sales, Onboarding, and Account Directors.",
+        "Rebuild trust with frustrated or churn-risk restaurant owners—hopping on live calls, walking through their sales data, and staying with every case to close.",
+        "Connect the dots across Web, Mobile App, Onboarding, and Engineering teams while pitching in on Culture Committee sessions and shared case notes."
       ],
       bullets: [
-        "Query Snowflake via Mode Analytics and trace POS dual-menu integrations—auditing raw menu JSON payloads, pricing/modifier syncs, and multi-unit storefront mappings across 90+ location brands.",
-        "Manage custom domain lifecycles (DNS A, CNAME, TXT, MX, CAA, TLS 1.3), troubleshoot white-label iOS/Android sync, and untangle Google Tag Manager (GTM), ad pixel, and storefront CSP issues.",
-        "Partner with engineering via Slack and Intercom—running live test-card checkout/loyalty reproductions and packaging deterministic transaction IDs, store UUIDs, and payload diffs to resolve defects.",
-        "Step onto live merchant calls for complex multi-location menu splits and escalations, share helpful Scribe guides and triage notes with teammates, and contribute actively to Culture Committee sessions."
+        "Own 1,200+ direct-ordering cases across single-unit, multi-location, and enterprise restaurants—managing custom websites, DNS/TLS domains, Google ordering links, and end-to-end App Store & Google Play mobile app launches.",
+        "Troubleshoot POS and menu integrations across Toast, SpotOn, Qu, and Givex, querying Snowflake (Mode SQL) and running live test transactions to resolve pricing syncs, loyalty programs, and promo rules.",
+        "Partner with Sales, Onboarding, Account Directors, and Engineering on complex, 50+ message escalations and churn-risk accounts—using merchant sales data and live calls to rebuild partner trust.",
+        "Untangle Google Tag Manager (GTM), ad pixel, and storefront CSP issues, share clear triage notes and Scribe guides with teammates, and contribute actively to Culture Committee sessions."
       ],
       journeyScopes: [
-        "Trace POS dual-menu syncs and query Snowflake (Mode SQL) across 90+ location restaurant brands.",
-        "Manage custom domains/TLS 1.3, mobile app sync, and GTM / ad pixel / storefront CSP triage.",
-        "Run live checkout & loyalty reproductions and package deterministic evidence for engineering."
+        "Storefronts & Websites (~25% of cases): custom builds, domains/HTTPS, menu pages & Google ordering links.",
+        "POS, Menus & Loyalty: Toast, SpotOn, Qu & Givex syncs, promo stacking rules, and digital rewards.",
+        "Branded Mobile Apps & Pixels: end-to-end App Store / Google Play launches plus GTM & ad pixel triage."
       ],
-      skills: ["Dual-Menu POS & SQL", "Custom Domains & CSP", "Live Test Reproductions", "Multi-Location Triage"]
+      skills: ["Storefronts & Custom Domains", "Toast · SpotOn · Qu · Givex", "App Store & Play Launches", "Loyalty & Retention Saves"]
     },
     {
       id: "365retail",
@@ -439,48 +451,45 @@ window.PORTFOLIO_DATA = {
       category: "Team & Customer Craft",
       code: "stack.people_leadership",
       items: [
-        "Calm Peak-Hour De-Escalation",
+        "Sales/Onboarding Escalations & Retention",
         "High-Touch Multi-Unit Partner Calls",
+        "Calm Peak-Hour De-Escalation",
         "Clear Case Notes & Scribe Guides",
         "Specialist Onboarding & Peer Coaching",
-        "Cross-Squad Slack & Intercom Escalations",
         "Culture Committee Contributor"
       ]
     },
     {
-      category: "Storefronts, Web & Domains",
+      category: "Storefronts, Web & Apps",
       code: "stack.web_dns",
       items: [
-        "Custom Domain Lifecycles (A, CNAME, MX, TXT, CAA)",
-        "SSL / TLS 1.3 Certificate Provisioning",
+        "App Store & Google Play Launches",
+        "Custom Domains (DNS, CAA & TLS 1.3)",
+        "Google Ordering Links & Menu Builds",
         "GTM, Ad Pixels & Storefront CSP Triage",
-        "White-Label iOS & Android Storefronts",
-        "Multi-Unit Storefront Mapping",
-        "cPanel, Registrars & GitHub"
+        "Multi-Unit Storefront Mapping"
       ]
     },
     {
-      category: "Data, Menus & APIs",
+      category: "POS, Loyalty & Data",
       code: "stack.data_apis",
       items: [
+        "Toast, SpotOn, Qu & Givex POS Sync",
         "Snowflake SQL (Mode Analytics)",
-        "POS Dual-Menu & JSON Payload Triage",
-        "Live Loyalty & Checkout Reproductions",
+        "Promotions, Stacking & Loyalty Rules",
         "Postman REST API & Webhook Debugging",
-        "Payment Ledger Reconciliation",
-        "AI-Assisted & HITL Support Workflows"
+        "Payment Ledger Reconciliation"
       ]
     },
     {
-      category: "POS, Kiosks & Networks",
+      category: "POS Hardware & Networks",
       code: "stack.network_pos",
       items: [
         "Android POS Terminals & Self-Service Kiosks",
         "Epson Thermal Kitchen Printers",
         "DHCP, Custom Subnets & VLAN Segmentation",
         "Remote CLI OS & Peripheral Recovery",
-        "EMV Card Readers & Gateways",
-        "DOCSIS & Gateway Routing"
+        "EMV Card Readers & DOCSIS Routing"
       ]
     }
   ],
@@ -556,10 +565,11 @@ window.PORTFOLIO_DATA = {
     }
   ],
 
-  /* Four Real, Anonymized DoorDash Case File Deep-Dives (STAR Storytelling) */
+  /* Real, Anonymized DoorDash Case File Deep-Dives (STAR Storytelling · Topic-Filterable for Incoming Cases) */
   projects: [
     {
       id: "case-file-dual-menu",
+      topic: "menus-pos",
       eyebrow: "CASE FILE 01 // DOORDASH ONLINE ORDERING",
       name: "Urgent 90+ Location Menu & Pricing Outage",
       category: "Multi-Unit POS Dual-Menu Sync & Sister-Store Audit",
@@ -579,6 +589,7 @@ window.PORTFOLIO_DATA = {
     },
     {
       id: "case-file-loyalty",
+      topic: "loyalty-retention",
       eyebrow: "CASE FILE 02 // DOORDASH ONLINE ORDERING",
       name: "The $2.15 Live Test Call That Saved a Loyalty Rollout",
       category: "Deterministic Live Reproduction & Partner Trust Recovery",
@@ -598,6 +609,7 @@ window.PORTFOLIO_DATA = {
     },
     {
       id: "case-file-menu-split",
+      topic: "menus-pos",
       eyebrow: "CASE FILE 03 // DOORDASH ONLINE ORDERING",
       name: "Separating In-Store & Delivery Menus Across Locations",
       category: "Email-Queue Call Exception & Store-by-Store Menu Decoupling",
@@ -617,6 +629,7 @@ window.PORTFOLIO_DATA = {
     },
     {
       id: "case-file-pixels",
+      topic: "tracking-pixels",
       eyebrow: "CASE FILE 04 // DOORDASH ONLINE ORDERING",
       name: "Untangling a 5-Week, 160-Message Ad Pixel & CSP Thread",
       category: "Platform CSP Rules vs. Merchant Marketing Tag Alignment",

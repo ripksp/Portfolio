@@ -49,10 +49,16 @@
         tool: { name: "run_dns_audit", args: { domain: dom } }
       };
     }
-    if (/team|culture|manager|work with|show up/i.test(q)) {
+    if (/team|culture|manager|work with|show up|star|rating/i.test(q)) {
       return {
         reply:
-          "Teammates count on Jacob for staying calm when a Friday queue gets loud and sticking with stubborn, multi-week cases until they actually click. He's also an active contributor on our Culture Committee at DoorDash and earned Toast's peer-voted 'Lead with Humility' award!"
+          "Teammates and restaurant owners count on Jacob for staying calm under pressure and sticking with long, multi-week threads (~half of his 1,200+ DoorDash cases run 50+ exchanges) until they're genuinely fixed. He's consistently rated 4–5 stars by merchants, pitches in on the DoorDash Culture Committee, and earned Toast's peer-voted 'Lead with Humility' award!"
+      };
+    }
+    if (/scope|workstream|day to day|what does jacob do|pillars|pos|spoton|givex|app store|google play/i.test(q)) {
+      return {
+        reply:
+          "At DoorDash, Jacob helps restaurants own their direct digital ordering across 5 main areas: (1) Storefronts, custom domains/HTTPS & Google ordering links (~25% of cases), (2) Toast, SpotOn, Qu & Givex POS menu syncs, (3) Branded iOS App Store & Google Play launches, (4) Promos, stacking rules & loyalty rewards, and (5) ~1-in-5 internal escalations & retention rescues with Sales, Onboarding, and Account Directors."
       };
     }
     if (/doordash|loyalty|90\+|90 |menu|friday|story|rush|dinner|restaurant/i.test(q)) {
@@ -64,7 +70,7 @@
       }
       return {
         reply:
-          "At DoorDash, a 90+ location fast-casual brand lost its dual-menu sync and was charging guests wrong prices after an earlier phone call missed the break. Jacob stepped in, traced it to a dual-menu integration update, partnered with engineering, and audited sister locations—restoring accurate menus ~10 hours from intake! Ask me about the $2.15 loyalty test call too."
+          "Across 1,200+ direct-ordering cases at DoorDash, Jacob handles everything from custom websites and App Store launches to Toast/SpotOn/Qu/Givex syncs and retention escalations. One standout: a 90+ location fast-casual brand lost its dual-menu sync and charged wrong prices—Jacob traced the integration break, partnered with engineering, and audited sister stores to restore menus ~10 hours from intake!"
       };
     }
     if (/horse|balcony|juan/i.test(q)) {
@@ -90,7 +96,7 @@
     }
     return {
       reply:
-        "I'm answering from my offline notes right now—ask what Jacob is like on a team, hear a real DoorDash hard-case story, check any domain (like jacobdavis.tech), or leave Jacob a note!"
+        "I'm answering from my offline notes right now—ask about Jacob's 5 DoorDash workstreams, what he's like on a team, a real hard-case story, or check any domain (like jacobdavis.tech)!"
     };
   }
 
@@ -135,10 +141,10 @@
       </div>
       <div class="ai-messages" id="ai-messages"></div>
       <div class="ai-suggestions" id="ai-suggestions" aria-label="Quick prompts">
-        <button type="button" class="ai-chip" data-prompt="What is Jacob like on a team?">What is Jacob like on a team?</button>
-        <button type="button" class="ai-chip" data-prompt="Tell me a real DoorDash rescue story">DoorDash rescue story</button>
+        <button type="button" class="ai-chip" data-prompt="What does Jacob work on day to day at DoorDash?">DoorDash day-to-day</button>
+        <button type="button" class="ai-chip" data-prompt="What is Jacob like on a team?">Team style</button>
+        <button type="button" class="ai-chip" data-prompt="Tell me a real DoorDash rescue story">Rescue story</button>
         <button type="button" class="ai-chip" data-prompt="Check if jacobdavis.tech is healthy">Check jacobdavis.tech</button>
-        <button type="button" class="ai-chip" data-prompt="Leave a note for Jacob">Leave a note</button>
       </div>
       <form class="ai-input-form" id="ai-input-form">
         <label for="ai-input-field" class="visually-hidden">Message Carl</label>

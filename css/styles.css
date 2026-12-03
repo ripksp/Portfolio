@@ -1346,6 +1346,78 @@ html[data-theme="dark"] .desk-board[data-desk-mode="guide"] .desk-tab[data-mode=
   grid-template-columns: repeat(2, 1fr);
 }
 
+.stories-grid[data-story-count="1"] {
+  grid-template-columns: minmax(0, 560px);
+}
+
+.stories-grid--dense {
+  gap: 1rem;
+}
+
+.stories-grid--dense .story-face {
+  padding: 0.95rem 1.02rem;
+  gap: 0.45rem;
+}
+
+.work-subfilter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 1rem;
+}
+
+.work-subfilter-row[hidden],
+.work-more-row[hidden] {
+  display: none;
+}
+
+.work-subfilter-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.work-subfilter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+}
+
+.work-subfilter-chip {
+  padding: 0.34rem 0.7rem;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-2);
+  transition: background var(--fast), border-color var(--fast), color var(--fast);
+}
+
+.work-subfilter-chip:hover {
+  border-color: var(--line-em);
+  color: var(--em);
+}
+
+.work-subfilter-chip[aria-pressed="true"] {
+  background: var(--em-soft);
+  border-color: var(--em);
+  color: var(--em);
+}
+
+.work-more-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  margin-top: 1.15rem;
+}
+
 .story-flip-card {
   perspective: 1500px;
   display: flex;
@@ -2655,7 +2727,46 @@ details[open] > summary .chev {
   color: var(--text-2);
 }
 
-/* Projects / Workshop */
+/* Projects / Case Notes & Topic Filter Toolbar */
+.case-topic-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.2rem;
+}
+
+.case-topic-toolbar[hidden] {
+  display: none;
+}
+
+.case-topic-status {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-3);
+}
+
+.project-eyebrow-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.case-topic-tag {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 0.14rem 0.52rem;
+  border-radius: var(--r-pill);
+  background: var(--em-soft);
+  border: 1px solid var(--line-em);
+  color: var(--em);
+}
+
 .project-stack {
   display: grid;
   gap: 1.25rem;
@@ -3304,7 +3415,8 @@ details[open] > summary .chev {
 @media (max-width: 1020px) {
   .stories-grid,
   .stories-grid[data-story-count="4"],
-  .stories-grid[data-story-count="2"] {
+  .stories-grid[data-story-count="2"],
+  .stories-grid[data-story-count="1"] {
     grid-template-columns: 1fr;
   }
   .health-grid {

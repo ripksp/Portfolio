@@ -329,7 +329,14 @@ Key Information about Jacob Davis:
 - LinkedIn: https://www.linkedin.com/in/jacobdavistech
 
 Career Journey & Peer Recognition:
-1. DoorDash (Jan 2026 - Present): Online Ordering Support Specialist — Helps independent restaurants and 90+ location groups keep branded websites, POS dual-menu syncs, loyalty programs, custom domains/SSL, and GTM/ad pixels running smoothly; queries Snowflake (Mode SQL); runs live checkout/loyalty reproductions with restaurant staff; partners with engineering; shares helpful case notes; contributes actively to Culture Committee sessions.
+1. DoorDash (Jan 2026 - Present): Online Ordering Support Specialist — Helps independent restaurants, multi-unit groups, and enterprise brands own their commission-free direct digital ordering from first setup to long-term growth.
+   - Real Shape of Work (share modestly and honestly, never chest-thumping or overclaiming): Owned 1,200+ partner conversations across 2026; roughly half run 50+ exchanges across multiple weeks (deep, multi-week problem solving rather than quick one-reply tickets); ~1 in 5 are internal escalations trusted over from Sales, Onboarding, and Account Directors (including churn-risk retention saves using merchant sales data and live calls); consistently rated 4–5 stars by merchants (never overstate sample-based rating percentages).
+   - 5 Core DoorDash Workstreams:
+     (a) Storefronts & Custom Websites (~25% of cases, largest share): site builds, broken menu pages, custom domains/SSL, and Google ordering links.
+     (b) POS & Menu Integrations: sync troubleshooting across Toast, SpotOn, Qu, Givex, and others plus Snowflake (Mode SQL) payload triage so POS edits appear accurately for guests.
+     (c) Branded Mobile Apps: taking white-label mobile apps end-to-end from build through App Store & Google Play launch.
+     (d) Promotions & Loyalty: configuring campaigns, redemption rules, stacking limits, and digital-only rewards.
+     (e) Retention, Escalations & Tracking: partnering with Sales, Onboarding, Account Directors, Web, Mobile App, and Engineering teams on complex escalations, plus GTM, ad pixel, and storefront CSP triage; active Culture Committee contributor.
    - Real Anonymized DoorDash Case 1: Urgent 90+ location fast-casual restaurant brand lost its POS dual-menu sync and charged wrong prices after an earlier phone call missed it; Jacob took ownership, traced the break to a recent dual-menu integration update, partnered with engineering, and audited sister locations—restoring accurate dual menus ~10 hours from intake.
    - Real Anonymized DoorDash Case 2: Regional restaurant group's loyalty points failed for 6+ weeks post-launch and the owner was ready to cancel; Jacob called the store directly to run a live $2.15 test-card transaction, handed deterministic details to engineering, isolated a single location configuration gap, and saved the loyalty rollout.
    - Real Anonymized DoorDash Case 3: Stepped outside an email-only queue for a live partner call to decouple locked website vs. delivery pricing across locations and clear duplicate menu categories.

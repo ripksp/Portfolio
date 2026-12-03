@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Case Notes | Jacob Davis</title>
-  <meta name="description" content="Four real, anonymized DoorDash support hard-case notes—from a 90+ location dual-menu rescue and a $2.15 live loyalty test call to GTM/CSP untangling." />
+  <meta name="description" content="Real, anonymized DoorDash online ordering hard-case notes across menus &amp; POS sync, storefronts &amp; mobile apps, loyalty &amp; retention, and tracking pixels." />
   <meta name="theme-color" content="#f7f3ea" />
   <script src="/js/theme-init.js?v=20261129a"></script>
   <link rel="canonical" href="https://jacobdavis.tech/projects" />
@@ -62,14 +62,24 @@
           <div class="breadcrumb"><a href="/">Home</a> <span>/</span> <span>Case Notes</span></div>
           <h1 class="display hero-title">Hard-Case <em>Notes</em></h1>
         </div>
-        <p class="hero-lead">
-          Four real, anonymized online ordering cases that took extra digging—written plainly around what went wrong, how we worked through it together, and what helped the partner move forward.
+        <p class="hero-lead" id="projects-hero-lead">
+          Real, anonymized online ordering cases that took extra digging—written plainly around what went wrong, how we worked through it together, and what helped the partner move forward.
         </p>
       </div>
     </section>
 
     <section class="subpage-section">
       <div class="container">
+        <div class="case-topic-toolbar" id="projects-topic-toolbar">
+          <div class="work-filter-bar" id="projects-filter-bar" role="group" aria-label="Filter case notes by topic">
+            <button type="button" class="work-filter-pill" data-project-topic="all" aria-pressed="true">All Cases</button>
+            <button type="button" class="work-filter-pill" data-project-topic="menus-pos" aria-pressed="false">Menus &amp; POS</button>
+            <button type="button" class="work-filter-pill" data-project-topic="storefronts-apps" aria-pressed="false">Storefronts &amp; Apps</button>
+            <button type="button" class="work-filter-pill" data-project-topic="loyalty-retention" aria-pressed="false">Loyalty &amp; Retention</button>
+            <button type="button" class="work-filter-pill" data-project-topic="tracking-pixels" aria-pressed="false">Tracking &amp; Pixels</button>
+          </div>
+          <span class="case-topic-status" id="projects-topic-status" aria-live="polite"></span>
+        </div>
         <div class="project-stack" id="projects-container"></div>
       </div>
     </section>

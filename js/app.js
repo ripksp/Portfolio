@@ -32,18 +32,96 @@
      ------------------------------------------------------------------------ */
   let revealWorkCard = null;
 
+  const TOPIC_LABELS = {
+    all: "All Topics",
+    "menus-pos": "Menus & POS",
+    "storefronts-apps": "Storefronts & Apps",
+    "loyalty-retention": "Loyalty & Retention",
+    "tracking-pixels": "Tracking & Pixels"
+  };
+
   function renderWorkStories() {
     const grid = $("#work-grid");
     if (!grid || !data || !Array.isArray(data.caseStudies)) return;
 
     const filterBtns = $$("[data-work-filter]");
+    const subfilterRow = $("#work-subfilter-row");
+    const moreRow = $("#work-more-row");
     const flipAllBtn = $("#flip-all-stories-btn");
-    let activeFilter = "featured";
+    const PAGE_LIMIT = 6;
 
-    function getFilteredCases(filterKey) {
-      return data.caseStudies.filter((cs) => {
-        const groups = Array.isArray(cs.groups) ? cs.groups : ["featured"];
-        return groups.includes(filterKey);
+    let activeFilter = "featured";
+    let activeTopic = "all";
+    let showAllCards = false;
+
+    function isCaseInFilter(cs, filterKey) {
+      if (filterKey === "featured") {
+        if (typeof cs.featured === "boolean") return cs.featured;
+        return Array.isArray(cs.groups) && cs.groups.includes("featured");
+      }
+      const groups = Array.isArray(cs.groups) ? cs.groups : [];
+      return groups.includes(filterKey);
+    }
+
+    function getFilteredCases(filterKey, topicKey) {
+      let list = data.caseStudies.filter((cs) => isCaseInFilter(cs, filterKey));
+      if (filterKey === "featured") {
+        list = list.slice(0, 3);
+      } else if (topicKey && topicKey !== "all") {
+        list = list.filter((cs) => (cs.topic || "menus-pos") === topicKey);
+      }
+      return list;
+    }
+
+    function syncFilterButtonCounts() {
+      const labelMap = {
+        featured: "Featured",
+        doordash: "DoorDash Cases",
+        pos: "Prior POS & Kiosk"
+      };
+      filterBtns.forEach((btn) => {
+        const key = btn.getAttribute("data-work-filter") || "";
+        if (!labelMap[key]) return;
+        const count =
+          key === "featured"
+            ? Math.min(3, data.caseStudies.filter((cs) => isCaseInFilter(cs, "featured")).length)
+            : data.caseStudies.filter((cs) => isCaseInFilter(cs, key)).length;
+        btn.textContent = `${labelMap[key]} (${count})`;
+      });
+    }
+
+    function renderSubfilterBar(filterKey) {
+      if (!subfilterRow) return;
+      const allInGroup = data.caseStudies.filter((cs) => isCaseInFilter(cs, filterKey));
+      if (filterKey !== "doordash" || allInGroup.length <= 4) {
+        subfilterRow.hidden = true;
+        subfilterRow.innerHTML = "";
+        return;
+      }
+
+      const topicKeys = ["all", "menus-pos", "storefronts-apps", "loyalty-retention", "tracking-pixels"];
+      const pills = topicKeys
+        .map((tKey) => {
+          const count =
+            tKey === "all"
+              ? allInGroup.length
+              : allInGroup.filter((c) => (c.topic || "menus-pos") === tKey).length;
+          if (tKey !== "all" && count === 0) return "";
+          const label = TOPIC_LABELS[tKey] || tKey;
+          return `<button type="button" class="work-subfilter-chip" data-work-topic="${escapeHtml(tKey)}" aria-pressed="${activeTopic === tKey ? "true" : "false"}">${escapeHtml(label)} (${count})</button>`;
+        })
+        .filter(Boolean)
+        .join("");
+
+      subfilterRow.hidden = false;
+      subfilterRow.innerHTML = `<span class="work-subfilter-label">Filter by area:</span><div class="work-subfilter-pills" role="group" aria-label="Filter DoorDash cases by topic">${pills}</div>`;
+
+      $$("[data-work-topic]", subfilterRow).forEach((chip) => {
+        chip.addEventListener("click", () => {
+          activeTopic = chip.getAttribute("data-work-topic") || "all";
+          showAllCards = false;
+          renderGrid(activeFilter, true);
+        });
       });
     }
 
@@ -74,15 +152,22 @@
 
     function renderGrid(filterKey, animateIn) {
       activeFilter = filterKey;
-      const cases = getFilteredCases(filterKey);
-      grid.setAttribute("data-story-count", String(cases.length));
+      syncFilterButtonCounts();
+      renderSubfilterBar(filterKey);
+
+      const allMatching = getFilteredCases(filterKey, activeTopic);
+      const needsPagination = filterKey !== "featured" && allMatching.length > PAGE_LIMIT;
+      const visibleCases = needsPagination && !showAllCards ? allMatching.slice(0, PAGE_LIMIT) : allMatching;
+
+      grid.setAttribute("data-story-count", String(visibleCases.length));
+      grid.classList.toggle("stories-grid--dense", visibleCases.length >= 6);
 
       filterBtns.forEach((btn) => {
         const isMatch = btn.getAttribute("data-work-filter") === filterKey;
         btn.setAttribute("aria-pressed", String(isMatch));
       });
 
-      grid.innerHTML = cases
+      grid.innerHTML = visibleCases
         .map(
           (cs, idx) => `
         <article class="story-flip-card ${animateIn ? "is-visible" : "reveal"}" id="${escapeHtml(cs.id)}" data-flipped="false" data-stagger="${(idx % 4) + 1}">
@@ -135,6 +220,28 @@
         )
         .join("");
 
+      if (moreRow) {
+        if (needsPagination) {
+          moreRow.hidden = false;
+          const remaining = allMatching.length - PAGE_LIMIT;
+          moreRow.innerHTML = showAllCards
+            ? `<button type="button" class="btn btn-secondary btn-sm" id="work-toggle-more-btn">Show compact view (first ${PAGE_LIMIT}) ↑</button>
+               <a href="/projects" class="btn btn-ghost btn-sm">Read full Case Notes (${Array.isArray(data.projects) ? data.projects.length : allMatching.length}) →</a>`
+            : `<button type="button" class="btn btn-secondary btn-sm" id="work-toggle-more-btn">Show all ${allMatching.length} cases (+${remaining} more) ↓</button>
+               <a href="/projects" class="btn btn-ghost btn-sm">Browse by topic in Case Notes →</a>`;
+          const toggleMoreBtn = $("#work-toggle-more-btn", moreRow);
+          if (toggleMoreBtn) {
+            toggleMoreBtn.addEventListener("click", () => {
+              showAllCards = !showAllCards;
+              renderGrid(activeFilter, true);
+            });
+          }
+        } else {
+          moreRow.hidden = true;
+          moreRow.innerHTML = "";
+        }
+      }
+
       $$(".story-flip-card", grid).forEach((card) => {
         $$("[data-flip-toggle]", card).forEach((btn) => {
           btn.addEventListener("click", () => {
@@ -155,6 +262,8 @@
       btn.addEventListener("click", () => {
         const nextFilter = btn.getAttribute("data-work-filter") || "featured";
         if (nextFilter !== activeFilter) {
+          activeTopic = "all";
+          showAllCards = false;
           renderGrid(nextFilter, true);
         }
       });
@@ -177,7 +286,9 @@
       const found = data.caseStudies.find((c) => c.id === normalizedId);
       if (!found || !Array.isArray(found.groups) || !found.groups.length) return null;
 
-      const targetFilter = found.groups.includes("featured") ? "featured" : found.groups[0];
+      const targetFilter = isCaseInFilter(found, "featured") ? "featured" : found.groups[0];
+      activeTopic = "all";
+      showAllCards = true;
       renderGrid(targetFilter, true);
       return document.getElementById(normalizedId);
     };
@@ -264,14 +375,14 @@
 
           <div class="journey-columns">
             <div class="journey-col">
-              <div class="journey-box-title">How I showed up for people &amp; peers</div>
+              <div class="journey-box-title">${exp.current ? "How I show up for partners &amp; teams" : "How I showed up for people &amp; peers"}</div>
               <ul class="bullets">
                 ${(exp.humanHighlights || exp.bullets).map((b) => `<li>${escapeHtml(b)}</li>`).join("")}
               </ul>
             </div>
 
             <div class="journey-col journey-col--scope">
-              <div class="journey-box-title">Systems &amp; technical ownership</div>
+              <div class="journey-box-title">${exp.current ? "What I work on day to day" : "Systems &amp; technical ownership"}</div>
               <ul class="bullets">
                 ${(exp.journeyScopes || (exp.bullets || []).slice(0, 3)).map((b) => `<li>${escapeHtml(b)}</li>`).join("")}
               </ul>
@@ -613,6 +724,15 @@
     $$("[data-year]").forEach((el) => (el.textContent = String(new Date().getFullYear())));
   }
 
+  function syncCaseNoteCountLinks() {
+    if (!data || !Array.isArray(data.projects) || !data.projects.length) return;
+    const count = data.projects.length;
+    const wbLink = $("#wb-case-notes-link");
+    if (wbLink) wbLink.textContent = `📂 Read ${count} Hard-Case Notes →`;
+    const toolsLink = $("#tools-case-notes-link");
+    if (toolsLink) toolsLink.textContent = `Read ${count} Real Case Notes →`;
+  }
+
   function init() {
     if (data) {
       renderWorkStories();
@@ -621,6 +741,7 @@
       renderJourneyPass();
       renderChecklist();
       renderLivingResume();
+      syncCaseNoteCountLinks();
     } else {
       console.error("PORTFOLIO_DATA not found. Check data/profile.js.");
     }
