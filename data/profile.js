@@ -192,7 +192,7 @@ window.PORTFOLIO_DATA = {
     }
   ],
 
-  /* Six Real, Anonymized Rescue Stories across Featured (3), DoorDash Cases (4), and Prior POS & Kiosk (2) */
+  /* Real, Anonymized Stories across Featured (3), DoorDash Cases (11), and Prior POS & Kiosk (2) */
   caseStudies: [
     {
       id: "case-dual-menu",
@@ -224,12 +224,12 @@ window.PORTFOLIO_DATA = {
       title: "The $2.15 test call that saved a 6-week loyalty launch.",
       humanMoment: "After six weeks of failing loyalty points since launch, a frustrated regional restaurant group owner was ready to shut the program down.",
       humanAction: "Called the store directly to run a live $2.15 test swipe, handed exact details to engineering, and isolated one misconfigured location.",
-      humanOutcome: "Engineering shipped the fix—saving the loyalty program.",
+      humanOutcome: "Engineering shipped the fix · points earning at every location.",
       problem: "Loyalty points failed for 6+ weeks post-launch, putting partner rollout at risk.",
       diagnostics: "Ran live $2.15 test-card transaction with store staff; isolated single-location config gap.",
       resolution: "Handed deterministic transaction evidence to engineering and audited guest reports after fix.",
       receiptCode: "LIVE: $2.15 test-card swipe -> exact tx ID\nFIX: Single-store config isolated; points live",
-      metrics: "Rescued partner loyalty program after 6-week stall with deterministic live test evidence",
+      metrics: "Gave engineering the live test evidence they needed to fix points after a 6-week stall",
       tags: ["Live Test Call", "Loyalty Triage", "Partner Trust"]
     },
     {
@@ -288,6 +288,139 @@ window.PORTFOLIO_DATA = {
       receiptCode: "GTM: Caught container ID mismatch + Meta warn\nCSP: Coordinated third-party pixel allowlist",
       metrics: "Restored ad conversion tracking within SLA across both multi-location restaurant groups",
       tags: ["GTM & Ad Pixels", "CSP Security", "Clear Guidance"]
+    },
+    {
+      id: "case-markup",
+      featured: false,
+      topic: "menus-pos",
+      groups: ["doordash"],
+      organization: "DoorDash · Online Ordering",
+      stamp: "Urgent · Guests Overpaying",
+      category: "Menu Pricing Root Cause",
+      title: "The price that didn't add up.",
+      humanMoment: "A coffee chain's direct-order guests at one location were paying the 25% markup meant only for delivery apps. Our settings looked right, and earlier troubleshooting hadn't found why.",
+      humanAction: "Compared the broken store side by side with a working one, priced items by hand, and found a missing dual-menu setting in the POS.",
+      humanOutcome: "Fair prices back for direct guests in 3 days · rated 5/5.",
+      problem: "One location's direct storefront applied the delivery-only markup to direct orders.",
+      diagnostics: "Item-by-item price comparison against a healthy sister store showed ~17.9% applied vs. 15% configured, ruling out our pricing tools.",
+      resolution: "Re-ingested the menu with the dual-menu setting, confirmed prices with the merchant, then activated.",
+      receiptCode: "DIFF: ~17.9% applied vs. 15% configured\nFIX: Dual-menu setting added, menu re-ingested",
+      metrics: "Direct-order pricing corrected with the delivery markup left intact, resolved in three days and rated 5 out of 5",
+      tags: ["Side-by-Side Compare", "POS Dual-Menu", "Pricing"]
+    },
+    {
+      id: "case-branded-app",
+      featured: false,
+      topic: "storefronts-apps",
+      groups: ["doordash"],
+      organization: "DoorDash · Online Ordering",
+      stamp: "6 Weeks · Many Asks",
+      category: "Branded App Refresh",
+      title: "Rebuilding a branded app, one request at a time.",
+      humanMoment: "A three-location deli owner wanted his app to match his website, and new requests kept arriving for six weeks, often several in one message.",
+      humanAction: "Turned loose asks into clear specs, made the design changes, was honest about platform limits, and spotted why his loyalty points weren't showing.",
+      humanOutcome: "New look, working rewards page, one loyalty program, correct hours.",
+      problem: "App needed a full brand refresh, a rewards page, and had split loyalty programs plus a store showing closed while open 24/7.",
+      diagnostics: "Specced hex codes, image sizes, and light/dark/tinted icons; traced the 'closed' store to bad hours data.",
+      resolution: "Coordinated a loyalty program merge with the loyalty team and brought in engineering to fix the hours data.",
+      receiptCode: "SPEC: Colors, icons (light/dark/tinted), store art\nFIX: 2 loyalty programs merged · hours data corrected",
+      metrics: "App shipped with the new design, an item-based rewards page, a single loyalty program, and correct store hours",
+      tags: ["Branded App", "Requirements", "Loyalty Merge"]
+    },
+    {
+      id: "case-hidden-sync",
+      featured: false,
+      topic: "menus-pos",
+      groups: ["doordash"],
+      organization: "DoorDash · Online Ordering",
+      stamp: "Churn Risk · 2 Months",
+      category: "Hidden POS Sync Failure",
+      title: "A bakery's menu changes kept vanishing.",
+      humanMoment: "A bakery's POS updates, including a limited-edition item with a short window to sell, kept failing to reach its storefront. The account was flagged as a churn risk.",
+      humanAction: "Kept them selling with quick fixes while working with the integrations team for two months to find the real cause, and called to commit to daily updates.",
+      humanOutcome: "Root cause found and fixed · merchant stayed.",
+      problem: "POS menu changes intermittently failed to sync, each needing a manual reload.",
+      diagnostics: "With integrations, found a platform limit that dropped updates made too close together.",
+      resolution: "Interim workaround then fix; split a separate auto-cancel-after-pickup bug into its own ticket with evidence.",
+      receiptCode: "ROOT: Rapid back-to-back updates dropped\nSPLIT: Auto-cancel bug filed separately",
+      metrics: "Original sync issue diagnosed and fixed, merchant retained, second bug escalated to engineering with evidence",
+      tags: ["Integrations", "Churn Risk", "Daily Updates"]
+    },
+    {
+      id: "case-card-linking",
+      featured: false,
+      topic: "loyalty-retention",
+      groups: ["doordash"],
+      organization: "DoorDash · Online Ordering",
+      stamp: "No Errors · No Trace",
+      category: "Loyalty Card-Linking Mystery",
+      title: "One card brand just wouldn't link.",
+      humanMoment: "Guests at a multi-location restaurant couldn't link one card brand to loyalty. No error messages, nothing in the loyalty platform.",
+      humanAction: "Formed a hunch from one screenshot, asked for more examples, brought in the loyalty team, then followed up on whether support would return.",
+      humanOutcome: "A clear, honest answer to pass on · rated 5/5.",
+      problem: "One card brand silently failed to link to guest loyalty accounts.",
+      diagnostics: "Suspected a card-number checksum issue; gathered more samples to rule out a one-off.",
+      resolution: "Loyalty team confirmed a temporary, intentional limitation during a partner change; documented it in team notes.",
+      receiptCode: "HYPOTHESIS: Checksum vs. one-off, more samples\nANSWER: Temporary limit during partner change",
+      metrics: "Account manager got a definitive answer for the merchant, case rated 5 out of 5, answer added to shared team notes",
+      tags: ["Loyalty", "Hypothesis Testing", "Expectations"]
+    },
+    {
+      id: "case-billing-save",
+      featured: false,
+      topic: "loyalty-retention",
+      groups: ["doordash"],
+      organization: "DoorDash · Online Ordering",
+      stamp: "Cancel Request · Minutes",
+      category: "Billing Mix-Up & Save Attempt",
+      title: "She thought it was billed yearly.",
+      humanMoment: "A single-location owner asked to cancel after learning her subscription was monthly, not yearly as she'd understood. A miscommunication, not a product problem.",
+      humanAction: "Within minutes looped in the churn team and her account manager, followed up through the week, and pushed for a credit offer.",
+      humanOutcome: "A credit offer instead of a straight cancellation · rated 5/5.",
+      problem: "Retention risk caused by a monthly vs. yearly billing misunderstanding.",
+      diagnostics: "Confirmed the root cause was expectation, not product; gathered direct contact details.",
+      resolution: "Opened a churn request, advocated for a credit, and delivered the offer in a dedicated case.",
+      receiptCode: "CHURN: Request opened within minutes\nSAVE: Credit offer delivered directly",
+      metrics: "Merchant offered a credit instead of straight cancellation, account manager rated the case 5 out of 5",
+      tags: ["Retention", "Follow-Through", "Advocacy"]
+    },
+    {
+      id: "case-offboarding",
+      featured: false,
+      topic: "storefronts-apps",
+      groups: ["doordash"],
+      organization: "DoorDash · Online Ordering",
+      stamp: "6 Locations · <40 Min",
+      category: "Fast, Clean Offboarding",
+      title: "Six stores, orders failing, and a clear ask.",
+      humanMoment: "A six-location restaurant group's storefront orders were auto-canceling because their POS needed a separate integration. The owner wanted it off everywhere before more orders failed.",
+      humanAction: "Acknowledged within minutes, got churn-team approval, and deactivated all six stores, confirming each one.",
+      humanOutcome: "Done in under 40 minutes, inside SLA · rated 5/5.",
+      problem: "Direct orders auto-canceled across six stores due to a missing POS integration.",
+      diagnostics: "Confirmed the owner's request and approval path with the churn team.",
+      resolution: "Deactivated and verified each of the six storefronts.",
+      receiptCode: "ACK: Within minutes\nDONE: 6/6 stores deactivated + verified <40 min",
+      metrics: "Resolved in under 40 minutes, inside SLA, rated 5 out of 5",
+      tags: ["Multi-Location", "SLA", "Process"]
+    },
+    {
+      id: "case-no-easy-answer",
+      featured: false,
+      topic: "storefronts-apps",
+      groups: ["doordash"],
+      organization: "DoorDash · Online Ordering",
+      stamp: "Months · No Clear Owner",
+      category: "Honest Answers on Hard Asks",
+      title: "When there's no easy answer.",
+      humanMoment: "A marketing director wanted loyalty banners on three brands' storefronts to match a fourth. It looked cosmetic, but no tool could do it and no team clearly owned it.",
+      humanAction: "Worked through several teams over months, filed a formal ticket, solved a separate lunch pre-order request along the way, and sent regular honest updates.",
+      humanOutcome: "Not possible with today's tools, explained plainly and closed.",
+      problem: "Loyalty banner customization requested across a multi-brand group with no internal tool or owner.",
+      diagnostics: "Checked with ad ops, loyalty, integrations, on-call engineering, and internal docs.",
+      resolution: "Filed a ticket, kept it visible, then closed the loop transparently when it proved out of scope.",
+      receiptCode: "ROUTE: Ad ops → loyalty → integrations → on-call\nCLOSE: Clear 'not today' + why",
+      metrics: "Merchant kept informed throughout and given a clear explanation instead of a stalled case; separate lunch pre-order request solved",
+      tags: ["Ambiguous Ownership", "Escalation", "Transparency"]
     },
     {
       id: "case-api",
@@ -603,7 +736,7 @@ window.PORTFOLIO_DATA = {
       highlights: [
         "Captured deterministic live transaction evidence so engineering could ship the fix",
         "Restored linked-card loyalty points earning cleanly across locations",
-        "Saved a multi-location loyalty program the owner had been ready to abandon"
+        "Kept the owner updated throughout and checked guest reports afterward for lingering cases"
       ],
       stack: ["Live Test-Card Reproduction", "Single-Store Isolation", "Executive Partner Updates", "Post-Fix Audit"]
     },
@@ -646,6 +779,144 @@ window.PORTFOLIO_DATA = {
         "Closed out a tangled multi-week back-and-forth without bouncing the merchant between teams"
       ],
       stack: ["Google Tag Manager (GTM)", "Storefront CSP Allowlisting", "Meta Pixel Triage", "Clear Attribution"]
+    },
+    {
+      id: "case-file-markup",
+      topic: "menus-pos",
+      eyebrow: "CASE FILE 05 // DOORDASH ONLINE ORDERING",
+      name: "The Price That Didn't Add Up",
+      category: "Menu Pricing · POS Integration · Multi-Location Brand",
+      badge: "3 Days · Rated 5/5",
+      challengeLabel: "The Challenge",
+      challengeTitle: "Direct-order guests paying a delivery-only markup",
+      challenge: "A coffee chain's operations lead flagged an urgent problem: one location's direct-ordering storefront was charging the 25% markup meant only for marketplace delivery. Guests ordering direct were overpaying. Our settings looked correct, and earlier troubleshooting hadn't found the cause.",
+      solutionLabel: "What I Did",
+      solutionTitle: "Compared a broken store with a working one, item by item",
+      solution: "I asked for POS access and a second, working location to compare side by side. Pricing individual items across both showed about 17.9% being applied at a store configured for 15%, so the inflation wasn't coming from our pricing tools. The real difference was a dual-menu setting the working store had and the broken one didn't.",
+      highlights: [
+        "Re-ingested the menu with the correct setup and confirmed prices with the merchant before switching it on",
+        "Direct-order pricing fixed while the marketplace markup stayed in place",
+        "Resolved in three days and rated 5 out of 5"
+      ],
+      stack: ["Root-Cause Analysis", "POS Configuration", "Comparison Testing", "Step-by-Step Guidance"]
+    },
+    {
+      id: "case-file-branded-app",
+      topic: "storefronts-apps",
+      eyebrow: "CASE FILE 06 // DOORDASH ONLINE ORDERING",
+      name: "Rebuilding a Branded App, Request by Request",
+      category: "Branded Mobile App · Loyalty · Engineering Escalation",
+      badge: "6-Week Refresh",
+      challengeLabel: "The Challenge",
+      challengeTitle: "A steady stream of design asks over six weeks",
+      challenge: "A three-location deli owner wanted his branded app to match his website: new colors, a new icon and app-store imagery, a rewards page that didn't exist yet, and more polished marketing emails. Requests kept coming for six weeks, often several in one message.",
+      solutionLabel: "What I Did",
+      solutionTitle: "Turned loose requests into specs, and caught two hidden problems",
+      solution: "I turned requests into specs (hex codes, image sizes, icon variants for light, dark, and tinted modes), made the design changes, and was upfront about platform limits like header colors that would break text contrast. I noticed his points weren't showing because loyalty was split into two programs, and coordinated a merge with the loyalty team. When one 24/7 store showed as closed every day, I traced it to bad hours data and brought in engineering.",
+      highlights: [
+        "App shipped with the new design and a working, item-based rewards page",
+        "Two loyalty programs merged into one cross-channel program",
+        "Store hours corrected with engineering's help"
+      ],
+      stack: ["Requirements Gathering", "Mobile App Configuration", "Loyalty Setup", "Cross-Team Escalation"]
+    },
+    {
+      id: "case-file-hidden-sync",
+      topic: "menus-pos",
+      eyebrow: "CASE FILE 07 // DOORDASH ONLINE ORDERING",
+      name: "Finding a Hidden Sync Failure",
+      category: "POS Integration · Churn Risk · Engineering Partnership",
+      badge: "Churn Risk · Retained",
+      challengeLabel: "The Challenge",
+      challengeTitle: "Menu changes that never reached the storefront",
+      challenge: "A bakery's POS menu changes kept failing to reach its storefront, including a limited-edition item with a short window to sell. Each fix needed a manual menu reload. The account was flagged as a churn risk, with the relationship with its parent hospitality group on the line.",
+      solutionLabel: "What I Did",
+      solutionTitle: "Kept them selling while working the root cause for two months",
+      solution: "I handled urgent fixes as they came up and filed a formal integrations ticket for the underlying problem. Working with the integrations team over two months, we found a platform-level limit that dropped updates made too close together, and an interim workaround went in. When orders started auto-canceling after pickup, I filed that as its own bug instead of muddying the original case. I also called the merchant to commit to daily updates and moved the conversation to a dedicated channel.",
+      highlights: [
+        "Original sync issue diagnosed and fixed",
+        "Merchant stayed on the platform",
+        "Separate auto-cancel bug documented and escalated to engineering with evidence"
+      ],
+      stack: ["Long-Running Escalation", "Technical Triage", "Stakeholder Communication", "Documentation"]
+    },
+    {
+      id: "case-file-card-linking",
+      topic: "loyalty-retention",
+      eyebrow: "CASE FILE 08 // DOORDASH ONLINE ORDERING",
+      name: "Diagnosing a Card-Linking Mystery",
+      category: "Loyalty · Payments · Clear Communication",
+      badge: "Rated 5/5",
+      challengeLabel: "The Challenge",
+      challengeTitle: "One card brand failing silently",
+      challenge: "An account manager reported that a multi-location restaurant's guests couldn't link one card brand to their loyalty accounts. There were no error messages, and nothing showed up in the loyalty platform.",
+      solutionLabel: "What I Did",
+      solutionTitle: "Tested a hunch, then pushed for a real answer",
+      solution: "From a single screenshot I suspected a card-number checksum error and asked for more examples to rule out a one-off. I brought in the loyalty team, who confirmed the behavior was intentional: a temporary limitation during a change of card-linking partners. I then asked whether support would return and on what timeline, so the account manager could give the merchant a clear answer.",
+      highlights: [
+        "Account manager got a definitive answer: not currently supported, no set timeline",
+        "Case rated 5 out of 5",
+        "Answer added to the team's shared notes for next time"
+      ],
+      stack: ["Hypothesis Testing", "Internal Coordination", "Setting Expectations"]
+    },
+    {
+      id: "case-file-billing-save",
+      topic: "loyalty-retention",
+      eyebrow: "CASE FILE 09 // DOORDASH ONLINE ORDERING",
+      name: "Turning a Billing Misunderstanding Into a Save Attempt",
+      category: "Retention · Churn · Cross-Team Coordination",
+      badge: "Credit Offered · 5/5",
+      challengeLabel: "The Challenge",
+      challengeTitle: "A cancellation caused by a miscommunication",
+      challenge: "A single-location owner asked to cancel after finding out her subscription was charged monthly, not yearly as she'd understood. The retention risk came from a miscommunication, not the product.",
+      solutionLabel: "What I Did",
+      solutionTitle: "Moved fast and kept following up",
+      solution: "Within minutes I opened a request with the churn team and looped in the account manager. Over the following week I followed up repeatedly, gathered the merchant's direct contact details, and pushed for a credit offer, then opened a dedicated case to deliver it to her directly.",
+      highlights: [
+        "Merchant offered a credit instead of going straight to cancellation",
+        "Account manager rated the case 5 out of 5"
+      ],
+      stack: ["Retention", "Follow-Through", "Merchant Advocacy"]
+    },
+    {
+      id: "case-file-offboarding",
+      topic: "storefronts-apps",
+      eyebrow: "CASE FILE 10 // DOORDASH ONLINE ORDERING",
+      name: "Fast, Clean Offboarding Across Six Locations",
+      category: "Deactivation · Multi-Location · Speed",
+      badge: "Under 40 Min · 5/5",
+      challengeLabel: "The Challenge",
+      challengeTitle: "Orders failing at six stores",
+      challenge: "A six-location restaurant group was seeing storefront orders canceled automatically because its POS needed a separate integration for direct ordering. The owner wanted direct ordering turned off at every location before more orders failed.",
+      solutionLabel: "What I Did",
+      solutionTitle: "Fast and correct",
+      solution: "I acknowledged the request within minutes, got approval from the churn team, and deactivated all six stores, confirming each one.",
+      highlights: [
+        "Resolved in under 40 minutes, inside SLA",
+        "Rated 5 out of 5. Sometimes the best support is just fast and correct"
+      ],
+      stack: ["Process Execution", "Multi-Location Accounts", "SLA Discipline"]
+    },
+    {
+      id: "case-file-no-easy-answer",
+      topic: "storefronts-apps",
+      eyebrow: "CASE FILE 11 // DOORDASH ONLINE ORDERING",
+      name: "Persistence When There's No Easy Answer",
+      category: "Loyalty Branding · Multi-Brand Group · Transparent Communication",
+      badge: "Honest Close",
+      challengeLabel: "The Challenge",
+      challengeTitle: "A \"simple\" change no tool or team owned",
+      challenge: "A restaurant group's marketing director wanted the loyalty banners on three of its brands' storefronts to match a fourth. It looked like a simple cosmetic change, but no internal tool could make it and no team clearly owned it.",
+      solutionLabel: "What I Did",
+      solutionTitle: "Kept working it, and kept the merchant informed",
+      solution: "Over several months I worked through ad operations, the loyalty team, integrations, on-call engineering, and internal documentation, filed a formal ticket, and kept it on the team's radar. Along the way I solved a separate request about letting guests order lunch ahead of time. Throughout, I sent regular, honest updates rather than going quiet.",
+      highlights: [
+        "Told the merchant plainly that the banner was beyond current tools, and explained why",
+        "Closed the loop instead of letting the case stall",
+        "Solved the separate lunch pre-order request along the way"
+      ],
+      stack: ["Ambiguous Ownership", "Escalation", "Expectation Management"]
     }
   ],
 

@@ -2,7 +2,7 @@
  * CASE NOTES & TOPIC FILTER LOGIC (js/projects.js)
  * Renders window.PORTFOLIO_DATA.projects with interactive topic filtering
  * (`all`, `menus-pos`, `storefronts-apps`, `loyalty-retention`, `tracking-pixels`)
- * so both today's 4 cases and incoming anonymized DoorDash cases filter cleanly.
+ * so both all 11 cases and future anonymized DoorDash cases filter cleanly.
  */
 
 (function () {
