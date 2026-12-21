@@ -1,0 +1,501 @@
+// State schema, defaults, 7-slot outposts, orbital stations, save/load & safe offline catch-up
+import { ASTRONAUT_NAMES, HQ_FACILITIES, RESOURCES, ROCKETS, STATION_MODULES } from '../data/catalog.js';
+import { MILESTONE_CONTRACTS, generateCommercialContract } from '../data/contracts.js';
+import { WORLDS, isWorldUnlocked } from '../data/worlds.js';
+
+export const SAVE_KEY = 'pocket_space_program_v1';
+export const SAVE_VERSION = 3;
+
+export function createInitialState() {
+  const state = {
+    version: SAVE_VERSION,
+    agencyName: 'Pocket Space Program',
+    credits: 120000,
+    science: 15,
+    gameDay: 1.3333, // Sol 1, 08:00
+    timeWarp: 60,    // 0, 1, 60 (1m/s), 3600 (1h/s), 86400 (1d/s), 864000 (10d/s)
+    lastRealTime: Date.now(),
+    offlineEnabled: true,
+    autoSlowArrival: true,
+    muted: false,
+    nextUid: 100,
+    commercialSeq: 1,
+
+    hq: {
+      launch_pad: 1,
+      hangar: 1,
+      astronaut_center: 1,
+      research_lab: 1,
+      fuel_depot: 1,
+    },
+
+    earthInventory: {
+      fuel: 45,
+      life_support: 10,
+      module_kit: 3,
+      steel: 2,
+      titanium: 0,
+      electronics: 0,
+      rover_unit: 0,
+      iron_ore: 0,
+      water_ice: 0,
+      titanium_ore: 0,
+      rare_earths: 0,
+      gold_ore: 0,
+      helium3: 0,
+      science_sample: 0,
+    },
+
+    unlockedTechs: [],
+
+    rockets: [
+      {
+        id: 'r_1',
+        name: 'Scout I-A',
+        typeId: 'scout_1',
+        stack: {
+          topId: 'fairing_s',
+          upperId: 'upper_none',
+          coreId: 'core_scout',
+          sideId: 'side_none',
+        },
+        location: 'earth', // worldId OR 'station:<worldId>'
+        status: 'ready',   // 'ready' | 'flying' | 'refurb'
+        fuelLoaded: 30,
+        refurbProgress: 0,
+        autoRoute: null,
+      },
+    ],
+    customBlueprints: [],
+
+    astronauts: [
+      {
+        id: 'a_1',
+        name: ASTRONAUT_NAMES[0],
+        role: 'engineer',
+        location: 'earth', // worldId OR 'station:<worldId>'
+        job: 'rest',
+        status: 'idle',    // 'idle' | 'flying' | 'expedition'
+        xp: 10,
+        morale: 100,
+      },
+    ],
+
+    satellites: [],
+    flights: [],
+    outposts: {},
+    stations: {},        // { [worldId]: { worldId, name, modules, fuel, inventory } }
+    expeditions: [],
+    trackedFlightId: null,
+
+    activeScans: {},     // { [worldId]: { progress: 0..1, durationDays: number } }
+    discoveredSites: {}, // { [worldId]: [siteId, ...] }
+    sampledSites: {},    // { [worldId]: [siteId, ...] }
+    veinBonuses: {},     // { [worldId]: { [resId]: number } }
+
+    activeContracts: [],
+    completedContractIds: [],
+
+    stats: {
+      launches: 0,
+      satellitesDeployed: 0,
+      samplesReturned: 0,
+      fuelCraftedOffworld: 0,
+      orbitalShipsBuilt: 0,
+      totalCreditsEarned: 0,
+      resourceSold: {},
+      satDeployedByWorld: {},
+      scansByWorld: {},
+    },
+
+    alerts: [],
+    uiDirty: true,
+    pendingEvents: [],
+  };
+
+  seedInitialContracts(state);
+  return state;
+}
+
+export function getTechSet(state) {
+  return new Set(state.unlockedTechs || []);
+}
+
+export function nextId(state, prefix = 'id') {
+  state.nextUid = (state.nextUid || 100) + 1;
+  return `${prefix}_${state.nextUid}`;
+}
+
+export function getUnlockedWorlds(state) {
+  const techSet = getTechSet(state);
+  return Object.keys(WORLDS).filter((id) => isWorldUnlocked(id, techSet));
+}
+
+export function getOutpostStorageUsed(outpost) {
+  let tons = 0;
+  for (const [resId, qty] of Object.entries(outpost.inventory || {})) {
+    if (!qty || qty <= 0) continue;
+    const def = RESOURCES[resId];
+    if (def) tons += def.mass * qty;
+  }
+  return Math.round(tons * 100) / 100;
+}
+
+export function syncOutpostModules(outpost) {
+  if (!outpost || !Array.isArray(outpost.slots)) return;
+  const agg = {};
+  for (const slot of outpost.slots) {
+    if (slot && slot.moduleId && slot.level > 0) {
+      agg[slot.moduleId] = (agg[slot.moduleId] || 0) + slot.level;
+    }
+  }
+  outpost.modules = agg;
+}
+
+export function isSlotUnlocked(outpost, slotIndex) {
+  if (slotIndex >= 1 && slotIndex <= 5) return true;
+  if (slotIndex === 0 || slotIndex === 6) {
+    return ((outpost.modules && outpost.modules.landing_pad) || 0) >= 2;
+  }
+  return false;
+}
+
+export function getOutpostStorageCap(outpost) {
+  let cap = 25;
+  if (Array.isArray(outpost.slots)) {
+    for (const slot of outpost.slots) {
+      if (slot.moduleId === 'storage_depot' && slot.level > 0) {
+        const bonus = slot.plotType === 'lava_tube' ? 1.4 : 1.0;
+        cap += Math.round(slot.level * 45 * bonus);
+      }
+    }
+  } else {
+    const lvl = (outpost.modules && outpost.modules.storage_depot) || 0;
+    cap += lvl * 45;
+  }
+  return cap;
+}
+
+export function getOutpostBeds(outpost) {
+  // Base emergency shelter provides 2 beds at every established landing zone
+  let beds = 2;
+  if (Array.isArray(outpost.slots)) {
+    for (const slot of outpost.slots) {
+      if (slot.moduleId === 'habitat' && slot.level > 0) {
+        beds += slot.level * 3 + (slot.plotType === 'lava_tube' ? 2 : 0);
+      }
+    }
+  } else {
+    const lvl = (outpost.modules && outpost.modules.habitat) || 0;
+    beds += lvl * 3;
+  }
+  return beds;
+}
+
+export function makeOutpostSlots(worldId) {
+  const w = WORLDS[worldId];
+  const layout = (w && w.terrainSlots && w.terrainSlots.length === 7)
+    ? w.terrainSlots
+    : ['crater', 'ridge', 'lava_tube', 'pad_zone', 'vein', 'crater', 'ridge'];
+  const defaultRes = (w && w.resources && w.resources[0]) || 'iron_ore';
+  return layout.map((plotType, index) => ({
+    index,
+    plotType,
+    moduleId: index === 3 ? 'landing_pad' : null,
+    level: 0,
+    mineResource: defaultRes,
+    mineProgress: 0,
+  }));
+}
+
+export function ensureOutpost(state, worldId) {
+  if (worldId === 'earth') return null;
+  if (!state.outposts[worldId]) {
+    const w = WORLDS[worldId];
+    state.outposts[worldId] = {
+      worldId,
+      name: `${w.shortName} Outpost`,
+      foundedDay: state.gameDay,
+      slots: makeOutpostSlots(worldId),
+      modules: {},
+      inventory: {},
+      mineResource: w.resources[0] || 'iron_ore',
+      mineProgress: 0,
+      craftQueue: [],
+      autoFuel: true,
+      autoLifeSupport: true,
+      lowLsWarned: false,
+      hibernating: false,
+      radWarning: false,
+    };
+  } else if (!Array.isArray(state.outposts[worldId].slots)) {
+    migrateOutpostToSlots(state.outposts[worldId]);
+  }
+  syncOutpostModules(state.outposts[worldId]);
+  return state.outposts[worldId];
+}
+
+function migrateOutpostToSlots(outpost) {
+  outpost.slots = makeOutpostSlots(outpost.worldId);
+  const oldMods = outpost.modules || {};
+  if (oldMods.landing_pad > 0) {
+    outpost.slots[3].moduleId = 'landing_pad';
+    outpost.slots[3].level = oldMods.landing_pad;
+  }
+  const freeOrder = [2, 4, 1, 5, 0, 6];
+  let idx = 0;
+  for (const [modId, lvl] of Object.entries(oldMods)) {
+    if (modId === 'landing_pad' || !lvl || lvl <= 0) continue;
+    if (idx >= freeOrder.length) break;
+    const slot = outpost.slots[freeOrder[idx++]];
+    slot.moduleId = modId;
+    slot.level = lvl;
+    if (modId === 'mine_rig') slot.mineResource = outpost.mineResource || slot.mineResource;
+  }
+  syncOutpostModules(outpost);
+}
+
+export function ensureStation(state, worldId) {
+  if (!state.stations) state.stations = {};
+  if (!state.stations[worldId]) {
+    const w = WORLDS[worldId];
+    state.stations[worldId] = {
+      worldId,
+      name: `${w.shortName} Station`,
+      foundedDay: state.gameDay,
+      modules: {
+        cryo_tank: 1,
+        docking_hub: 1,
+        zero_g_lab: 0,
+        hab_ring: 0,
+        ppe_solar: 0,
+        drydock: 0,
+      },
+      fuel: 40,
+      assemblyUntil: Date.now() + 8000,
+      inventory: {
+        life_support: 4,
+      },
+    };
+  } else {
+    state.stations[worldId].modules = {
+      cryo_tank: 1,
+      docking_hub: 1,
+      zero_g_lab: 0,
+      hab_ring: 0,
+      ppe_solar: 0,
+      drydock: 0,
+      ...(state.stations[worldId].modules || {}),
+    };
+  }
+  return state.stations[worldId];
+}
+
+export function getStationFuelCap(station) {
+  const lvl = (station.modules && station.modules.cryo_tank) || 1;
+  return 180 + Math.max(0, lvl - 1) * 400;
+}
+
+export function getStationBerths(station) {
+  const lvl = (station.modules && station.modules.docking_hub) || 1;
+  return 3 + Math.max(0, lvl - 1) * 2;
+}
+
+export function getStationBeds(station) {
+  const lvl = (station.modules && station.modules.hab_ring) || 0;
+  return lvl * 3;
+}
+
+export function getHqCapacity(state, facilityId) {
+  const def = HQ_FACILITIES[facilityId];
+  const lvl = (state.hq && state.hq[facilityId]) || 1;
+  if (!def || !def.capacity) return 0;
+  return def.capacity[Math.min(lvl - 1, def.capacity.length - 1)];
+}
+
+export function seedInitialContracts(state) {
+  if (!state.activeContracts) state.activeContracts = [];
+  const existingIds = new Set([
+    ...state.activeContracts.map((c) => c.id),
+    ...(state.completedContractIds || []),
+  ]);
+  for (const ms of MILESTONE_CONTRACTS) {
+    const activeMsCount = state.activeContracts.filter((c) => !c.repeatable).length;
+    if (activeMsCount >= 3) break;
+    if (!existingIds.has(ms.id)) {
+      state.activeContracts.push({
+        id: ms.id,
+        title: ms.title,
+        desc: ms.desc,
+        rewardCredits: ms.rewardCredits,
+        rewardScience: ms.rewardScience,
+        repeatable: false,
+        check: ms.check,
+        snapshot: {},
+        ready: false,
+      });
+      existingIds.add(ms.id);
+    }
+  }
+  const unlocked = getUnlockedWorlds(state);
+  while (state.activeContracts.filter((c) => c.repeatable).length < 2) {
+    const comm = generateCommercialContract(state.commercialSeq++, unlocked);
+    snapshotContractBaseline(state, comm);
+    comm.ready = false;
+    state.activeContracts.push(comm);
+  }
+}
+
+export function snapshotContractBaseline(state, contract) {
+  const c = contract.check;
+  if (!c) return;
+  if (c.type === 'sat_deployed_since') {
+    contract.snapshot.base = (state.stats.satDeployedByWorld && state.stats.satDeployedByWorld[c.worldId]) || 0;
+  } else if (c.type === 'resource_sold_since') {
+    contract.snapshot.base = (state.stats.resourceSold && state.stats.resourceSold[c.resourceId]) || 0;
+  } else if (c.type === 'stat_delta') {
+    contract.snapshot.base = state.stats[c.key] || 0;
+  }
+}
+
+export function pushEvent(state, evt) {
+  if (!state.pendingEvents) state.pendingEvents = [];
+  state.pendingEvents.push(evt);
+  if (state.pendingEvents.length > 40) state.pendingEvents.shift();
+}
+
+export function saveGame(state) {
+  try {
+    state.lastRealTime = Date.now();
+    const copy = { ...state, pendingEvents: [] };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(copy));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function migrateState(raw) {
+  const base = createInitialState();
+  if (!raw || typeof raw !== 'object') return base;
+  const merged = {
+    ...base,
+    ...raw,
+    version: SAVE_VERSION,
+    hq: { ...base.hq, ...(raw.hq || {}) },
+    earthInventory: { ...base.earthInventory, ...(raw.earthInventory || {}) },
+    stats: {
+      ...base.stats,
+      ...(raw.stats || {}),
+      resourceSold: { ...((raw.stats && raw.stats.resourceSold) || {}) },
+      satDeployedByWorld: { ...((raw.stats && raw.stats.satDeployedByWorld) || {}) },
+      scansByWorld: { ...((raw.stats && raw.stats.scansByWorld) || {}) },
+    },
+    pendingEvents: [],
+    uiDirty: true,
+  };
+  // Migrate old timeWarp enum (1, 5, 20) to realistic seconds-per-second warps
+  if ([5, 20].includes(merged.timeWarp)) merged.timeWarp = 60;
+  if (typeof merged.autoSlowArrival !== 'boolean') merged.autoSlowArrival = true;
+  if (!Array.isArray(merged.unlockedTechs)) merged.unlockedTechs = [];
+  if (!Array.isArray(merged.rockets)) merged.rockets = [];
+  if (!Array.isArray(merged.customBlueprints)) merged.customBlueprints = [];
+  if (!Array.isArray(merged.astronauts)) merged.astronauts = [];
+  if (!Array.isArray(merged.satellites)) merged.satellites = [];
+  if (!Array.isArray(merged.flights)) merged.flights = [];
+  if (!Array.isArray(merged.expeditions)) merged.expeditions = [];
+  if (!Array.isArray(merged.activeContracts)) merged.activeContracts = [];
+  if (!Array.isArray(merged.completedContractIds)) merged.completedContractIds = [];
+  if (!merged.outposts) merged.outposts = {};
+  if (!merged.stations) merged.stations = {};
+  if (!merged.activeScans) merged.activeScans = {};
+  if (!merged.discoveredSites) merged.discoveredSites = {};
+  if (!merged.sampledSites) merged.sampledSites = {};
+  if (!merged.veinBonuses) merged.veinBonuses = {};
+
+  for (const wId of Object.keys(merged.outposts)) {
+    const op = merged.outposts[wId];
+    if (!op || typeof op !== 'object' || !WORLDS[wId]) {
+      delete merged.outposts[wId];
+      continue;
+    }
+    if (!op.inventory || typeof op.inventory !== 'object') op.inventory = {};
+    if (!Array.isArray(op.craftQueue)) op.craftQueue = [];
+    if (!Array.isArray(op.slots)) migrateOutpostToSlots(op);
+    else syncOutpostModules(op);
+  }
+
+  for (const wId of Object.keys(merged.stations)) {
+    const st = merged.stations[wId];
+    if (!st || typeof st !== 'object' || !WORLDS[wId]) {
+      delete merged.stations[wId];
+      continue;
+    }
+    st.worldId = wId;
+    st.name = st.name || `${WORLDS[wId].shortName} Station`;
+    st.fuel = Number.isFinite(st.fuel) ? st.fuel : 0;
+    st.assemblyUntil = Number.isFinite(st.assemblyUntil) ? st.assemblyUntil : 0;
+    if (!st.inventory || typeof st.inventory !== 'object') st.inventory = {};
+    st.modules = {
+      cryo_tank: 1,
+      docking_hub: 1,
+      zero_g_lab: 0,
+      hab_ring: 0,
+      ppe_solar: 0,
+      drydock: 0,
+      ...(st.modules || {}),
+    };
+  }
+
+  merged.rockets = merged.rockets
+    .filter((r) => r && typeof r === 'object' && (ROCKETS[r.typeId] || r.stack))
+    .map((r) => ({
+      ...r,
+      id: String(r.id || nextId(merged, 'r')).replace(/[^a-zA-Z0-9_\-:]/g, ''),
+      typeId: ROCKETS[r.typeId] ? r.typeId : 'scout_1',
+      fuelLoaded: Number.isFinite(r.fuelLoaded) ? r.fuelLoaded : 0,
+    }));
+
+  merged.activeContracts = merged.activeContracts
+    .filter((c) => c && typeof c === 'object')
+    .map((c) => ({
+      ...c,
+      id: String(c.id || nextId(merged, 'c')).replace(/[^a-zA-Z0-9_\-:]/g, ''),
+      snapshot: (c.snapshot && typeof c.snapshot === 'object') ? c.snapshot : {},
+    }));
+
+  seedInitialContracts(merged);
+  return merged;
+}
+
+export function loadGame() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return { state: createInitialState(), isNew: true };
+    const parsed = JSON.parse(raw);
+    return { state: migrateState(parsed), isNew: false };
+  } catch {
+    return { state: createInitialState(), isNew: true };
+  }
+}
+
+export function exportSaveJson(state) {
+  const copy = { ...state, pendingEvents: [] };
+  return JSON.stringify(copy, null, 2);
+}
+
+export function importSaveJson(jsonStr) {
+  const parsed = JSON.parse(jsonStr);
+  if (!parsed || typeof parsed !== 'object' || typeof parsed.credits !== 'number') {
+    throw new Error('Invalid save file format.');
+  }
+  const migrated = migrateState(parsed);
+  saveGame(migrated);
+  return migrated;
+}
+
+export function resetGame() {
+  const fresh = createInitialState();
+  saveGame(fresh);
+  return fresh;
+}

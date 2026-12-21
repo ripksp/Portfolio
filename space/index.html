@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1021">
+  <meta name="description" content="Pocket Space Program — 2D pixel-art space agency and interplanetary colony management game.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Pocket Space Program</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles/main.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Sticky Top HUD Bar -->
+    <header class="top-hud">
+      <div class="hud-stats">
+        <div class="hud-pill" title="Agency Credits">
+          <span class="hud-label">$</span>
+          <span id="hud-credits" class="hud-val cyan">120,000</span>
+        </div>
+        <div class="hud-pill" title="Science Points">
+          <span class="hud-label">⚗️</span>
+          <span id="hud-science" class="hud-val green">15.0</span>
+        </div>
+        <div class="hud-pill" title="Mission Day & Time">
+          <span class="hud-label">SOL</span>
+          <span id="hud-day" class="hud-val">1 · 08:00</span>
+        </div>
+      </div>
+
+      <div class="hud-controls">
+        <div class="warp-group" role="group" aria-label="Time Warp">
+          <button class="warp-btn" data-warp="0" title="Pause (Space)">⏸</button>
+          <button class="warp-btn" data-warp="1" title="Real-time 1x (1)">1x</button>
+          <button class="warp-btn active" data-warp="60" title="1 min / sec (2)">1m</button>
+          <button class="warp-btn" data-warp="3600" title="1 hour / sec (3)">1h</button>
+          <button class="warp-btn" data-warp="86400" title="1 day / sec (4)">1d</button>
+          <button class="warp-btn" data-warp="864000" title="10 days / sec (5)">10d</button>
+        </div>
+        <button id="btn-mute" class="icon-btn" title="Toggle Sound">🔊</button>
+      </div>
+    </header>
+
+    <!-- Main Split Workspace (Stacked on Mobile, Split-Screen on Desktop) -->
+    <main class="workspace">
+      <section class="viewport-pane" id="viewport-pane">
+        <nav class="world-strip" id="world-strip" aria-label="Celestial Bodies"></nav>
+        <div class="canvas-wrap">
+          <canvas id="game-canvas"></canvas>
+          <button id="btn-collapse-canvas" class="collapse-btn" title="Toggle Viewport Size">▾</button>
+        </div>
+        <div class="telemetry-bar" id="telemetry-bar">
+          <span id="tel-income">+$0/d · +2 ⚗️/d</span>
+          <span id="tel-flights">0 active flights</span>
+          <span id="tel-fleet" class="tel-fleet">🚀 1 · 🛰️ 0 · 👩‍🚀 1</span>
+        </div>
+      </section>
+
+      <section class="console-pane">
+        <nav class="desktop-tabs" id="desktop-tabs" aria-label="Mission Control Tabs">
+          <button class="tab-btn active" data-tab="launch">🚀 Launch</button>
+          <button class="tab-btn" data-tab="base">🏗️ Base</button>
+          <button class="tab-btn" data-tab="crew">👩‍🚀 Crew</button>
+          <button class="tab-btn" data-tab="missions">📜 Missions <span class="tab-badge" id="badge-missions" hidden>0</span></button>
+          <button class="tab-btn" data-tab="tech">🔬 Tech</button>
+        </nav>
+
+        <div class="tab-content" id="tab-content"></div>
+      </section>
+    </main>
+
+    <!-- Mobile Sticky Bottom Navigation -->
+    <nav class="mobile-tabs" id="mobile-tabs" aria-label="Mobile Navigation">
+      <button class="tab-btn active" data-tab="launch"><span class="ico">🚀</span><span>Launch</span></button>
+      <button class="tab-btn" data-tab="base"><span class="ico">🏗️</span><span>Base</span></button>
+      <button class="tab-btn" data-tab="crew"><span class="ico">👩‍🚀</span><span>Crew</span></button>
+      <button class="tab-btn" data-tab="missions"><span class="ico">📜</span><span>Missions</span><span class="tab-badge" id="badge-missions-m" hidden>0</span></button>
+      <button class="tab-btn" data-tab="tech"><span class="ico">🔬</span><span>Tech</span></button>
+    </nav>
+
+    <!-- Toast Notifications -->
+    <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+    <!-- Modal for Welcome Back / Save Import -->
+    <div id="modal-backdrop" class="modal-backdrop" hidden>
+      <div class="modal-card" id="modal-card"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/ui/app.js"></script>
+</body>
+</html>
