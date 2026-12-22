@@ -18,11 +18,11 @@
     <!-- Sticky Top HUD Bar -->
     <header class="top-hud">
       <div class="hud-stats">
-        <div class="hud-pill" title="Agency Credits">
+        <div class="hud-pill" id="hud-pill-credits" style="cursor:pointer;" title="Agency Credits (click for budget breakdown)">
           <span class="hud-label">$</span>
           <span id="hud-credits" class="hud-val cyan">120,000</span>
         </div>
-        <div class="hud-pill" title="Science Points">
+        <div class="hud-pill" id="hud-pill-science" style="cursor:pointer;" title="Science Points (click for breakdown)">
           <span class="hud-label">⚗️</span>
           <span id="hud-science" class="hud-val green">15.0</span>
         </div>
@@ -53,8 +53,9 @@
           <canvas id="game-canvas"></canvas>
           <button id="btn-collapse-canvas" class="collapse-btn" title="Toggle Viewport Size">▾</button>
         </div>
+        <div class="active-flights-bar" id="active-flights-bar" hidden></div>
         <div class="telemetry-bar" id="telemetry-bar">
-          <span id="tel-income">+$0/d · +2 ⚗️/d</span>
+          <span id="tel-income">Net -$30/d · +0.5 ⚗️/d</span>
           <span id="tel-flights">0 active flights</span>
           <span id="tel-fleet" class="tel-fleet">🚀 1 · 🛰️ 0 · 👩‍🚀 1</span>
         </div>
@@ -62,8 +63,9 @@
 
       <section class="console-pane">
         <nav class="desktop-tabs" id="desktop-tabs" aria-label="Mission Control Tabs">
-          <button class="tab-btn active" data-tab="launch">🚀 Launch</button>
-          <button class="tab-btn" data-tab="base">🏗️ Base</button>
+          <button class="tab-btn active" data-tab="launch">🚀 Launch <span class="tab-scope-badge" data-scope-badge>🌍</span></button>
+          <button class="tab-btn" data-tab="base">🏗️ Base <span class="tab-scope-badge" data-scope-badge>🌍</span></button>
+          <span class="tab-group-sep" aria-hidden="true"></span>
           <button class="tab-btn" data-tab="crew">👩‍🚀 Crew</button>
           <button class="tab-btn" data-tab="missions">📜 Missions <span class="tab-badge" id="badge-missions" hidden>0</span></button>
           <button class="tab-btn" data-tab="tech">🔬 Tech</button>

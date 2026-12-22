@@ -1,5 +1,6 @@
 // State schema, defaults, 7-slot outposts, orbital stations, save/load & safe offline catch-up
-import { ASTRONAUT_NAMES, HQ_FACILITIES, RESOURCES, ROCKETS, STATION_MODULES } from '../data/catalog.js';
+import { ASTRONAUT_NAMES, ASTRONAUT_ROLES, CREW_TRAIT_ORDER, HQ_FACILITIES, RESOURCES, ROCKETS, SATELLITES, STATION_MODULES, getStaffLevel } from '../data/catalog.js';
+import { VAB_CORES, VAB_TOPS } from '../data/parts.js';
 import { MILESTONE_CONTRACTS, generateCommercialContract } from '../data/contracts.js';
 import { WORLDS, isWorldUnlocked } from '../data/worlds.js';
 
@@ -17,6 +18,14 @@ export function createInitialState() {
     lastRealTime: Date.now(),
     offlineEnabled: true,
     autoSlowArrival: true,
+    autoPauseEvents: true,
+    lowFundsStandby: false,
+    marsDustStormUntil: 0,
+    marsNextStormDay: 45,
+    marsDustWarned: false,
+    marketPrices: {},
+    marketTrends: {},
+    lastMarketRollDay: 0,
     muted: false,
     nextUid: 100,
     commercialSeq: 1,
@@ -77,9 +86,13 @@ export function createInitialState() {
         job: 'rest',
         status: 'idle',    // 'idle' | 'flying' | 'expedition'
         xp: 10,
+        fatigue: 0,
+        trait: 'methodical',
         morale: 100,
       },
     ],
+    recruitPool: [],
+    lastPoolRefreshDay: 0,
 
     satellites: [],
     flights: [],
@@ -114,11 +127,80 @@ export function createInitialState() {
   };
 
   seedInitialContracts(state);
+  refreshRecruitPool(state);
   return state;
+}
+
+export function refreshRecruitPool(state) {
+  const roles = ['pilot', 'scientist', 'engineer', 'miner', 'commander'];
+  const usedNames = new Set((state.astronauts || []).map((a) => a.name));
+  const availNames = ASTRONAUT_NAMES.filter((n) => !usedNames.has(n));
+  const pool = [];
+  for (let i = 0; i < 3; i++) {
+    const role = roles[Math.floor((state.nextUid + i * 2 + (state.gameDay || 1)) % roles.length)];
+    const trait = CREW_TRAIT_ORDER[Math.floor((state.nextUid + i * 3 + Math.floor(state.gameDay || 1)) % CREW_TRAIT_ORDER.length)];
+    const name = availNames[i] || `Cadet #${(state.nextUid || 100) + i}`;
+    const baseCost = (ASTRONAUT_ROLES[role] && ASTRONAUT_ROLES[role].hireCost) || 12000;
+    pool.push({
+      id: nextId(state, 'cand'),
+      name,
+      role,
+      trait,
+      cost: baseCost,
+    });
+  }
+  state.recruitPool = pool;
+  state.lastPoolRefreshDay = state.gameDay || 0;
+  return pool;
 }
 
 export function getTechSet(state) {
   return new Set(state.unlockedTechs || []);
+}
+
+// Compute agency-wide Kerbal-style staff perks from highest-level specialists (Lv.1-5)
+export function getAgencyStaffPerks(state) {
+  let maxPilot = 0;
+  let maxEng = 0;
+  let maxSci = 0;
+  let maxMiner = 0;
+  let maxCommander = 0;
+
+  for (const a of (state && state.astronauts) || []) {
+    const lv = getStaffLevel(a);
+    if (a.role === 'pilot' && lv > maxPilot) maxPilot = lv;
+    else if (a.role === 'engineer' && lv > maxEng) maxEng = lv;
+    else if (a.role === 'scientist' && lv > maxSci) maxSci = lv;
+    else if (a.role === 'miner' && lv > maxMiner) maxMiner = lv;
+    else if ((a.role === 'commander' || a.role === 'director' || a.role === 'surgeon') && lv > maxCommander) maxCommander = lv;
+  }
+
+  return {
+    maxPilot,
+    maxEng,
+    maxSci,
+    maxMiner,
+    maxCommander,
+    maxDirector: maxCommander, // backwards-compatible alias
+    // Binary gates & scaling multipliers
+    autoPilotUnlocked: maxPilot >= 2,
+    aerobrakingUnlocked: maxPilot >= 3,
+    offWindowUnlocked: maxPilot >= 5,
+    transitTimeMult: Math.max(0.70, 1 - maxPilot * 0.06),
+    launchFuelMult: maxPilot >= 5 ? 0.88 : maxPilot >= 3 ? 0.94 : maxPilot >= 2 ? 0.96 : 1.0,
+    inFlightRepairUnlocked: maxEng >= 1,
+    refurbSpeedMult: maxEng >= 5 ? 1.75 : maxEng >= 3 ? 1.50 : maxEng >= 2 ? 1.30 : maxEng >= 1 ? 1.15 : 1.0,
+    recoveryBonus: maxEng >= 2 ? 2000 : 0,
+    shipyardCostMult: maxEng >= 3 ? 0.85 : 1.0,
+    sampleScienceMult: maxSci >= 5 ? 1.60 : maxSci >= 3 ? 1.35 : maxSci >= 2 ? 1.25 : 1.0,
+    scanSpeedMult: maxMiner >= 5 ? 1.65 : maxMiner >= 3 ? 1.35 : maxMiner >= 2 ? 1.20 : 1.0,
+    contractPayMult: 1 + maxCommander * 0.12,
+    fatigueCohesionUnlocked: maxCommander >= 3,
+    burnoutBypassUnlocked: maxCommander >= 5,
+    fatigueBuildMult: Math.max(0.60, 1 - maxCommander * 0.08),
+    refurbCostMult: maxCommander >= 4 ? 0.80 : maxCommander >= 2 ? 0.90 : 1.0,
+    lifeSupportBurnMult: maxEng >= 5 ? 0.50 : Math.max(0.68, 1 - maxEng * 0.08),
+  };
 }
 
 export function nextId(state, prefix = 'id') {
@@ -394,13 +476,72 @@ export function migrateState(raw) {
     pendingEvents: [],
     uiDirty: true,
   };
-  // Migrate old timeWarp enum (1, 5, 20) to realistic seconds-per-second warps
-  if ([5, 20].includes(merged.timeWarp)) merged.timeWarp = 60;
+  // Sanitize core numeric fields against NaN / Infinity & clamp timeWarp to valid presets
+  if (typeof merged.credits !== 'number' || !Number.isFinite(merged.credits)) merged.credits = base.credits;
+  if (typeof merged.science !== 'number' || !Number.isFinite(merged.science)) merged.science = base.science;
+  if (typeof merged.gameDay !== 'number' || !Number.isFinite(merged.gameDay)) merged.gameDay = base.gameDay;
+  if (![0, 1, 60, 3600, 86400, 864000].includes(merged.timeWarp)) merged.timeWarp = 60;
+  if (typeof merged.nextUid !== 'number' || !Number.isFinite(merged.nextUid)) merged.nextUid = 100;
+  if (typeof merged.commercialSeq !== 'number' || !Number.isFinite(merged.commercialSeq)) merged.commercialSeq = 1;
+  // Sanitize HQ facility levels & earthInventory quantities
+  for (const [k, fac] of Object.entries(HQ_FACILITIES)) {
+    const lv = Math.floor(Number(merged.hq[k]));
+    merged.hq[k] = Number.isFinite(lv) ? Math.max(1, Math.min(fac.maxLevel, lv)) : 1;
+  }
+  for (const k of Object.keys(merged.earthInventory)) {
+    const v = Number(merged.earthInventory[k]);
+    merged.earthInventory[k] = (Number.isFinite(v) && v >= 0) ? v : 0;
+  }
   if (typeof merged.autoSlowArrival !== 'boolean') merged.autoSlowArrival = true;
+  if (typeof merged.autoPauseEvents !== 'boolean') merged.autoPauseEvents = true;
+  if (typeof merged.lowFundsStandby !== 'boolean') merged.lowFundsStandby = false;
+  if (typeof merged.marsDustStormUntil !== 'number' || !Number.isFinite(merged.marsDustStormUntil)) merged.marsDustStormUntil = 0;
+  if (typeof merged.marsNextStormDay !== 'number' || !Number.isFinite(merged.marsNextStormDay)) merged.marsNextStormDay = 45;
+  if (!merged.marketPrices || typeof merged.marketPrices !== 'object') merged.marketPrices = {};
+  if (!merged.marketTrends || typeof merged.marketTrends !== 'object') merged.marketTrends = {};
+  if (typeof merged.lastMarketRollDay !== 'number' || !Number.isFinite(merged.lastMarketRollDay)) merged.lastMarketRollDay = 0;
   if (!Array.isArray(merged.unlockedTechs)) merged.unlockedTechs = [];
   if (!Array.isArray(merged.rockets)) merged.rockets = [];
   if (!Array.isArray(merged.customBlueprints)) merged.customBlueprints = [];
+  const cleanId = (raw, fb) => String(raw || fb).replace(/[^a-zA-Z0-9_\-:]/g, '') || fb;
   if (!Array.isArray(merged.astronauts)) merged.astronauts = [];
+  merged.astronauts = merged.astronauts
+    .filter((a) => a && typeof a === 'object' && a.id)
+    .map((a) => {
+      const next = { ...a, id: cleanId(a.id, nextId(merged, 'a')) };
+      if (next.role === 'director') next.role = 'commander';
+      if (next.role === 'surgeon') { next.role = 'commander'; if (!next.trait) next.trait = 'minimalist'; }
+      if (!ASTRONAUT_ROLES[next.role]) next.role = 'engineer';
+      if (typeof next.fatigue !== 'number' || !Number.isFinite(next.fatigue)) next.fatigue = 0;
+      next.fatigue = Math.max(0, Math.min(100, next.fatigue));
+      if (!next.trait) next.trait = 'methodical';
+      return next;
+    });
+  if (!Array.isArray(merged.satellites)) merged.satellites = [];
+  merged.satellites = merged.satellites
+    .filter((s) => s && typeof s === 'object' && SATELLITES[s.typeId] && WORLDS[s.worldId])
+    .map((s) => ({ ...s, id: cleanId(s.id, nextId(merged, 's')) }));
+  if (!Array.isArray(merged.flights)) merged.flights = [];
+  merged.flights = merged.flights
+    .filter((f) => {
+      if (!f || typeof f !== 'object' || !f.id || !Number.isFinite(f.durationDays)) return false;
+      const tw = f.targetWorldId || (typeof f.targetLoc === 'string' ? f.targetLoc.replace('station:', '') : '');
+      if (tw && !WORLDS[tw]) return false;
+      if (f.satelliteId && !SATELLITES[f.satelliteId]) return false;
+      return true;
+    })
+    .map((f) => ({ ...f, id: cleanId(f.id, nextId(merged, 'fl')) }));
+  if (!Array.isArray(merged.expeditions)) merged.expeditions = [];
+  merged.expeditions = merged.expeditions
+    .filter((e) => e && typeof e === 'object' && e.id && WORLDS[e.worldId])
+    .map((e) => ({ ...e, id: cleanId(e.id, nextId(merged, 'exp')) }));
+  if (!Array.isArray(merged.recruitPool) || merged.recruitPool.length === 0) {
+    refreshRecruitPool(merged);
+  } else {
+    merged.recruitPool = merged.recruitPool
+      .filter((c) => c && typeof c === 'object' && c.id)
+      .map((c) => ({ ...c, id: cleanId(c.id, nextId(merged, 'cand')) }));
+  }
   if (!Array.isArray(merged.satellites)) merged.satellites = [];
   if (!Array.isArray(merged.flights)) merged.flights = [];
   if (!Array.isArray(merged.expeditions)) merged.expeditions = [];
@@ -448,13 +589,21 @@ export function migrateState(raw) {
   }
 
   merged.rockets = merged.rockets
-    .filter((r) => r && typeof r === 'object' && (ROCKETS[r.typeId] || r.stack))
-    .map((r) => ({
-      ...r,
-      id: String(r.id || nextId(merged, 'r')).replace(/[^a-zA-Z0-9_\-:]/g, ''),
-      typeId: ROCKETS[r.typeId] ? r.typeId : 'scout_1',
-      fuelLoaded: Number.isFinite(r.fuelLoaded) ? r.fuelLoaded : 0,
-    }));
+    .filter((r) => {
+      if (!r || typeof r !== 'object') return false;
+      const validStack = r.stack && typeof r.stack === 'object' && VAB_TOPS[r.stack.topId] && VAB_CORES[r.stack.coreId];
+      return Boolean(ROCKETS[r.typeId] || validStack);
+    })
+    .map((r) => {
+      const validStack = r.stack && typeof r.stack === 'object' && VAB_TOPS[r.stack.topId] && VAB_CORES[r.stack.coreId] ? r.stack : null;
+      return {
+        ...r,
+        id: cleanId(r.id, nextId(merged, 'r')),
+        typeId: ROCKETS[r.typeId] ? r.typeId : 'scout_1',
+        stack: validStack,
+        fuelLoaded: Number.isFinite(r.fuelLoaded) ? Math.max(0, r.fuelLoaded) : 0,
+      };
+    });
 
   merged.activeContracts = merged.activeContracts
     .filter((c) => c && typeof c === 'object')

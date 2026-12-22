@@ -10,6 +10,12 @@ import {
   SATELLITES,
   STATION_CORE_COST,
   STATION_MODULES,
+  STAFF_LEVEL_XP,
+  STAFF_TRAIN_COST,
+  CREW_TRAITS,
+  evaluateSquadSynergies,
+  getStaffLevel,
+  isGroundRole,
 } from '../data/catalog.js';
 import {
   STATION_PAYLOAD_MODULES,
@@ -20,8 +26,9 @@ import {
 } from '../data/parts.js';
 import { TECHS } from '../data/tech.js';
 import { WORLDS, isStationLoc, isWorldUnlocked, worldIdFromLoc } from '../data/worlds.js';
-import { calcPayloadMass, evaluateFlightPlan, evaluateModularStack } from './physics.js';
+import { calcLaunchReliability, calcPayloadMass, evaluateFlightPlan, evaluateModularStack } from './physics.js';
 import {
+  getAgencyStaffPerks,
   getHqCapacity,
   getOutpostBeds,
   getStationBerths,
@@ -30,11 +37,12 @@ import {
   isSlotUnlocked,
   nextId,
   pushEvent,
+  refreshRecruitPool,
   saveGame,
   seedInitialContracts,
   syncOutpostModules,
 } from './state.js';
-import { evaluateContracts, getWorldCrew } from './simulation.js';
+import { evaluateContracts, getEffectiveSellPrice, getWorldCrew } from './simulation.js';
 
 function ok(state, message, sfx = 'click') {
   state.uiDirty = true;
@@ -158,12 +166,15 @@ export function buildShipyardVessel(state, worldId, vesselTypeId) {
   if (state.rockets.length >= orbitalCap) {
     return fail(state, `Agency fleet limit reached (${orbitalCap}). Upgrade Earth Hangar.`);
   }
-  for (const [resId, need] of Object.entries(def.shipyardBuild)) {
+  const perks = getAgencyStaffPerks(state);
+  for (const [resId, rawNeed] of Object.entries(def.shipyardBuild)) {
+    const need = perks.shipyardCostMult < 1 ? Math.max(1, Math.round(rawNeed * perks.shipyardCostMult)) : rawNeed;
     if ((st.inventory[resId] || 0) < need) {
       return fail(state, `Need ${need} ${RESOURCES[resId].name} at ${st.name}.`);
     }
   }
-  for (const [resId, need] of Object.entries(def.shipyardBuild)) {
+  for (const [resId, rawNeed] of Object.entries(def.shipyardBuild)) {
+    const need = perks.shipyardCostMult < 1 ? Math.max(1, Math.round(rawNeed * perks.shipyardCostMult)) : rawNeed;
     st.inventory[resId] -= need;
   }
   const count = state.rockets.filter((r) => r.typeId === vesselTypeId).length + 1;
@@ -218,7 +229,9 @@ export function refurbishRocket(state, rocketId) {
   if (!r) return fail(state, 'Rocket not found.');
   const def = ROCKETS[r.typeId];
   if (r.status !== 'refurb') return fail(state, 'Rocket does not need refurbishment.');
-  const refurbCost = (def && def.refurbCost) || 5000;
+  const perks = getAgencyStaffPerks(state);
+  const baseCost = (def && def.refurbCost) || 5000;
+  const refurbCost = Math.round(baseCost * perks.refurbCostMult);
   if (state.credits < refurbCost) return fail(state, `Need $${refurbCost.toLocaleString()} for quick refurb.`);
   state.credits -= refurbCost;
   r.status = 'ready';
@@ -233,7 +246,9 @@ export function refuelRocketAtPad(state, rocketId, targetFuelUnits) {
   if (!def) return fail(state, 'Unknown rocket type.');
   const target = Number(targetFuelUnits);
   if (!Number.isFinite(target)) return fail(state, 'Invalid fuel amount.');
-  const clamped = Math.min(def.maxFuelUnits, Math.max(0, Math.floor(target)));
+  const stackEval = r.stack ? evaluateModularStack(r.stack, 0, null, getTechSet(state), 1.0) : null;
+  const maxFuel = stackEval ? stackEval.maxFuelUnits : def.maxFuelUnits;
+  const clamped = Math.min(maxFuel, Math.max(0, Math.floor(target)));
   const needed = clamped - Math.floor(r.fuelLoaded || 0);
   if (needed <= 0) return fail(state, 'Tank already holds that much fuel.');
 
@@ -300,6 +315,7 @@ export function launchRocket(state, {
   crewIds = [],
   fuelUnits = 0,
   leoPitstop = false,
+  staticFire = false,
 }) {
   const r = state.rockets.find((x) => x.id === rocketId);
   if (!r) return fail(state, 'Select a rocket first.');
@@ -321,10 +337,19 @@ export function launchRocket(state, {
   }
   if (!Array.isArray(crewIds)) crewIds = [];
   if (new Set(crewIds).size !== crewIds.length) return fail(state, 'Duplicate crew selected.');
+  const perksForLaunch = getAgencyStaffPerks(state);
   for (const cid of crewIds) {
     const a = state.astronauts.find((x) => x.id === cid);
     if (!a || a.status !== 'idle' || a.location !== originLoc) {
       return fail(state, `${a ? a.name : 'Crew member'} is not available at ${r.name}'s location.`);
+    }
+    if (isGroundRole(a.role)) {
+      return fail(state, `${a.name} is HQ ground staff and stays at Mission Control.`);
+    }
+    // Burned-out crew (>=86% fatigue) blocked from outbound flights unless Lv.5 Commander, NEVER blocked from returning to Earth or evacuating off-world surface via dock!
+    const isEvac = missionType === 'return' || (missionType === 'dock' && originLoc !== 'earth' && !isStationLoc(originLoc));
+    if (!isEvac && (a.fatigue || 0) >= 86 && !perksForLaunch.burnoutBypassUnlocked) {
+      return fail(state, `${a.name} is Burned Out (${Math.round(a.fatigue)}% fatigue). Let them rest on Earth or train a Lv.5 Commander.`);
     }
   }
   if (crewIds.length > maxCrew) {
@@ -441,31 +466,62 @@ export function launchRocket(state, {
     padDiscount,
     satelliteId,
     stationModuleId: effStationMod ? effStationMod.id : null,
+    gameDay: state.gameDay,
+    pilotLv: perksForLaunch.maxPilot,
   });
   if (!plan.valid) return fail(state, plan.reason);
+
+  const staticFireCost = (staticFire && originLoc === 'earth') ? 3000 : 0;
+  const satCost = missionType === 'orbit' ? SATELLITES[satelliteId].cost : 0;
+  const coreCost = missionType === 'station_core' ? STATION_CORE_COST.credits : 0;
+  const modCost = effStationMod ? effStationMod.cost : 0;
 
   const inTank = Math.floor(r.fuelLoaded || 0);
   const extraFuelNeeded = Math.max(0, fuelNeeded - inTank);
   const excessInTank = Math.max(0, inTank - fuelNeeded);
+  const cargoFuel = cleanCargo.fuel || 0;
+  const totalSrcFuelNeeded = extraFuelNeeded + cargoFuel;
   const srcFuel = isStationLoc(originLoc) ? Math.floor(state.stations[originW].fuel || 0) : Math.floor(srcInv.fuel || 0);
 
-  if (extraFuelNeeded > srcFuel) {
+  let shortfall = 0;
+  let buyCost = 0;
+  if (totalSrcFuelNeeded > srcFuel) {
     if (originLoc === 'earth') {
-      const shortfall = extraFuelNeeded - srcFuel;
-      const buyCost = shortfall * RESOURCES.fuel.buyPrice;
-      if (state.credits < buyCost) {
-        return fail(state, `Need ${shortfall} more fuel ($${buyCost.toLocaleString()}).`);
-      }
-      state.credits -= buyCost;
-      srcInv.fuel = (srcInv.fuel || 0) + shortfall;
+      shortfall = totalSrcFuelNeeded - srcFuel;
+      buyCost = shortfall * RESOURCES.fuel.buyPrice;
     } else {
-      return fail(state, `Need ${extraFuelNeeded} more local fuel to launch.`);
+      return fail(state, `Need ${totalSrcFuelNeeded} local fuel (propellant + cargo) to launch.`);
     }
   }
 
-  if (missionType === 'orbit') state.credits -= SATELLITES[satelliteId].cost;
-  if (missionType === 'station_core') state.credits -= STATION_CORE_COST.credits;
-  if (effStationMod) state.credits -= effStationMod.cost;
+  // Combined upfront credit check prevents negative-credit exploit!
+  const totalUpfrontCost = staticFireCost + satCost + coreCost + modCost + buyCost;
+  if (state.credits < totalUpfrontCost) {
+    return fail(state, `Need $${totalUpfrontCost.toLocaleString()} total launch cost (sat/module/fuel/test).`);
+  }
+  if (buyCost > 0) {
+    state.credits -= buyCost;
+    srcInv.fuel = (srcInv.fuel || 0) + shortfall;
+  }
+  if (staticFireCost > 0) state.credits -= staticFireCost;
+  if (satCost > 0) state.credits -= satCost;
+  if (coreCost > 0) state.credits -= coreCost;
+  if (modCost > 0) state.credits -= modCost;
+
+  // Evaluate launch reliability, Squad Synergies, & recoverable malfunction roll
+  const crewObjs = crewIds.map((id) => state.astronauts.find((a) => a.id === id)).filter(Boolean);
+  const synergies = evaluateSquadSynergies(crewObjs);
+  let reliability = calcLaunchReliability(state, crewIds, staticFire);
+  if (synergies.some((s) => s.id === 'ironclad')) reliability = Math.min(99.5, reliability + 2);
+  let flightDur = plan.durationDays * (crewObjs.length > 0 ? perksForLaunch.transitTimeMult : 1.0);
+  if (Math.random() * 100 > reliability) {
+    if (crewObjs.some((a) => a.role === 'engineer')) {
+      pushEvent(state, { type: 'toast', level: 'good', message: `🔧 In-Flight Repair averted a valve anomaly on ${r.name}!` });
+    } else {
+      flightDur *= 1.15;
+      pushEvent(state, { type: 'toast', level: 'warn', message: `⚠️ Minor valve anomaly on ${r.name}: +15% transit time.` });
+    }
+  }
 
   let recoveryCredit = 0;
   if (stack && originLoc === 'earth') {
@@ -474,6 +530,7 @@ export function launchRocket(state, {
     if (core && core.reusable) recoveryCredit += core.recoveryCredit || 0;
     if (side && side.reusable) recoveryCredit += side.recoveryCredit || 0;
     if (recoveryCredit > 0) {
+      recoveryCredit += perksForLaunch.recoveryBonus || 0;
       state.credits += recoveryCredit;
       state.stats.totalCreditsEarned += recoveryCredit;
     }
@@ -491,8 +548,11 @@ export function launchRocket(state, {
   }
 
   for (const [resId, qty] of Object.entries(cleanCargo)) {
-    if (isStationLoc(originLoc) && resId === 'fuel') state.stations[originW].fuel -= qty;
-    else srcInv[resId] -= qty;
+    if (isStationLoc(originLoc) && resId === 'fuel') {
+      state.stations[originW].fuel = Math.max(0, (state.stations[originW].fuel || 0) - qty);
+    } else {
+      srcInv[resId] = Math.max(0, (srcInv[resId] || 0) - qty);
+    }
   }
   for (const cid of crewIds) {
     const a = state.astronauts.find((x) => x.id === cid);
@@ -519,7 +579,7 @@ export function launchRocket(state, {
     crewIds: [...crewIds],
     fuelOnArrival: plan.fuelRemainingOnArrival,
     progress: 0,
-    durationDays: plan.durationDays,
+    durationDays: Math.max(0.02, flightDur),
     arrivalSlowed: false,
   };
   state.flights.push(flight);
@@ -539,11 +599,19 @@ export function buyMarketItem(state, resourceId, qty = 1) {
   if (def.reqTech && !techSet.has(def.reqTech)) return fail(state, `Requires ${TECHS[def.reqTech].name}.`);
   const n = Math.floor(Number(qty));
   if (!Number.isFinite(n) || n < 1) return fail(state, 'Invalid quantity.');
-  const totalCost = def.buyPrice * n;
+  let buyQty = n;
+  if (resourceId === 'fuel') {
+    const fuelLvl = (state.hq && state.hq.fuel_depot) || 1;
+    const fuelCap = HQ_FACILITIES.fuel_depot.fuelCap[fuelLvl - 1] || 90;
+    const room = Math.max(0, Math.floor(fuelCap - (state.earthInventory.fuel || 0)));
+    if (room <= 0) return fail(state, `Propellant Plant full (${fuelCap}). Upgrade it to store more.`);
+    buyQty = Math.min(n, room);
+  }
+  const totalCost = def.buyPrice * buyQty;
   if (state.credits < totalCost) return fail(state, `Need $${totalCost.toLocaleString()} Credits.`);
   state.credits -= totalCost;
-  state.earthInventory[resourceId] = (state.earthInventory[resourceId] || 0) + n;
-  return ok(state, `Purchased ${n} ${def.name}.`);
+  state.earthInventory[resourceId] = (state.earthInventory[resourceId] || 0) + buyQty;
+  return ok(state, `Purchased ${buyQty} ${def.name}.`);
 }
 
 export function sellMarketItem(state, resourceId, qty = 1) {
@@ -554,7 +622,8 @@ export function sellMarketItem(state, resourceId, qty = 1) {
   if (!Number.isFinite(reqN) || reqN < 1) return fail(state, 'Invalid quantity.');
   const n = Math.min(avail, reqN);
   if (n <= 0) return fail(state, `No ${def.name} in Earth warehouse.`);
-  const earned = def.sellPrice * n;
+  const unitPrice = getEffectiveSellPrice(state, resourceId);
+  const earned = unitPrice * n;
   state.earthInventory[resourceId] -= n;
   state.credits += earned;
   state.stats.totalCreditsEarned += earned;
@@ -574,7 +643,7 @@ export function sellAllExports(state) {
     if (!(n > 0)) continue;
     if (resId !== 'fuel' && !RESOURCES[resId]) continue;
     state.earthInventory[resId] -= n;
-    totalEarned += def.sellPrice * n;
+    totalEarned += getEffectiveSellPrice(state, resId) * n;
     state.stats.resourceSold[resId] = (state.stats.resourceSold[resId] || 0) + n;
     if (def.scienceYield) state.science += def.scienceYield * n;
     soldAny = true;
@@ -750,15 +819,35 @@ export function queueCraft(state, worldId, recipeId) {
   return ok(state, `Queued: ${recipe.name}.`);
 }
 
-export function hireAstronaut(state, roleId = 'engineer') {
+export function hireAstronaut(state, roleOrCandId = 'engineer') {
   const cap = getHqCapacity(state, 'astronaut_center');
   if (state.astronauts.length >= cap) return fail(state, `Crew Academy full (${cap}). Upgrade it on Earth.`);
-  const cost = 12000;
-  if (state.credits < cost) return fail(state, `Need $${cost.toLocaleString()} to recruit astronaut.`);
-  if (!ASTRONAUT_ROLES[roleId]) roleId = 'engineer';
-  const used = new Set(state.astronauts.map((a) => a.name));
-  const name = ASTRONAUT_NAMES.find((n) => !used.has(n)) || `Spec. Crew #${state.astronauts.length + 1}`;
+  const pool = state.recruitPool || [];
+  const candIdx = pool.findIndex((c) => c.id === roleOrCandId);
+  let roleId = 'engineer';
+  let name = null;
+  let trait = 'methodical';
+  let cost = 12000;
+
+  if (candIdx >= 0) {
+    const cand = pool[candIdx];
+    roleId = cand.role;
+    name = cand.name;
+    trait = cand.trait || 'methodical';
+    cost = cand.cost || 12000;
+  } else {
+    const mapped = roleOrCandId === 'director' || roleOrCandId === 'surgeon' ? 'commander' : roleOrCandId;
+    roleId = ASTRONAUT_ROLES[mapped] ? mapped : 'engineer';
+    cost = (ASTRONAUT_ROLES[roleId] && ASTRONAUT_ROLES[roleId].hireCost) || 12000;
+    const used = new Set(state.astronauts.map((a) => a.name));
+    name = ASTRONAUT_NAMES.find((n) => !used.has(n)) || `Spec. Crew #${state.astronauts.length + 1}`;
+    if (roleOrCandId === 'surgeon') trait = 'minimalist';
+  }
+
+  const roleDef = ASTRONAUT_ROLES[roleId];
+  if (state.credits < cost) return fail(state, `Need $${cost.toLocaleString()} to recruit ${roleDef.name}.`);
   state.credits -= cost;
+  if (candIdx >= 0) pool.splice(candIdx, 1);
   state.astronauts.push({
     id: nextId(state, 'a'),
     name,
@@ -767,15 +856,44 @@ export function hireAstronaut(state, roleId = 'engineer') {
     job: 'rest',
     status: 'idle',
     xp: 0,
+    fatigue: 0,
+    trait,
     morale: 100,
   });
-  return ok(state, `Recruited ${name} (${ASTRONAUT_ROLES[roleId].name})!`, 'fanfare');
+  return ok(state, `Recruited ${name} (${roleDef.name}${CREW_TRAITS[trait] ? ` · ${CREW_TRAITS[trait].name}` : ''})!`, 'fanfare');
+}
+
+export function refreshRecruitPoolAction(state) {
+  const cost = 2500;
+  if (state.credits < cost) return fail(state, `Need $${cost.toLocaleString()} to refresh candidate pool.`);
+  state.credits -= cost;
+  refreshRecruitPool(state);
+  return ok(state, 'Recruiting pool refreshed with 3 new candidates!');
+}
+
+export function trainAstronaut(state, astroId) {
+  const a = state.astronauts.find((x) => x.id === astroId);
+  if (!a) return fail(state, 'Staff member not found.');
+  if (a.status !== 'idle') return fail(state, `${a.name} must be idle to train.`);
+  const lv = getStaffLevel(a);
+  if (lv >= 5) return fail(state, `${a.name} is already max rank (Lv.5).`);
+  if (lv >= 2 && (state.hq.astronaut_center || 1) < 2) {
+    return fail(state, 'Upgrade Crew Academy to Lv.2 for Lv.3–5 Sim Training.');
+  }
+  const cost = STAFF_TRAIN_COST[lv] || 10000;
+  if (state.credits < cost) return fail(state, `Need $${cost.toLocaleString()} for Lv.${lv + 1} training.`);
+  state.credits -= cost;
+  a.xp = Math.max(a.xp || 0, STAFF_LEVEL_XP[lv]);
+  const role = ASTRONAUT_ROLES[a.role];
+  const unlocked = role && role.unlocks ? role.unlocks[lv] : `Lv.${lv + 1}`;
+  return ok(state, `${a.name} promoted to Lv.${lv + 1}! ${unlocked}`, 'fanfare');
 }
 
 export function assignAstronautJob(state, astroId, jobId) {
   const a = state.astronauts.find((x) => x.id === astroId);
   if (!a) return fail(state, 'Astronaut not found.');
   if (a.status !== 'idle') return fail(state, `${a.name} is busy right now.`);
+  if (!['mine', 'craft', 'research', 'rest'].includes(jobId)) return fail(state, 'Invalid job.');
   a.job = jobId;
   return ok(state, `${a.name} assigned to ${jobId}.`);
 }
@@ -804,7 +922,9 @@ export function startExpedition(state, worldId, siteId, astroId, useRover = fals
   if (useRover) outpost.inventory.rover_unit -= 1;
 
   astro.status = 'expedition';
-  const speedMult = (useRover ? 0.6 : 1.0) * (astro.role === 'pilot' ? 0.75 : 1.0);
+  const pilotLv = astro.role === 'pilot' ? getStaffLevel(astro) : 0;
+  const pilotMult = pilotLv >= 3 ? 0.45 : pilotLv === 2 ? 0.60 : pilotLv === 1 ? 0.75 : 1.0;
+  const speedMult = (useRover ? 0.6 : 1.0) * pilotMult;
   state.expeditions.push({
     id: nextId(state, 'exp'),
     worldId,
@@ -828,7 +948,8 @@ export function startOrbitalScan(state, worldId) {
     (s) => s.worldId === worldId && s.lifeRemaining > 0 && SATELLITES[s.typeId] && SATELLITES[s.typeId].scanPower > 0
   );
   if (!hasRecon) return fail(state, `Deploy a Recon Survey Sat in ${world.shortName} orbit first.`);
-  state.activeScans[worldId] = { progress: 0, durationDays: 1.5 };
+  const perks = getAgencyStaffPerks(state);
+  state.activeScans[worldId] = { progress: 0, durationDays: Math.max(0.6, 1.5 / (perks.scanSpeedMult || 1)) };
   return ok(state, `Orbital surface scan initiated at ${world.shortName}!`);
 }
 
@@ -852,18 +973,23 @@ export function claimContract(state, contractId) {
   if (idx === -1) return fail(state, 'Contract not found.');
   const c = state.activeContracts[idx];
   if (!c.ready) return fail(state, 'Contract objectives not complete yet.');
-  state.credits += c.rewardCredits;
-  state.stats.totalCreditsEarned += c.rewardCredits;
+  const perks = getAgencyStaffPerks(state);
+  const pay = Math.round(c.rewardCredits * perks.contractPayMult);
+  state.credits += pay;
+  state.stats.totalCreditsEarned += pay;
   state.science += c.rewardScience;
   state.activeContracts.splice(idx, 1);
   if (!c.repeatable) state.completedContractIds.push(c.id);
   seedInitialContracts(state);
-  return ok(state, `Claimed $${c.rewardCredits.toLocaleString()} + ${c.rewardScience} ⚗️!`, 'fanfare');
+  return ok(state, `Claimed $${pay.toLocaleString()} + ${c.rewardScience} ⚗️!`, 'fanfare');
 }
 
 export function configureAutoRoute(state, rocketId, targetWorldId, exportResource) {
   const techSet = getTechSet(state);
-  if (!techSet.has('tech_auto_routes')) return fail(state, 'Research Automated Logistics first.');
+  const perks = getAgencyStaffPerks(state);
+  if (!techSet.has('tech_auto_routes') && perks.maxCommander < 1) {
+    return fail(state, 'Research Automated Logistics OR hire a Commander.');
+  }
   const r = state.rockets.find((x) => x.id === rocketId);
   if (!r) return fail(state, 'Rocket not found.');
   const def = ROCKETS[r.typeId];
@@ -883,10 +1009,17 @@ export function configureAutoRoute(state, rocketId, targetWorldId, exportResourc
   return ok(state, `${r.name} assigned to auto-route: Earth ↔ ${w.shortName} (${RESOURCES[validRes]?.name || 'auto'}).`);
 }
 
+export function isEmergencyGrantEligible(state) {
+  const aliveSats = (state.satellites || []).filter((s) => s.lifeRemaining > 0).length;
+  const hasActiveEarthRocket = (state.rockets || []).some((r) =>
+    r.status === 'flying' ||
+    (r.location === 'earth' && (r.stack || !(ROCKETS[r.typeId]?.isCapsule || ROCKETS[r.typeId]?.isVacuumLander)))
+  );
+  return state.credits < 15000 && !hasActiveEarthRocket && (aliveSats === 0);
+}
+
 export function claimEmergencyGrant(state) {
-  const aliveSats = state.satellites.filter((s) => s.lifeRemaining > 0).length;
-  const earthLaunchable = state.rockets.some((r) => r.location === 'earth' && r.status === 'ready' && (r.stack || !(ROCKETS[r.typeId]?.isCapsule || ROCKETS[r.typeId]?.isVacuumLander)));
-  if (state.credits >= 15000 || aliveSats > 0 || earthLaunchable) {
+  if (!isEmergencyGrantEligible(state)) {
     return fail(state, 'Emergency Grant is only available when funds & Earth launch capability are depleted.');
   }
   state.credits += 45000;

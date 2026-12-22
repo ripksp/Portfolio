@@ -18,6 +18,7 @@ import {
   launchRocket,
   queueCraft,
   refuelRocketAtPad,
+  refreshRecruitPoolAction,
   refurbishRocket,
   retireRocket,
   saveCustomBlueprint,
@@ -26,12 +27,13 @@ import {
   setSlotMineResource,
   startExpedition,
   startOrbitalScan,
+  trainAstronaut,
   transferStationFuel,
   unlockTech,
   upgradeHqFacility,
   upgradeStationModule,
 } from '../engine/actions.js';
-import { formatDuration } from '../engine/physics.js';
+import { evaluateModularStack, formatDuration } from '../engine/physics.js';
 import {
   applyOfflineProgress,
   getDailyIncomeSummary,
@@ -65,12 +67,16 @@ const ui = {
   selectedWorld: 'earth', // worldId | 'flight' | 'map'
   baseSubView: 'surface', // 'surface' | 'station'
   selectedSlot: 3,
+  focusedFacility: null,
+  lastWorldBeforeFlight: 'earth',
   vabTab: 'presets',
   vab: {
     name: '',
-    topId: 'fairing_m',
-    upperId: 'upper_centaur',
-    coreId: 'core_kestrel',
+    targetKey: 'moon_orbit',
+    payloadKey: 'sat:recon_sat',
+    topId: 'fairing_s',
+    upperId: 'upper_none',
+    coreId: 'core_scout',
     sideId: 'side_none',
   },
   planner: {
@@ -85,6 +91,7 @@ const ui = {
     autoFuel: true,
     packReturn: false,
     leoPitstop: false,
+    staticFire: false,
   },
 };
 
@@ -92,6 +99,7 @@ const elCredits = document.getElementById('hud-credits');
 const elScience = document.getElementById('hud-science');
 const elDay = document.getElementById('hud-day');
 const elWorldStrip = document.getElementById('world-strip');
+const elActiveFlightsBar = document.getElementById('active-flights-bar');
 const elTabContent = document.getElementById('tab-content');
 const elTelIncome = document.getElementById('tel-income');
 const elTelFlights = document.getElementById('tel-flights');
@@ -110,8 +118,23 @@ const canvasView = new CanvasView(document.getElementById('game-canvas'), (meta)
     ui.planner.stationModuleId = '';
     selectTab('launch');
   } else if (meta.flightId) {
+    if (ui.selectedWorld !== 'flight' && ui.selectedWorld !== 'map') ui.lastWorldBeforeFlight = ui.selectedWorld;
     state.trackedFlightId = meta.flightId;
     selectWorld('flight');
+  } else if (meta.focusFacility) {
+    ui.baseSubView = 'surface';
+    ui.focusedFacility = meta.focusFacility;
+    selectTab('base');
+    setTimeout(() => {
+      const card = document.getElementById(`hq-fac-${meta.focusFacility}`);
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 30);
+    setTimeout(() => {
+      if (ui.focusedFacility === meta.focusFacility) {
+        ui.focusedFacility = null;
+        state.uiDirty = true;
+      }
+    }, 2800);
   } else if (meta.stationWorldId) {
     ui.baseSubView = 'station';
     selectWorld(meta.stationWorldId);
@@ -185,18 +208,26 @@ function syncCanvasView() {
 }
 
 function selectWorld(worldId) {
+  if (worldId !== 'flight' && worldId !== 'map') {
+    ui.lastWorldBeforeFlight = worldId;
+    ui.focusedFacility = null;
+  }
   ui.selectedWorld = worldId;
   if (worldId === 'map' || worldId === 'flight') {
     // preserve baseSubView for next world tap
   } else if (!state.stations || !state.stations[worldId]) {
     ui.baseSubView = 'surface';
   }
+  const badgeWorld = (worldId === 'map' || worldId === 'flight') ? (ui.lastWorldBeforeFlight || 'earth') : worldId;
+  const scopeIcon = (WORLDS[badgeWorld] && WORLDS[badgeWorld].icon) || '🌍';
+  document.querySelectorAll('[data-scope-badge]').forEach((el) => { el.textContent = scopeIcon; });
   syncCanvasView();
   renderWorldStrip();
   state.uiDirty = true;
 }
 
 function selectTab(tabId) {
+  if (tabId !== 'base') ui.focusedFacility = null;
   ui.activeTab = tabId;
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === tabId);
@@ -204,6 +235,48 @@ function selectTab(tabId) {
   syncCanvasView();
   state.uiDirty = true;
   renderActiveTab(false);
+}
+
+let lastFlightsSig = '';
+function renderActiveFlightsBar() {
+  if (!elActiveFlightsBar) return;
+  if (state.flights.length === 0 && ui.selectedWorld !== 'flight') {
+    if (lastFlightsSig !== 'empty') {
+      elActiveFlightsBar.hidden = true;
+      elActiveFlightsBar.innerHTML = '';
+      lastFlightsSig = 'empty';
+    }
+    return;
+  }
+  elActiveFlightsBar.hidden = false;
+  const sig = `${ui.selectedWorld}|${ui.lastWorldBeforeFlight}|${state.trackedFlightId}|${state.flights.map((f) => f.id).join(',')}`;
+  if (sig !== lastFlightsSig) {
+    const chips = [];
+    if (ui.selectedWorld === 'flight') {
+      const backW = WORLDS[ui.lastWorldBeforeFlight] || WORLDS.earth;
+      chips.push(`<button class="flight-chip back-chip" data-flight-back="1">← ${backW.icon} ${backW.shortName}</button>`);
+    }
+    for (const f of state.flights) {
+      const oW = WORLDS[worldIdFromLoc(f.originLoc || 'earth')] || WORLDS.earth;
+      const tW = WORLDS[worldIdFromLoc(f.targetLoc || f.targetWorldId || 'moon')] || WORLDS.moon;
+      const pct = Math.min(100, Math.round((f.progress || 0) * 100));
+      const eta = formatDuration(Math.max(0, (1 - (f.progress || 0)) * (f.durationDays || 1)));
+      const isTracked = ui.selectedWorld === 'flight' && state.trackedFlightId === f.id;
+      const fid = String(f.id || '').replace(/[^a-zA-Z0-9_\-:]/g, '');
+      chips.push(`<button class="flight-chip ${isTracked ? 'active' : ''}" data-flight-pick="${fid}">🚀 ${oW.icon}→${tW.icon} <span class="flight-chip-bar"><span data-chip-bar="${fid}" style="width:${pct}%"></span></span> <span data-chip-eta="${fid}">${eta}</span></button>`);
+    }
+    elActiveFlightsBar.innerHTML = chips.join('');
+    lastFlightsSig = sig;
+  } else {
+    for (const f of state.flights) {
+      const pct = Math.min(100, Math.round((f.progress || 0) * 100));
+      const eta = formatDuration(Math.max(0, (1 - (f.progress || 0)) * (f.durationDays || 1)));
+      const bar = elActiveFlightsBar.querySelector(`[data-chip-bar="${f.id}"]`);
+      const etaEl = elActiveFlightsBar.querySelector(`[data-chip-eta="${f.id}"]`);
+      if (bar) bar.style.width = `${pct}%`;
+      if (etaEl) etaEl.textContent = eta;
+    }
+  }
 }
 
 function renderWorldStrip() {
@@ -216,11 +289,9 @@ function renderWorldStrip() {
     const dot = hasOutpost ? `<span class="dot ${warn ? 'warn' : ''}"></span>` : '';
     return `<button class="world-pill ${ui.selectedWorld === id ? 'active' : ''} ${unlocked ? '' : 'locked'}" data-world-pick="${id}">${w.icon} ${w.shortName}${dot}</button>`;
   });
-  if (state.flights.length > 0 || ui.selectedWorld === 'flight') {
-    pills.push(`<button class="world-pill ${ui.selectedWorld === 'flight' ? 'active' : ''}" data-world-pick="flight">🚀 Flight (${state.flights.length})</button>`);
-  }
   pills.push(`<button class="world-pill ${ui.selectedWorld === 'map' ? 'active' : ''}" data-world-pick="map">🪐 Map</button>`);
   elWorldStrip.innerHTML = pills.join('');
+  renderActiveFlightsBar();
 }
 
 function renderVabPreview() {
@@ -280,7 +351,13 @@ function updateHud() {
   elDay.textContent = fmtSolClock(state.gameDay, state.timeWarp);
 
   const inc = getDailyIncomeSummary(state);
-  elTelIncome.textContent = `+$${inc.credits.toLocaleString()}/d · +${inc.science}⚗️/d`;
+  const netSign = inc.netCredits >= 0 ? '+' : '-';
+  elTelIncome.textContent = `Net ${netSign}$${Math.abs(inc.netCredits).toLocaleString()}/d · +${inc.science}⚗️/d`;
+  elTelIncome.style.color = inc.netCredits < 0 ? 'var(--amber)' : '';
+  const pillCredits = document.getElementById('hud-pill-credits');
+  if (pillCredits) {
+    pillCredits.title = `Gross +$${inc.grossCredits}/d · Upkeep -$${inc.upkeep}/d · Net ${netSign}$${Math.abs(inc.netCredits)}/d (click for details)`;
+  }
   elTelFlights.textContent = `${state.flights.length} active flight${state.flights.length === 1 ? '' : 's'}`;
   const activeSats = state.satellites.filter((s) => s.lifeRemaining > 0).length;
   if (elTelFleet) elTelFleet.textContent = `🚀 ${state.rockets.length} · 🛰️ ${activeSats} · 👩‍🚀 ${state.astronauts.length}`;
@@ -307,6 +384,7 @@ function updateHud() {
     if (pctEl) pctEl.textContent = `${pct}% complete`;
     if (etaEl) etaEl.textContent = `ETA ${eta}`;
   }
+  renderActiveFlightsBar();
 }
 
 document.querySelectorAll('.warp-btn').forEach((btn) => {
@@ -323,6 +401,39 @@ elBtnMute.addEventListener('click', () => {
   updateHud();
   saveGame(state);
 });
+
+const elPillCredits = document.getElementById('hud-pill-credits');
+if (elPillCredits) {
+  elPillCredits.addEventListener('click', () => {
+    const inc = getDailyIncomeSummary(state);
+    const u = inc.upkeepBreakdown;
+    const netSign = inc.netCredits >= 0 ? '+' : '-';
+    showModal(`<h3>💰 Agency Daily Budget</h3>
+      <div class="sub">Running at high time warp applies daily upkeep. If funds hit $0, non-essential systems enter Low-Power Standby (no debt/softlock).</div>
+      <div class="item-line"><span>Passive Satellite Income</span><strong class="green">+$${inc.grossCredits.toLocaleString()}/d</strong></div>
+      <div class="item-line"><span>Earth HQ Overhead</span><strong class="amber">-$${u.hq.toLocaleString()}/d</strong></div>
+      <div class="item-line"><span>Off-World Outposts</span><strong class="amber">-$${u.outposts.toLocaleString()}/d</strong></div>
+      <div class="item-line"><span>Orbital Stations</span><strong class="amber">-$${u.stations.toLocaleString()}/d</strong></div>
+      <div class="item-line"><span>Staff Salaries</span><strong class="amber">-$${u.crew.toLocaleString()}/d</strong></div>
+      <div class="item-line"><span><strong>Net Daily Cashflow</strong></span><strong class="${inc.netCredits >= 0 ? 'cyan' : 'red'}">${netSign}$${Math.abs(inc.netCredits).toLocaleString()}/d</strong></div>
+      <div class="item-line"><span>Daily Science Output</span><strong class="green">+${inc.science} ⚗️/d</strong></div>
+      <button class="btn primary block" id="modal-close-btn">Close</button>`);
+  });
+}
+
+const elPillScience = document.getElementById('hud-pill-science');
+if (elPillScience) {
+  elPillScience.addEventListener('click', () => {
+    const inc = getDailyIncomeSummary(state);
+    showModal(`<h3>⚗️ Daily Science Breakdown</h3>
+      <div class="sub">Research is generated continuously by Earth HQ, satellites, orbital labs, and off-world scientists.</div>
+      <div class="item-line"><span>Total Daily Science</span><strong class="green">+${inc.science} ⚗️/d</strong></div>
+      <div class="item-line"><span>Current Stockpile</span><strong class="cyan">${state.science.toFixed(1)} ⚗️</strong></div>
+      <div class="item-line"><span>Earth Lab Level</span><strong>Lv.${state.hq.research_lab || 1}</strong></div>
+      <div class="item-line"><span>Active Orbital Stations</span><strong>${Object.keys(state.stations || {}).length}</strong></div>
+      <button class="btn primary block" id="modal-close-btn">Close</button>`);
+  });
+}
 
 document.getElementById('btn-collapse-canvas').addEventListener('click', (e) => {
   const collapsed = elViewportPane.classList.toggle('collapsed');
@@ -344,6 +455,25 @@ elWorldStrip.addEventListener('click', (e) => {
   selectWorld(btn.dataset.worldPick);
 });
 
+if (elActiveFlightsBar) {
+  elActiveFlightsBar.addEventListener('click', (e) => {
+    const back = e.target.closest('[data-flight-back]');
+    if (back) {
+      audio.play('click');
+      selectWorld(ui.lastWorldBeforeFlight || 'earth');
+      return;
+    }
+    const chip = e.target.closest('[data-flight-pick]');
+    if (!chip) return;
+    audio.play('click');
+    if (ui.selectedWorld !== 'flight' && ui.selectedWorld !== 'map') {
+      ui.lastWorldBeforeFlight = ui.selectedWorld;
+    }
+    state.trackedFlightId = chip.dataset.flightPick;
+    selectWorld('flight');
+  });
+}
+
 elTabContent.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-action]');
   if (!btn || btn.disabled) return;
@@ -361,11 +491,19 @@ elTabContent.addEventListener('click', (e) => {
       refurbishRocket(state, btn.dataset.id);
       break;
     case 'retire-rocket':
+      if (ui.planner.rocketId === btn.dataset.id) ui.planner.cargo = {};
       retireRocket(state, btn.dataset.id);
+      break;
+    case 'go-earth':
+      selectWorld('earth');
       break;
     case 'refuel-max': {
       const r = state.rockets.find((x) => x.id === btn.dataset.id);
-      if (r) refuelRocketAtPad(state, r.id, ROCKETS[r.typeId].maxFuelUnits);
+      if (r) {
+        const stEval = r.stack ? evaluateModularStack(r.stack, 0, null, getTechSet(state), 1.0) : null;
+        const maxF = stEval ? stEval.maxFuelUnits : (ROCKETS[r.typeId] ? ROCKETS[r.typeId].maxFuelUnits : 0);
+        refuelRocketAtPad(state, r.id, maxF);
+      }
       break;
     }
     case 'toggle-crew': {
@@ -383,7 +521,9 @@ elTabContent.addEventListener('click', (e) => {
       const loc = r ? r.location : 'earth';
       const wId = worldIdFromLoc(loc);
       const srcInv = loc === 'earth' ? state.earthInventory : (loc.startsWith('station:') ? state.stations[wId]?.inventory : state.outposts[loc]?.inventory) || {};
-      const maxAvail = (resId === 'fuel' && !loc.startsWith('station:')) ? Math.floor(srcInv.fuel || 0) : Math.floor(srcInv[resId] || 0);
+      const maxAvail = (resId === 'fuel' && loc.startsWith('station:'))
+        ? Math.floor(state.stations[wId]?.fuel || 0)
+        : Math.floor(srcInv[resId] || 0);
       const next = Math.max(0, Math.min(maxAvail, (ui.planner.cargo[resId] || 0) + delta));
       if (next === 0) delete ui.planner.cargo[resId];
       else ui.planner.cargo[resId] = next;
@@ -523,6 +663,12 @@ elTabContent.addEventListener('click', (e) => {
     case 'hire-astro':
       hireAstronaut(state, btn.dataset.role);
       break;
+    case 'refresh-pool':
+      refreshRecruitPoolAction(state);
+      break;
+    case 'train-astro':
+      trainAstronaut(state, btn.dataset.id);
+      break;
     case 'set-job':
       assignAstronautJob(state, btn.dataset.id, btn.dataset.job);
       break;
@@ -593,14 +739,20 @@ elTabContent.addEventListener('click', (e) => {
       document.getElementById('modal-reset-confirm').onclick = () => {
         const fresh = resetGame();
         Object.assign(state, fresh);
+        audio.setMuted(false);
         ui.planner.rocketId = fresh.rockets[0]?.id || null;
         ui.planner.cargo = {};
         ui.planner.crewIds = [];
+        ui.planner.stationModuleId = '';
+        ui.planner.staticFire = false;
+        ui.focusedFacility = null;
         ui.selectedWorld = 'earth';
         ui.baseSubView = 'surface';
         syncCanvasView();
         elModalBackdrop.hidden = true;
         renderWorldStrip();
+        renderActiveTab(false);
+        updateHud();
         showToast('New space program initialized!', 'good');
       };
       break;
@@ -636,17 +788,21 @@ elTabContent.addEventListener('change', (e) => {
     if (key === 'autoFuel') ui.planner.autoFuel = el.checked;
     else if (key === 'packReturn') ui.planner.packReturn = el.checked;
     else if (key === 'leoPitstop') ui.planner.leoPitstop = el.checked;
+    else if (key === 'staticFire') ui.planner.staticFire = el.checked;
     else if (key === 'fuelUnits') ui.planner.fuelUnits = Number(el.value);
     else {
       ui.planner[key] = el.value;
       if (key === 'rocketId' || key === 'missionType') {
         ui.planner.stationModuleId = '';
+        if (key === 'rocketId') ui.planner.cargo = {};
       }
       if (key === 'missionType' && el.value === 'land' && ui.planner.targetWorldId === 'earth') {
         ui.planner.targetWorldId = 'moon';
       } else if (key === 'missionType' && el.value === 'dock') {
+        const curR = state.rockets.find((x) => x.id === ui.planner.rocketId);
+        const curOriginW = curR ? worldIdFromLoc(curR.location) : 'earth';
         const sts = Object.keys(state.stations || {});
-        if (sts.length > 0) ui.planner.targetWorldId = sts[0];
+        if (sts.length > 0) ui.planner.targetWorldId = sts.find((w) => w !== curOriginW) || sts[0];
       }
     }
     state.uiDirty = true;
@@ -663,11 +819,25 @@ elTabContent.addEventListener('change', (e) => {
   } else if (el.dataset.action === 'toggle-autoslow') {
     state.autoSlowArrival = el.checked;
     saveGame(state);
+  } else if (el.dataset.action === 'toggle-autopause') {
+    state.autoPauseEvents = el.checked;
+    saveGame(state);
   }
 });
 
-// Keyboard shortcuts: Space pause, 1..5 time warp tiers
+// Backdrop click closes modal
+if (elModalBackdrop) {
+  elModalBackdrop.addEventListener('click', (e) => {
+    if (e.target === elModalBackdrop) elModalBackdrop.hidden = true;
+  });
+}
+
+// Keyboard shortcuts: Escape closes modal; Space pause, 1..5 time warp tiers
 window.addEventListener('keydown', (e) => {
+  if (elModalBackdrop && !elModalBackdrop.hidden) {
+    if (e.key === 'Escape') elModalBackdrop.hidden = true;
+    return;
+  }
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
   if (e.code === 'Space') { e.preventDefault(); state.timeWarp = state.timeWarp === 0 ? 60 : 0; updateHud(); }
   else if (e.key === '1') { state.timeWarp = 1; updateHud(); }

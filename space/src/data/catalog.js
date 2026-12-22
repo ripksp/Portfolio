@@ -556,11 +556,127 @@ export const RECIPE_ORDER = [
   'make_module_kit', 'isru_fuel', 'grow_life_support',
 ];
 
+export const STAFF_LEVEL_XP = [0, 25, 65, 130, 220]; // Lv.1..5
+export const STAFF_TRAIN_COST = [0, 8000, 16000, 28000, 45000]; // Cost to train to Lv.2..5
+
+export function getStaffLevel(astro) {
+  const xp = (astro && astro.xp) || 0;
+  for (let i = STAFF_LEVEL_XP.length - 1; i >= 0; i--) {
+    if (xp >= STAFF_LEVEL_XP[i]) return i + 1;
+  }
+  return 1;
+}
+
+export function getStaffStars(level) {
+  const lv = Math.max(1, Math.min(5, level || 1));
+  return '★'.repeat(lv) + '☆'.repeat(5 - lv);
+}
+
+export function isGroundRole(roleId) {
+  return Boolean(ASTRONAUT_ROLES[roleId] && ASTRONAUT_ROLES[roleId].category === 'ground');
+}
+
+export const CREW_TRAITS = {
+  low_g: { id: 'low_g', name: 'Low-G Adapted', icon: '🌙', desc: '-25% off-world fatigue buildup' },
+  minimalist: { id: 'minimalist', name: 'Minimalist', icon: '🫧', desc: '-20% life support consumption' },
+  methodical: { id: 'methodical', name: 'Methodical', icon: '📐', desc: '+15% crafting & research speed' },
+  veteran: { id: 'veteran', name: 'Veteran', icon: '🎖️', desc: '+25% XP earned on missions' },
+  calm: { id: 'calm', name: 'Steel Nerves', icon: '🧊', desc: '+3% launch reliability bonus' },
+};
+export const CREW_TRAIT_ORDER = Object.keys(CREW_TRAITS);
+
+export function evaluateSquadSynergies(crewList = []) {
+  const roles = new Set(crewList.map((a) => a && a.role).filter(Boolean));
+  const list = [];
+  if (roles.has('pilot') && roles.has('scientist')) {
+    list.push({ id: 'survey_team', name: 'Survey Team', icon: '🔭', desc: 'Pilot + Scientist: +20% expedition & sample science' });
+  }
+  if (roles.has('engineer') && roles.has('miner')) {
+    list.push({ id: 'ironclad', name: 'Ironclad', icon: '🛡️', desc: 'Engineer + Geologist: +20% mining/crafting & extra repair' });
+  }
+  const nonCmdCount = [...roles].filter((r) => r !== 'commander').length;
+  if (roles.has('commander') && nonCmdCount >= 2) {
+    list.push({ id: 'flagship', name: 'Flagship', icon: '🚩', desc: 'Commander + 2 roles: +15% pay & -25% fatigue' });
+  }
+  return list;
+}
+
 export const ASTRONAUT_ROLES = {
-  pilot: { id: 'pilot', name: 'Pilot', icon: '🕹️', bonus: 'Expedition speed +25%' },
-  engineer: { id: 'engineer', name: 'Engineer', icon: '🔧', bonus: 'Crafting speed +35%' },
-  scientist: { id: 'scientist', name: 'Scientist', icon: '🧪', bonus: 'Research +1.2 ⚗️/d (× world tier)' },
-  miner: { id: 'miner', name: 'Miner', icon: '⛏️', bonus: 'Mining yield +40%' },
+  pilot: {
+    id: 'pilot',
+    name: 'Pilot',
+    icon: '🕹️',
+    category: 'flight',
+    hireCost: 12000,
+    bonus: '-6% transit/lv · Aerobraking (Lv.3) · Off-Window (Lv.5)',
+    unlocks: [
+      'Lv.1: Crewed Landing · -6% transit',
+      'Lv.2: Auto-Pilot Assist · -12% transit · -1u fuel',
+      'Lv.3: Aerobraking (-25% Mars/Venus fuel) · -18% transit',
+      'Lv.4: Precision Approach · -24% transit · -2u fuel',
+      'Lv.5: Off-Window Launch · -30% transit · -3u fuel',
+    ],
+  },
+  scientist: {
+    id: 'scientist',
+    name: 'Scientist',
+    icon: '🧪',
+    category: 'flight',
+    hireCost: 12000,
+    bonus: '+15% Sci/lv · Labs (Lv.3) · Anomaly Research (Lv.5)',
+    unlocks: [
+      'Lv.1: Surface Sampling · +1.2 ⚗️/d',
+      'Lv.2: Field Lab · +1.8 ⚗️/d · +25% samples',
+      'Lv.3: Off-World Lab Boost · +2.4 ⚗️/d · +35% samples',
+      'Lv.4: Deep Analysis · +3.0 ⚗️/d · +45% samples',
+      'Lv.5: Anomaly Research · +3.8 ⚗️/d · +60% samples',
+    ],
+  },
+  engineer: {
+    id: 'engineer',
+    name: 'Engineer',
+    icon: '🔧',
+    category: 'flight',
+    hireCost: 12000,
+    bonus: 'In-Flight Repair (Lv.1) · ISRU (Lv.3) · Closed-Loop (Lv.5)',
+    unlocks: [
+      'Lv.1: In-Flight Repair · Craft +35% · Refurb +15%',
+      'Lv.2: Booster Recovery (+$2k) · Craft +50% · LS -16%',
+      'Lv.3: ISRU Refining · Shipyard -15% · LS -24%',
+      'Lv.4: Master Rigging · Craft +75% · LS -32%',
+      'Lv.5: Closed-Loop Habitat · -50% base LS · Craft +95%',
+    ],
+  },
+  miner: {
+    id: 'miner',
+    name: 'Geologist',
+    icon: '⛏️',
+    category: 'flight',
+    hireCost: 12000,
+    bonus: 'Core Drilling (Lv.1) · +20% Mining/lv · Scan speed',
+    unlocks: [
+      'Lv.1: Core Drilling · Mining +40%',
+      'Lv.2: Strata Mapping · Mining +60% · Scan +20%',
+      'Lv.3: Rich Vein Prospecting · Mining +80% · Scan +35%',
+      'Lv.4: Heavy Extraction · Mining +100% · Scan +50%',
+      'Lv.5: Deep Mantle Extraction · Mining +125% · Scan +65%',
+    ],
+  },
+  commander: {
+    id: 'commander',
+    name: 'Commander',
+    icon: '🎯',
+    category: 'flight',
+    hireCost: 15000,
+    bonus: 'Auto-Routes (Lv.1) · Cohesion (Lv.3) · No Burnout Lock (Lv.5)',
+    unlocks: [
+      'Lv.1: High-Tier Contracts & Auto-Routes · +12% pay',
+      'Lv.2: Crew Discipline · +24% pay · -16% fatigue',
+      'Lv.3: Crew Cohesion (negates Tired) · +36% pay',
+      'Lv.4: Mission Ops · +48% pay · -32% fatigue',
+      'Lv.5: Deep-Space Command (no burnout lock) · +60% pay',
+    ],
+  },
 };
 
 export const ASTRONAUT_JOBS = {

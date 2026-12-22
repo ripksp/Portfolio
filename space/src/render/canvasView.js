@@ -1,9 +1,15 @@
 // 2D Pixel-Art Canvas Renderer: World Surface (7 Terrain Plots), Orbital Station, Live Flight & Solar Map
-import { OUTPOST_MODULES } from '../data/catalog.js';
+import { HQ_FACILITIES, OUTPOST_MODULES } from '../data/catalog.js';
 import { TERRAIN_TYPES, WORLDS, WORLD_ORDER, isStationLoc, worldIdFromLoc } from '../data/worlds.js';
 import { computeFlightTelemetry, formatDuration } from '../engine/physics.js';
 import { getStationSciencePerDay } from '../engine/simulation.js';
-import { getStationBerths, getStationFuelCap, isSlotUnlocked } from '../engine/state.js';
+import {
+  getOutpostStorageCap,
+  getOutpostStorageUsed,
+  getStationBerths,
+  getStationFuelCap,
+  isSlotUnlocked,
+} from '../engine/state.js';
 import {
   getAstronautSprite,
   getBuildingSprite,
@@ -29,6 +35,7 @@ export class CanvasView {
     this.particles = [];
     this.activeAnims = [];
     this.hitBoxes = [];
+    this.hoverBox = null;
     this.stars = this.createStars(80);
     this.width = 640;
     this.height = 360;
@@ -69,7 +76,7 @@ export class CanvasView {
     const rect = this.canvas.getBoundingClientRect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.max(200, Math.floor(rect.width));
-    const h = Math.max(160, Math.floor(rect.height));
+    const h = Math.max(48, Math.floor(rect.height));
     if (this.canvas.width !== Math.floor(w * dpr) || this.canvas.height !== Math.floor(h * dpr)) {
       this.canvas.width = Math.floor(w * dpr);
       this.canvas.height = Math.floor(h * dpr);
@@ -87,7 +94,24 @@ export class CanvasView {
       this.lastPtrX = e.clientX;
     });
     window.addEventListener('pointermove', (e) => {
-      if (!this.dragging) return;
+      if (!this.dragging) {
+        const rect = this.canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        let hit = null;
+        if (mx >= 0 && my >= 0 && mx <= rect.width && my <= rect.height) {
+          for (let i = this.hitBoxes.length - 1; i >= 0; i--) {
+            const b = this.hitBoxes[i];
+            if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
+              hit = b;
+              break;
+            }
+          }
+        }
+        this.hoverBox = hit;
+        this.canvas.style.cursor = hit ? 'pointer' : 'grab';
+        return;
+      }
       const dx = e.clientX - this.lastPtrX;
       if (Math.abs(dx) > 4) this.dragMoved = true;
       this.lastPtrX = e.clientX;
@@ -176,6 +200,12 @@ export class CanvasView {
     const groundY = Math.floor(h * 0.72);
     const animFrame = Math.floor(timeSec * 2) % 2;
 
+    // SOL-driven day/night cycle (damped at >= 1d/s warp so sky never strobes)
+    const solHour = ((state.gameDay || 0) % 1) * 24;
+    const rawDay = Math.max(0, Math.min(1, Math.sin(((solHour - 6) / 24) * Math.PI * 2) * 0.5 + 0.5));
+    const dayFactor = (state.timeWarp >= 86400) ? 0.85 : rawDay;
+    const isNight = world.palette.atmosphere && dayFactor < 0.42;
+
     // Sky
     const grad = ctx.createLinearGradient(0, 0, 0, groundY);
     grad.addColorStop(0, world.palette.skyTop);
@@ -184,8 +214,24 @@ export class CanvasView {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, groundY);
 
+    // Atmosphere twilight / night tint
+    if (world.palette.atmosphere) {
+      const darkness = Math.max(0, (0.75 - dayFactor) * 0.82);
+      if (darkness > 0.02) {
+        ctx.fillStyle = `rgba(6, 10, 28, ${darkness.toFixed(2)})`;
+        ctx.fillRect(0, 0, w, groundY);
+      }
+      if (dayFactor > 0.25 && dayFactor < 0.58) {
+        const glow = 1 - Math.abs(dayFactor - 0.42) / 0.16;
+        ctx.fillStyle = `rgba(251, 146, 60, ${(glow * 0.22).toFixed(2)})`;
+        ctx.fillRect(0, Math.floor(groundY * 0.55), w, Math.ceil(groundY * 0.45));
+      }
+    }
+
     // Stars
-    const starAlphaBase = world.palette.atmosphere ? (world.id === 'earth' ? 0.25 : 0.15) : 0.9;
+    const starAlphaBase = world.palette.atmosphere
+      ? Math.min(0.9, (world.id === 'earth' ? 0.15 : 0.12) + (1 - dayFactor) * 0.78)
+      : 0.9;
     for (const st of this.stars) {
       const a = starAlphaBase * (0.55 + 0.45 * Math.sin(timeSec * 1.8 + st.twinkle));
       ctx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
@@ -218,12 +264,25 @@ export class CanvasView {
       this.hitBoxes.push({ x: sx - 4, y: sy, w: 56, h: 38, meta: { stationWorldId: world.id, tab: 'base' } });
     }
 
-    // Orbiting satellites
+    // Orbiting satellites (+ orbital scan progress cone when scanning!)
+    const activeScan = state.activeScans && state.activeScans[world.id];
     const sats = state.satellites.filter((s) => s.worldId === world.id && s.lifeRemaining > 0);
     sats.forEach((sat, idx) => {
       const sp = getSatelliteSprite(sat.typeId);
       const sx = ((sat.orbitAngle * 90 + timeSec * (14 + idx * 3)) % (w + 60)) - 30;
       const sy = 38 + (idx % 3) * 18;
+      if (activeScan && (sat.typeId === 'recon_sat' || sat.typeId === 'deepspace_relay')) {
+        const pulse = 0.14 + 0.10 * Math.sin(timeSec * 5);
+        ctx.fillStyle = `rgba(56, 189, 248, ${pulse.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.moveTo(sx + 14, sy + 12);
+        ctx.lineTo(sx - 18, groundY);
+        ctx.lineTo(sx + 46, groundY);
+        ctx.closePath();
+        ctx.fill();
+        const scanPct = Math.round((activeScan.progress || 0) * 100);
+        this.drawTinyBadge(ctx, sx + 14, sy - 6, `SCAN ${scanPct}%`, '#082f49', '#38bdf8');
+      }
       ctx.drawImage(sp, Math.floor(sx), sy, 28, 14);
       this.hitBoxes.push({ x: sx, y: sy, w: 28, h: 14, meta: { tab: 'missions' } });
     });
@@ -236,13 +295,63 @@ export class CanvasView {
       ctx.fillRect(rx, Math.floor(groundY - rh), 66, Math.ceil(rh + 4));
     }
 
-    // Ground layers
+    // Ground layers & functional subsurface cross-section
     ctx.fillStyle = world.palette.groundTop;
     ctx.fillRect(0, groundY, w, 12);
     ctx.fillStyle = world.palette.groundMid;
     ctx.fillRect(0, groundY + 12, w, 24);
     ctx.fillStyle = world.palette.groundDeep;
     ctx.fillRect(0, groundY + 36, w, h - groundY - 36);
+
+    const subY = groundY + 36;
+    const subH = Math.max(0, h - subY);
+    if (subH > 14) {
+      // Subtle strata lines
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(0, subY, w, 3);
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillRect(0, subY + Math.floor(subH * 0.55), w, 2);
+
+      const centerXSub = this.getPadScreenX();
+      if (world.id === 'earth') {
+        const depotLvl = state.hq.fuel_depot || 1;
+        const fuelCap = HQ_FACILITIES.fuel_depot.fuelCap[depotLvl - 1] || 120;
+        const fillFrac = Math.max(0, Math.min(1, (state.earthInventory.fuel || 0) / fuelCap));
+        // Pipe conduit from Fuel Depot silo to Launch Pad
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(centerXSub - 4, groundY + 22, 168, 5);
+        ctx.fillStyle = 'rgba(56,189,248,0.55)';
+        ctx.fillRect(centerXSub - 2, groundY + 24, Math.floor(164 * fillFrac), 1);
+
+        // Underground Cryo-Propellant Silos
+        const siloXs = [centerXSub + 124, centerXSub + 162, centerXSub + 200];
+        const siloH = Math.min(44, Math.max(18, subH - 8));
+        const siloW = 28;
+        siloXs.forEach((sx) => {
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(sx, subY + 4, siloW, siloH);
+          ctx.strokeStyle = '#475569';
+          ctx.strokeRect(sx + 0.5, subY + 4.5, siloW - 1, siloH - 1);
+          const fh = Math.floor((siloH - 4) * fillFrac);
+          if (fh > 0) {
+            ctx.fillStyle = fillFrac >= 0.98 ? '#f59e0b' : '#38bdf8';
+            ctx.fillRect(sx + 2, subY + 4 + siloH - 2 - fh, siloW - 4, fh);
+          }
+        });
+      } else {
+        // Off-world subsurface ice & ore veins (brighten when sites discovered)
+        const discCount = (state.discoveredSites && state.discoveredSites[world.id] && state.discoveredSites[world.id].length) || 0;
+        const veinAlpha = discCount > 0 ? 0.65 : 0.28;
+        for (let i = 0; i < 6; i++) {
+          const vx = Math.floor(centerXSub - 200 + i * 78);
+          const vy = subY + 8 + (i % 2) * 14;
+          const isIce = i % 2 === 0;
+          ctx.fillStyle = isIce ? `rgba(56, 189, 248, ${veinAlpha})` : `rgba(250, 204, 21, ${veinAlpha * 0.85})`;
+          ctx.fillRect(vx, vy, 24 + (i % 3) * 8, 5);
+          ctx.fillRect(vx + 6, vy + 5, 14, 3);
+        }
+      }
+    }
 
     const scale = 2;
     const bW = 32 * scale;
@@ -262,9 +371,24 @@ export class CanvasView {
         const bx = centerX + item.dx;
         const by = groundY - bH + 4;
         ctx.drawImage(sp, bx, by, bW, bH);
+        if (isNight) {
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.85)';
+          ctx.fillRect(bx + 14, by + 26, 6, 6);
+          ctx.fillRect(bx + 28, by + 26, 6, 6);
+          if (item.id === 'research_lab' || item.id === 'astronaut_center') {
+            ctx.fillRect(bx + 42, by + 26, 6, 6);
+          }
+        }
         const lvl = state.hq[item.id] || 1;
         this.drawTinyBadge(ctx, bx + bW / 2, by - 6, `Lv.${lvl}`, '#0f172a', '#38bdf8');
-        this.hitBoxes.push({ x: bx, y: by, w: bW, h: bH, meta: { tab: 'base' } });
+        if (item.id === 'fuel_depot') {
+          const fuelCap = HQ_FACILITIES.fuel_depot.fuelCap[lvl - 1] || 120;
+          if ((state.earthInventory.fuel || 0) >= fuelCap) {
+            const pulseCol = Math.floor(timeSec * 3) % 2 === 0 ? '#f59e0b' : '#ef4444';
+            this.drawTinyBadge(ctx, bx + bW / 2, by - 20, 'FULL!', '#451a03', pulseCol);
+          }
+        }
+        this.hitBoxes.push({ x: bx, y: by, w: bW, h: bH, meta: { tab: 'base', focusFacility: item.id } });
       }
     } else {
       const outpost = state.outposts[world.id];
@@ -373,6 +497,19 @@ export class CanvasView {
           ctx.drawImage(sp, rx, ry, rW, rH);
           this.hitBoxes.push({ x: rx, y: ry, w: rW, h: rH, meta: { tab: 'launch' } });
         }
+        // Venting cryo-steam puffs when fueled & ready on the pad
+        if ((padRocket.fuelLoaded || 0) > 0) {
+          const ventY = padRocket.stack ? groundY - 68 : groundY - 50;
+          for (let i = 0; i < 4; i++) {
+            const ph = (timeSec * 0.9 + i * 0.25) % 1;
+            const px = centerX + 10 + ph * 22;
+            const py = ventY - ph * 14 + Math.sin(timeSec * 3 + i) * 2;
+            const alpha = (1 - ph) * 0.45;
+            ctx.fillStyle = `rgba(224, 242, 254, ${alpha.toFixed(2)})`;
+            const sz = 4 + Math.floor(ph * 6);
+            ctx.fillRect(Math.floor(px), Math.floor(py), sz, Math.max(3, sz - 1));
+          }
+        }
       }
     }
 
@@ -396,6 +533,38 @@ export class CanvasView {
       ctx.drawImage(rv, Math.floor(rx), groundY - 22 + i * 2, 40, 24);
       this.drawTinyBadge(ctx, rx + 20, groundY - 28, `${Math.round(exp.progress * 100)}%`, '#0f172a', '#fbbf24');
     });
+
+    // Pulsing storage-cap warning on off-world outpost
+    if (world.id !== 'earth' && state.outposts && state.outposts[world.id]) {
+      const op = state.outposts[world.id];
+      const used = getOutpostStorageUsed(op);
+      const cap = getOutpostStorageCap(op);
+      if (used >= cap - 0.5) {
+        const pulseCol = Math.floor(timeSec * 3) % 2 === 0 ? '#f59e0b' : '#ef4444';
+        this.drawTinyBadge(ctx, centerX, groundY - 124, 'STORAGE FULL', '#451a03', pulseCol);
+      }
+    }
+
+    // Mars dust storm amber haze
+    if (world.id === 'mars' && (state.gameDay || 0) < (state.marsDustStormUntil || 0)) {
+      ctx.fillStyle = 'rgba(217, 119, 6, 0.24)';
+      ctx.fillRect(0, 0, w, groundY);
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.35)';
+      for (let i = 0; i < 14; i++) {
+        const dx = ((i * 87 + timeSec * (65 + (i % 4) * 18)) % (w + 40)) - 20;
+        const dy = Math.floor(((i * 31 + timeSec * 12) % Math.max(40, groundY - 12)));
+        ctx.fillRect(Math.floor(dx), dy, 8 + (i % 3) * 4, 2);
+      }
+      this.drawTinyBadge(ctx, w / 2, 46, 'DUST STORM · SOLAR -60%', '#451a03', '#f59e0b');
+    }
+
+    // Hover highlight frame on clickable entities
+    if (this.hoverBox && this.hitBoxes.some((b) => b.x === this.hoverBox.x && b.y === this.hoverBox.y)) {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(this.hoverBox.x - 1, this.hoverBox.y - 1, this.hoverBox.w + 2, this.hoverBox.h + 2);
+      ctx.lineWidth = 1;
+    }
 
     // Exhaust particles
     for (const p of this.particles) {

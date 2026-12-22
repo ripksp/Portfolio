@@ -2,7 +2,9 @@
 import {
   ASTRONAUT_JOBS,
   ASTRONAUT_ROLES,
+  CREW_TRAITS,
   HQ_FACILITIES,
+  evaluateSquadSynergies,
   HQ_ORDER,
   MODULE_ORDER,
   OUTPOST_MODULES,
@@ -17,6 +19,11 @@ import {
   STATION_CORE_COST,
   STATION_MODULES,
   STATION_MODULE_ORDER,
+  STAFF_LEVEL_XP,
+  STAFF_TRAIN_COST,
+  getStaffLevel,
+  getStaffStars,
+  isGroundRole,
 } from '../data/catalog.js';
 import {
   FAIRING_NAMES,
@@ -34,8 +41,9 @@ import {
   VAB_UPPER_ORDER,
 } from '../data/parts.js';
 import { TECHS, TECH_BRANCHES, TECH_ORDER } from '../data/tech.js';
-import { TERRAIN_TYPES, WORLDS, WORLD_ORDER, isStationLoc, isWorldUnlocked, locLabel, worldIdFromLoc } from '../data/worlds.js';
+import { TERRAIN_TYPES, WORLDS, WORLD_ORDER, getTransferWindow, isStationLoc, isWorldUnlocked, locLabel, worldIdFromLoc } from '../data/worlds.js';
 import {
+  calcLaunchReliability,
   calcPayloadMass,
   calcRequiredFuelUnits,
   evaluateFlightPlan,
@@ -44,6 +52,7 @@ import {
   getStackCoManifestSize,
 } from '../engine/physics.js';
 import {
+  getEffectiveSellPrice,
   getMineRatePerDay,
   getOutpostLsDays,
   getOutpostPower,
@@ -54,6 +63,7 @@ import {
   getWorldCrew,
 } from '../engine/simulation.js';
 import {
+  getAgencyStaffPerks,
   getHqCapacity,
   getOutpostBeds,
   getOutpostStorageCap,
@@ -153,7 +163,7 @@ export function renderLaunchTab(state, ui) {
       ? Math.floor(state.stations[originW]?.fuel || 0)
       : Math.floor(srcInv.fuel || 0);
 
-    const idleCrew = state.astronauts.filter((a) => a.location === originLoc && a.status === 'idle');
+    const idleCrew = state.astronauts.filter((a) => a.location === originLoc && a.status === 'idle' && !isGroundRole(a.role));
     ui.planner.crewIds = ui.planner.crewIds.filter((id) => idleCrew.some((a) => a.id === id)).slice(0, maxCrew);
 
     const satId = ui.planner.missionType === 'orbit' ? ui.planner.satelliteId : null;
@@ -215,6 +225,8 @@ export function renderLaunchTab(state, ui) {
       padDiscount,
       satelliteId: satId,
       stationModuleId: stModId,
+      gameDay: state.gameDay,
+      pilotLv: getAgencyStaffPerks(state).maxPilot,
     });
 
     const dvPct = Math.min(100, Math.round((plan.deltaV / Math.max(1, plan.requiredDv)) * 100));
@@ -322,11 +334,31 @@ export function renderLaunchTab(state, ui) {
             <div class="row" style="margin-top:4px;justify-content:flex-start;">
               ${idleCrew.map((a) => {
                 const picked = ui.planner.crewIds.includes(a.id);
-                return `<button class="btn sm ${picked ? 'primary' : ''}" data-action="toggle-crew" data-id="${a.id}">${picked ? '✓ ' : ''}${esc(a.name)} (${ASTRONAUT_ROLES[a.role].icon})</button>`;
+                const fat = Math.round(a.fatigue || 0);
+                const burnt = fat >= 86 && ui.planner.missionType !== 'return' && !(ui.planner.missionType === 'dock' && originLoc !== 'earth' && !onStation) && !getAgencyStaffPerks(state).burnoutBypassUnlocked;
+                return `<button class="btn sm ${picked ? 'primary' : ''}" data-action="toggle-crew" data-id="${esc(a.id)}" ${burnt ? 'disabled' : ''}>${picked ? '✓ ' : ''}${esc(a.name)} (${ASTRONAUT_ROLES[a.role]?.icon || '👤'}${burnt ? ' BURNT' : fat >= 61 ? ' TIRED' : ''})</button>`;
               }).join('')}
             </div>
           `}
+          ${(() => {
+            const selObjs = ui.planner.crewIds.map((id) => state.astronauts.find((a) => a.id === id)).filter(Boolean);
+            const syns = evaluateSquadSynergies(selObjs);
+            if (syns.length === 0) return '';
+            return `<div class="row" style="margin-top:4px;justify-content:flex-start;flex-wrap:wrap;gap:4px;">${syns.map((s) => `<span class="tag good" title="${esc(s.desc)}">${s.icon} ${s.name}</span>`).join('')}</div>`;
+          })()}
         </div>
+        ${(() => {
+          const rel = calcLaunchReliability(state, ui.planner.crewIds, Boolean(ui.planner.staticFire));
+          const tw = plan.transferWindow;
+          const twHtml = (tw && tw.hasWindow)
+            ? `<span class="tag ${tw.status === 'optimal' ? 'good' : tw.status === 'off_window' ? 'warn' : ''}">🪐 ${tw.label}</span>`
+            : '';
+          return `<div class="row" style="margin-top:4px;gap:6px;flex-wrap:wrap;">
+            <span class="sub">Reliability: <strong class="${rel >= 95 ? 'green' : rel >= 90 ? 'cyan' : 'amber'}">${rel}%</strong></span>
+            ${originLoc === 'earth' ? `<label class="sub" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" data-planner="staticFire" ${ui.planner.staticFire ? 'checked' : ''}> 🔥 Static-Fire (+6% · $3k)</label>` : ''}
+            ${twHtml}
+          </div>`;
+        })()}
 
         <div>
           <div class="row" style="margin-bottom:4px;">
@@ -399,7 +431,8 @@ export function renderLaunchTab(state, ui) {
       const statusBadge = r.status === 'ready' ? `<span class="tag good">READY</span>`
         : r.status === 'flying' ? `<span class="tag">IN FLIGHT</span>`
         : `<span class="tag warn">REFURB ${Math.round((r.refurbProgress || 0) * 100)}%</span>`;
-      const autoUnlocked = techSet.has('tech_auto_routes') && def.reusable;
+      const agencyPerks = getAgencyStaffPerks(state);
+      const autoUnlocked = (techSet.has('tech_auto_routes') || agencyPerks.maxDirector >= 1) && def.reusable && !def.isVacuumOnly && !def.isVacuumLander && !def.isCapsule;
       return `<div class="item-line" style="flex-direction:column;align-items:stretch;">
         <div class="row">
           <span><strong>${esc(r.name)}</strong> <span class="sub">${def.name} · ${WORLDS[worldIdFromLoc(r.location)].icon} ${locLabel(r.location)}</span></span>
@@ -430,10 +463,70 @@ export function renderLaunchTab(state, ui) {
   const vabSub = ui.vabTab || 'presets';
   const earthFleet = state.rockets.filter((r) => r.location === 'earth').length;
   const vab = ui.vab;
-  const vabEval = evaluateModularStack(vab, 0, null, techSet, 1.0);
+
+  // VAB Target Mission & Payload Planner (preview before building!)
+  const vabTargets = [
+    { key: 'earth_leo', label: 'Earth LEO Orbit', dv: WORLDS.earth.orbitDv, reqTech: null },
+    { key: 'moon_orbit', label: 'Moon Orbit / Gateway', dv: WORLDS.moon.orbitDv, reqTech: null },
+    { key: 'moon_surface', label: 'Moon Surface Landing', dv: WORLDS.moon.landDv, reqTech: null },
+    { key: 'phobos_surface', label: 'Phobos Landing', dv: WORLDS.phobos.landDv, reqTech: WORLDS.phobos.reqTech },
+    { key: 'mars_orbit', label: 'Mars Orbit / Station', dv: WORLDS.mars.orbitDv, reqTech: WORLDS.mars.reqTech },
+    { key: 'mars_surface', label: 'Mars Surface Landing', dv: WORLDS.mars.landDv, reqTech: WORLDS.mars.reqTech },
+    { key: 'venus_orbit', label: 'Venus Orbit / Station', dv: WORLDS.venus.orbitDv, reqTech: WORLDS.venus.reqTech },
+    { key: 'ceres_surface', label: 'Ceres Surface', dv: WORLDS.ceres.landDv, reqTech: WORLDS.ceres.reqTech },
+  ];
+  const vabPayloads = [
+    { key: 'none', label: 'Empty / Test Stack (0t)', mass: 0, fairing: 0 },
+    ...SATELLITE_ORDER.map((id) => {
+      const s = SATELLITES[id];
+      return { key: `sat:${id}`, label: `${s.icon} ${s.name} (${s.mass}t · ${FAIRING_NAMES[s.fairingSize]})`, mass: s.mass, fairing: s.fairingSize, reqTech: s.reqTech };
+    }),
+    ...STATION_PAYLOAD_ORDER.map((id) => {
+      const m = STATION_PAYLOAD_MODULES[id];
+      return { key: `mod:${id}`, label: `${m.icon} ${m.name} (${m.mass}t · ${FAIRING_NAMES[m.fairingSize]})`, mass: m.mass, fairing: m.fairingSize, reqTech: m.reqTech };
+    }),
+    { key: 'cargo_light', label: '📦 Starter Cargo (2.0t)', mass: 2.0, fairing: 1 },
+    { key: 'cargo_heavy', label: '📦 Heavy Outpost Cargo (6.0t)', mass: 6.0, fairing: 2 },
+  ];
+  const selTarget = vabTargets.find((t) => t.key === vab.targetKey) || vabTargets[1];
+  const selPayload = vabPayloads.find((p) => p.key === vab.payloadKey) || vabPayloads[2]; // default Recon Survey Sat
+
+  const vabEval = evaluateModularStack(vab, selPayload.mass, null, techSet, 1.0);
   const vabTechOk = [VAB_TOPS[vab.topId], VAB_UPPERS[vab.upperId], VAB_CORES[vab.coreId], VAB_SIDES[vab.sideId]]
     .every((p) => (!p.reqTech || techSet.has(p.reqTech)) && (!p.reqPadLevel || (state.hq.launch_pad || 1) >= p.reqPadLevel));
   const canBuildCustom = vabTechOk && earthFleet < hangarCap && state.credits >= vabEval.totalCost;
+
+  // Live feasibility verdict for the planned mission + payload
+  const fairingFits = selPayload.fairing === 0 || vabEval.fairingSize >= selPayload.fairing || (vabEval.coManifestSize > 0 && vabEval.coManifestSize >= selPayload.fairing);
+  const payloadFits = selPayload.mass <= vabEval.maxPayload + 0.001;
+  const dvMargin = vabEval.totalDv - selTarget.dv;
+  let vabVerdictClass = 'good';
+  let vabVerdictText = `✓ Ready for ${selTarget.label} (+${dvMargin.toLocaleString()} m/s margin)`;
+  if (!vabTechOk) {
+    vabVerdictClass = 'alert';
+    vabVerdictText = '✗ One or more selected parts are locked — pick unlocked parts or research tech';
+  } else if (earthFleet >= hangarCap) {
+    vabVerdictClass = 'warn';
+    vabVerdictText = `⚠ Earth Hangar full (${earthFleet}/${hangarCap}) — upgrade Hangar or launch/retire a rocket`;
+  } else if (state.credits < vabEval.totalCost) {
+    vabVerdictClass = 'warn';
+    vabVerdictText = `⚠ Need ${fmtMoney(vabEval.totalCost)} to assemble (have ${fmtMoney(state.credits)})`;
+  } else if (!vabEval.minTwrOk) {
+    vabVerdictClass = 'alert';
+    vabVerdictText = `✗ Liftoff TWR ${vabEval.twr} < 1.15 — add strap-on boosters or stronger core`;
+  } else if (!fairingFits) {
+    vabVerdictClass = 'alert';
+    vabVerdictText = `✗ Fairing too small — needs ${FAIRING_NAMES[selPayload.fairing]} (have ${FAIRING_NAMES[vabEval.fairingSize]})`;
+  } else if (!payloadFits) {
+    vabVerdictClass = 'alert';
+    vabVerdictText = `✗ Payload ${selPayload.mass}t exceeds stack max ${vabEval.maxPayload}t`;
+  } else if (dvMargin < 0) {
+    vabVerdictClass = 'alert';
+    vabVerdictText = `✗ Short by ${Math.abs(dvMargin).toLocaleString()} m/s — need ${selTarget.dv.toLocaleString()} m/s (add an upper stage!)`;
+  } else if (dvMargin > 2200) {
+    vabVerdictClass = 'warn';
+    vabVerdictText = `⚠ Wasteful / overbuilt: +${dvMargin.toLocaleString()} m/s extra — consider a lighter stage to save credits`;
+  }
 
   parts.push(`<div class="card">
     <div class="card-header">
@@ -493,6 +586,34 @@ export function renderLaunchTab(state, ui) {
         </div>`;
       }).join('')}
     ` : `
+      <div class="vab-planner-box">
+        <div class="grid-2" style="gap:6px;">
+          <label class="sub">Target Mission
+            <select data-vab="targetKey" style="width:100%;">
+              ${vabTargets.map((t) => {
+                const locked = t.reqTech && !techSet.has(t.reqTech);
+                return `<option value="${t.key}" ${selTarget.key === t.key ? 'selected' : ''}>${t.label} (${t.dv.toLocaleString()} m/s)${locked ? ' [Locked]' : ''}</option>`;
+              }).join('')}
+            </select>
+          </label>
+          <label class="sub">Planned Payload
+            <select data-vab="payloadKey" style="width:100%;">
+              ${vabPayloads.map((p) => {
+                const locked = p.reqTech && !techSet.has(p.reqTech);
+                return `<option value="${p.key}" ${selPayload.key === p.key ? 'selected' : ''}>${p.label}${locked ? ' [Tech]' : ''}</option>`;
+              }).join('')}
+            </select>
+          </label>
+        </div>
+        <div class="verdict-bar ${vabVerdictClass}" style="margin-top:6px;">${vabVerdictText}</div>
+      ${(() => {
+        const twId = selTarget.key.startsWith('mars') ? 'mars' : selTarget.key.startsWith('venus') ? 'venus' : selTarget.key.startsWith('ceres') ? 'ceres' : null;
+        if (!twId) return '';
+        const tw = getTransferWindow(twId, state.gameDay || 1);
+        const twCls = tw.status === 'optimal' ? 'good' : tw.status === 'off_window' ? 'warn' : '';
+        return `<div class="row" style="margin-top:4px;"><span class="tag ${twCls}">🪐 ${tw.label}</span>${tw.nextInDays > 0 ? `<span class="sub">Next optimal in ${tw.nextInDays}d</span>` : ''}</div>`;
+      })()}
+      </div>
       <div class="vab-builder">
         <div class="vab-preview-box">
           <canvas id="vab-preview-canvas" width="90" height="180"></canvas>
@@ -547,7 +668,7 @@ export function renderLaunchTab(state, ui) {
       <div class="row">
         <input type="text" id="vab-bp-name" placeholder="Blueprint name..." value="${esc(vab.name || '')}" style="flex:1;min-width:120px;">
         <button class="btn sm" data-action="save-bp">💾 Save</button>
-        <button class="btn sm ${canBuildCustom ? 'good' : ''}" data-action="assemble-custom" ${canBuildCustom ? '' : 'disabled'}>Assemble</button>
+        <button class="btn sm ${canBuildCustom ? 'good' : ''}" data-action="assemble-custom" ${canBuildCustom ? '' : 'disabled'}>Assemble (${fmtMoney(vabEval.totalCost)})</button>
       </div>
     `}
   </div>`);
@@ -584,14 +705,15 @@ export function renderBaseTab(state, ui) {
         const lvl = state.hq[id] || 1;
         const max = lvl >= fac.maxLevel;
         const cost = max ? 0 : fac.costs[lvl];
-        return `<div class="item-line">
+        return `<div class="item-line ${ui.focusedFacility === id ? 'item-focus' : ''}" id="hq-fac-${id}">
           <div style="min-width:0;">
             <div><strong>${fac.icon} ${fac.name}</strong> <span class="tag">Lv.${lvl}/${fac.maxLevel}</span></div>
             <div class="sub">${fac.effectLabel(lvl)}</div>
+            ${!max ? `<div class="sub good">Next: ${fac.effectLabel(lvl + 1)}</div>` : ''}
           </div>
           ${max
             ? `<span class="tag good">MAX</span>`
-            : `<button class="btn sm ${state.credits >= cost ? 'primary' : ''}" data-action="upgrade-hq" data-id="${id}" ${state.credits >= cost ? '' : 'disabled'}>Up ${fmtMoney(cost)}</button>`}
+            : `<button class="btn sm ${state.credits >= cost ? 'primary' : ''}" data-action="upgrade-hq" data-id="${id}" title="Upgrade to Lv.${lvl + 1}: ${fac.effectLabel(lvl + 1)}" ${state.credits >= cost ? '' : 'disabled'}>Up ${fmtMoney(cost)}</button>`}
         </div>`;
       }).join('')}
     </div>`);
@@ -607,13 +729,19 @@ export function renderBaseTab(state, ui) {
         const have = Math.floor(state.earthInventory[id] || 0);
         if (locked && have === 0) return '';
         if (!r.buyPrice && have === 0) return '';
+        const sellP = getEffectiveSellPrice(state, id);
+        const trend = state.marketTrends && state.marketTrends[id];
+        const trendHtml = trend === 'up' ? ' <span class="green">▲</span>' : trend === 'down' ? ' <span class="amber">▼</span>' : '';
+        const fuelCap = id === 'fuel' ? (HQ_FACILITIES.fuel_depot.fuelCap[(state.hq.fuel_depot || 1) - 1] || 90) : null;
+        const maxAfford = r.buyPrice ? Math.floor(state.credits / r.buyPrice) : 0;
+        const maxBuy = fuelCap !== null ? Math.max(0, Math.min(maxAfford, fuelCap - have)) : maxAfford;
         return `<div class="item-line">
           <div style="min-width:0;">
-            <div><strong>${r.icon} ${r.name}</strong> <span class="tag">x${have}</span></div>
-            <div class="sub">${r.buyPrice ? `Buy ${fmtMoney(r.buyPrice)}` : 'Export only'} · Sell ${fmtMoney(r.sellPrice)}${r.scienceYield ? ` +${r.scienceYield}⚗️` : ''}</div>
+            <div><strong>${r.icon} ${r.name}</strong> <span class="tag">x${have}${fuelCap !== null ? `/${fuelCap}` : ''}</span></div>
+            <div class="sub">${r.buyPrice ? `Buy ${fmtMoney(r.buyPrice)}` : 'Export only'} · Sell ${fmtMoney(sellP)}${trendHtml}${r.scienceYield ? ` +${r.scienceYield}⚗️` : ''}</div>
           </div>
-          <div style="display:flex;gap:4px;">
-            ${r.buyPrice && !locked ? `<button class="btn sm" data-action="buy-res" data-id="${id}" data-qty="1">+1</button><button class="btn sm" data-action="buy-res" data-id="${id}" data-qty="5">+5</button>` : ''}
+          <div style="display:flex;gap:3px;flex-wrap:wrap;justify-content:flex-end;">
+            ${r.buyPrice && !locked ? `<button class="btn sm" data-action="buy-res" data-id="${id}" data-qty="1" ${state.credits < r.buyPrice ? 'disabled' : ''}>+1</button><button class="btn sm" data-action="buy-res" data-id="${id}" data-qty="10" ${state.credits < r.buyPrice * 10 ? 'disabled' : ''}>+10</button>${fuelCap !== null ? `<button class="btn sm" data-action="buy-res" data-id="${id}" data-qty="${Math.max(1, maxBuy)}" ${maxBuy < 1 ? 'disabled' : ''}>Fill</button>` : `<button class="btn sm" data-action="buy-res" data-id="${id}" data-qty="25" ${state.credits < r.buyPrice * 25 ? 'disabled' : ''}>+25</button>`}` : ''}
             ${have > 0 && r.category !== 'supply' ? `<button class="btn sm good" data-action="sell-res" data-id="${id}" data-qty="${have}">Sell All</button>` : ''}
           </div>
         </div>`;
@@ -915,18 +1043,53 @@ export function renderCrewTab(state, ui) {
     ? 'earth'
     : worldIdFromLoc(ui.selectedWorld);
   const crewCap = getHqCapacity(state, 'astronaut_center');
+  const perks = getAgencyStaffPerks(state);
   const parts = [];
 
+  // Agency Perks Summary Card (Kerbal-style unlocked features!)
+  const perkChips = [];
+  if (perks.maxPilot >= 2) perkChips.push(`<span class="tag good">🕹️ Auto-Pilot (Lv.${perks.maxPilot})</span>`);
+  if (perks.launchFuelMult < 1) perkChips.push(`<span class="tag good">⛽ Transfers -${Math.round((1 - perks.launchFuelMult) * 100)}%</span>`);
+  if (perks.refurbSpeedMult > 1) perkChips.push(`<span class="tag good">🔧 Refurb +${Math.round((perks.refurbSpeedMult - 1) * 100)}%</span>`);
+  if (perks.shipyardCostMult < 1) perkChips.push(`<span class="tag good">🏗️ Shipyard -15%</span>`);
+  if (perks.sampleScienceMult > 1) perkChips.push(`<span class="tag good">🧪 Samples +${Math.round((perks.sampleScienceMult - 1) * 100)}%</span>`);
+  if (perks.scanSpeedMult > 1) perkChips.push(`<span class="tag good">📡 Scans +${Math.round((perks.scanSpeedMult - 1) * 100)}%</span>`);
+  if (perks.maxDirector >= 1) perkChips.push(`<span class="tag good">🎯 Auto-Routes & Pay +${Math.round((perks.contractPayMult - 1) * 100)}%</span>`);
+  if (perks.refurbCostMult < 1) perkChips.push(`<span class="tag good">💸 Refurb -${Math.round((1 - perks.refurbCostMult) * 100)}%</span>`);
+  if (perks.lifeSupportBurnMult < 1) perkChips.push(`<span class="tag good">🩺 Life Support -${Math.round((1 - perks.lifeSupportBurnMult) * 100)}%</span>`);
+  parts.push(`<div class="card">
+    <div class="card-header"><span class="card-title">⭐ Agency Staff Perks</span><span class="sub">${state.astronauts.length}/${crewCap} Roster</span></div>
+    ${perkChips.length === 0 ? '<div class="sub">Promote staff or hire a Commander to unlock agency-wide perks.</div>' : `<div class="row" style="justify-content:flex-start;flex-wrap:wrap;gap:4px;">${perkChips.join('')}</div>`}
+  </div>`);
+
   if (viewWorld === 'earth') {
+    const pool = state.recruitPool || [];
+    const roles = Object.values(ASTRONAUT_ROLES);
     parts.push(`<div class="card">
       <div class="card-header">
-        <span class="card-title">🧑‍🚀 Recruit Astronaut (${state.astronauts.length}/${crewCap})</span>
-        <span class="tag">$12,000</span>
+        <span class="card-title">🧑‍🚀 Recruitment Pool (${state.astronauts.length}/${crewCap})</span>
+        <button class="btn sm" data-action="refresh-pool" ${state.credits >= 2500 ? '' : 'disabled'}>🔄 Refresh ($2.5k)</button>
+      </div>
+      <div class="sub" style="margin-bottom:6px;">Rotates every 15 SOLs. Pool offers varied rare traits; Direct Hire below always grants Methodical.</div>
+      ${pool.length === 0 ? '<div class="sub">Pool empty — refresh or wait for next rotation.</div>' : pool.map((cand) => {
+        const rDef = ASTRONAUT_ROLES[cand.role] || ASTRONAUT_ROLES.engineer;
+        const tr = CREW_TRAITS[cand.trait] || CREW_TRAITS.methodical;
+        const can = state.astronauts.length < crewCap && state.credits >= cand.cost;
+        return `<div class="item-line">
+          <div style="min-width:0;">
+            <div><strong>${esc(cand.name)}</strong> <span class="tag">${rDef.icon} ${rDef.name}</span> <span class="tag good">${tr.icon} ${tr.name}</span></div>
+            <div class="sub">${rDef.bonus} · ${tr.desc}</div>
+          </div>
+          <button class="btn sm ${can ? 'primary' : ''}" data-action="hire-astro" data-role="${cand.id}" ${can ? '' : 'disabled'}>${fmtMoney(cand.cost)}</button>
+        </div>`;
+      }).join('')}
+      <div class="card-header" style="margin-top:8px;">
+        <span class="card-title">Direct Role Hire</span>
       </div>
       <div class="grid-2">
-        ${Object.values(ASTRONAUT_ROLES).map((role) => `
-          <button class="choice-btn" data-action="hire-astro" data-role="${role.id}" ${state.astronauts.length < crewCap && state.credits >= 12000 ? '' : 'disabled'}>
-            <span class="choice-title">${role.icon} ${role.name}</span>
+        ${roles.map((role) => `
+          <button class="choice-btn" data-action="hire-astro" data-role="${role.id}" ${state.astronauts.length < crewCap && state.credits >= role.hireCost ? '' : 'disabled'}>
+            <span class="choice-title">${role.icon} ${role.name} (${fmtMoney(role.hireCost)})</span>
             <span class="choice-sub">${role.bonus}</span>
           </button>
         `).join('')}
@@ -938,21 +1101,44 @@ export function renderCrewTab(state, ui) {
     ? state.astronauts
     : state.astronauts.filter((a) => worldIdFromLoc(a.location) === viewWorld);
   parts.push(`<div class="card">
-    <div class="card-header"><span class="card-title">👩‍🚀 ${viewWorld === 'earth' ? 'All Agency Crew' : `${WORLDS[viewWorld].shortName} Crew`}</span></div>
+    <div class="card-header">
+      <span class="card-title">👩‍🚀 ${viewWorld === 'earth' ? 'All Agency Staff' : `${WORLDS[viewWorld].shortName} Crew`}</span>
+      ${viewWorld !== 'earth' ? `<button class="btn sm primary" data-action="go-earth">🌍 Recruit on Earth</button>` : ''}
+    </div>
     ${list.length === 0 ? '<div class="sub">No crew stationed here.</div>' : list.map((a) => {
-      const role = ASTRONAUT_ROLES[a.role];
-      return `<div class="item-line" style="flex-direction:column;align-items:stretch;">
+      const role = ASTRONAUT_ROLES[a.role] || ASTRONAUT_ROLES.engineer;
+      const tr = CREW_TRAITS[a.trait] || CREW_TRAITS.methodical;
+      const lv = getStaffLevel(a);
+      const stars = getStaffStars(lv);
+      const xp = a.xp || 0;
+      const nextXp = lv < 5 ? STAFF_LEVEL_XP[lv] : STAFF_LEVEL_XP[4];
+      const trainCost = lv < 5 ? STAFF_TRAIN_COST[lv] : 0;
+      const acadOk = lv < 2 || (state.hq.astronaut_center || 1) >= 2;
+      const canTrain = a.status === 'idle' && lv < 5 && acadOk && state.credits >= trainCost;
+      const fat = Math.round(a.fatigue || 0);
+      const fatTag = fat >= 86 ? '<span class="tag warn">BURNED OUT</span>' : fat >= 61 ? '<span class="tag warn">TIRED</span>' : '<span class="tag good">FRESH</span>';
+      const fatColor = fat >= 86 ? 'var(--red)' : fat >= 61 ? 'var(--amber)' : 'var(--green)';
+      return `<div class="item-line" style="flex-direction:column;align-items:stretch;gap:4px;">
         <div class="row">
-          <span><strong>${esc(a.name)}</strong> <span class="tag">${role.icon} ${role.name}</span></span>
+          <span><strong>${esc(a.name)}</strong> <span class="tag">${role.icon} ${role.name}</span> <span class="tag good">${stars} Lv.${lv}</span></span>
           <span class="sub">${WORLDS[worldIdFromLoc(a.location)].icon} ${locLabel(a.location)} · ${a.status.toUpperCase()}</span>
         </div>
-        ${a.location !== 'earth' && !isStationLoc(a.location) && a.status === 'idle' ? `
-          <div class="row" style="justify-content:flex-start;">
-            ${Object.values(ASTRONAUT_JOBS).map((j) => `
-              <button class="btn sm ${a.job === j.id ? 'primary' : ''}" data-action="set-job" data-id="${a.id}" data-job="${j.id}">${j.icon} ${j.name}</button>
-            `).join('')}
-          </div>
-        ` : ''}
+        <div class="sub">${tr.icon} <strong>${tr.name}</strong> · ${role.unlocks ? role.unlocks[lv - 1] : role.bonus} · XP ${xp}${lv < 5 ? `/${nextXp}` : ' (MAX)'}</div>
+        <div class="row" style="gap:6px;align-items:center;">
+          <span class="sub" style="white-space:nowrap;">Fatigue ${fat}% ${fatTag}</span>
+          <div class="bar" style="flex:1;min-width:60px;"><span style="width:${fat}%;background:${fatColor};"></span></div>
+          ${a.location === 'earth' && a.status === 'idle' && fat > 0 ? '<span class="sub good">R&R</span>' : ''}
+        </div>
+        <div class="row" style="justify-content:space-between;gap:6px;">
+          ${a.location !== 'earth' && !isStationLoc(a.location) && a.status === 'idle' ? `
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              ${Object.values(ASTRONAUT_JOBS).map((j) => `
+                <button class="btn sm ${a.job === j.id ? 'primary' : ''}" data-action="set-job" data-id="${a.id}" data-job="${j.id}">${j.icon} ${j.name}</button>
+              `).join('')}
+            </div>
+          ` : '<span class="sub"></span>'}
+          ${lv < 5 ? `<button class="btn sm ${canTrain ? 'primary' : ''}" data-action="train-astro" data-id="${a.id}" ${canTrain ? '' : 'disabled'}>${acadOk ? `🎓 Train Lv.${lv + 1} (${fmtMoney(trainCost)})` : 'Req Academy Lv.2'}</button>` : '<span class="tag good">MAX RANK</span>'}
+        </div>
       </div>`;
     }).join('')}
   </div>`);
@@ -1108,6 +1294,9 @@ export function renderTechTab(state) {
     </label>
     <label class="sub" style="display:flex;align-items:center;gap:6px;">
       <input type="checkbox" data-action="toggle-autoslow" ${state.autoSlowArrival ? 'checked' : ''}> Auto-slow Time Warp on final approach
+    </label>
+    <label class="sub" style="display:flex;align-items:center;gap:6px;">
+      <input type="checkbox" data-action="toggle-autopause" ${state.autoPauseEvents ? 'checked' : ''}> Auto-pause Time Warp on major events (arrivals, low funds)
     </label>
     ${grantEligible ? `<button class="btn good block" data-action="emergency-grant">🆘 Claim Emergency Agency Grant (+$45,000)</button>` : ''}
   </div>`);

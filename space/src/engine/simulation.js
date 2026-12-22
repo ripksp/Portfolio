@@ -9,6 +9,7 @@ import {
   SATELLITES,
   STATION_MODULES,
   VOLATILE_RESOURCES,
+  getStaffLevel,
 } from '../data/catalog.js';
 import { STATION_PAYLOAD_MODULES, VAB_TOPS } from '../data/parts.js';
 import { WORLDS, isStationLoc, worldIdFromLoc } from '../data/worlds.js';
@@ -16,12 +17,14 @@ import { evaluateFlightPlan } from './physics.js';
 import {
   ensureOutpost,
   ensureStation,
+  getAgencyStaffPerks,
   getOutpostBeds,
   getOutpostStorageCap,
   getOutpostStorageUsed,
   getStationFuelCap,
   getTechSet,
   pushEvent,
+  refreshRecruitPool,
   syncOutpostModules,
 } from './state.js';
 
@@ -57,7 +60,8 @@ export function getOutpostPower(state, worldId) {
       if (!def) continue;
       if (slot.moduleId === 'solar_array') {
         const terrainMult = slot.plotType === 'ridge' ? 1.5 : slot.plotType === 'crater' ? 0.5 : slot.plotType === 'lava_tube' ? 0.0 : 1.0;
-        gen += def.powerGen * slot.level * world.solarFactor * terrainMult;
+        const dustMult = (worldId === 'mars' && (state.gameDay || 0) < (state.marsDustStormUntil || 0)) ? 0.40 : 1.0;
+        gen += def.powerGen * slot.level * world.solarFactor * terrainMult * dustMult;
       } else if (def.powerGen > 0) {
         gen += def.powerGen * slot.level;
       }
@@ -97,7 +101,8 @@ export function getOutpostLsDays(state, worldId) {
   const crew = getWorldCrew(state, worldId, true).length;
   if (crew <= 0) return Infinity;
   const stock = outpost.inventory.life_support || 0;
-  const perCrew = getEffectiveOutpostLsRate(outpost);
+  const perks = getAgencyStaffPerks(state);
+  const perCrew = getEffectiveOutpostLsRate(outpost) * perks.lifeSupportBurnMult;
   return stock / (crew * perCrew);
 }
 
@@ -106,6 +111,13 @@ export function getVeinMultiplier(state, worldId, resourceId) {
   const base = (w && w.veinMultipliers && w.veinMultipliers[resourceId]) || 1.0;
   const bonus = (state.veinBonuses && state.veinBonuses[worldId] && state.veinBonuses[worldId][resourceId]) || 0;
   return Math.round((base + bonus) * 100) / 100;
+}
+
+function getCrewEffMult(state, astro) {
+  if (!astro) return 1.0;
+  const fat = astro.fatigue || 0;
+  if (fat >= 61 && !getAgencyStaffPerks(state).fatigueCohesionUnlocked) return 0.5;
+  return 1.0;
 }
 
 export function getSlotMineRatePerDay(state, worldId, slot) {
@@ -117,7 +129,14 @@ export function getSlotMineRatePerDay(state, worldId, slot) {
   const workers = getWorldCrew(state, worldId, false).filter((a) => a.job === 'mine');
   let crewMult = 1;
   for (const w of workers) {
-    crewMult += w.role === 'miner' ? 0.4 : 0.2;
+    const eff = getCrewEffMult(state, w);
+    if (w.role === 'miner') {
+      const lv = getStaffLevel(w);
+      const bonus = [0.40, 0.60, 0.80, 1.00, 1.25][lv - 1] || 0.40;
+      crewMult += bonus * eff;
+    } else {
+      crewMult += 0.2 * eff;
+    }
   }
   const techMult = techSet.has('tech_drills') ? 1.6 : 1.0;
   const veinMult = getVeinMultiplier(state, worldId, resId);
@@ -169,6 +188,56 @@ export function getSatelliteEffectiveIncome(sat, sameClassIndex) {
   };
 }
 
+export function getEffectiveSellPrice(state, resId) {
+  const def = RESOURCES[resId];
+  if (!def || !def.sellPrice) return 0;
+  const custom = state && state.marketPrices && state.marketPrices[resId];
+  let price = (typeof custom === 'number' && Number.isFinite(custom) && custom > 0) ? custom : def.sellPrice;
+  if (def.buyPrice) price = Math.min(price, Math.floor(def.buyPrice * 0.95));
+  return Math.max(1, Math.round(price));
+}
+
+export function updateMarketPrices(state) {
+  if (!state.marketPrices) state.marketPrices = {};
+  if (!state.marketTrends) state.marketTrends = {};
+  const day = state.gameDay || 0;
+  let idx = 0;
+  for (const [resId, def] of Object.entries(RESOURCES)) {
+    idx++;
+    if (def.category !== 'ore' && def.category !== 'refined') continue;
+    const prev = state.marketPrices[resId] || def.sellPrice;
+    const wave = Math.sin(day * 0.08 + idx * 1.7) * 0.14 + Math.cos(day * 0.03 + idx * 0.9) * 0.06;
+    let next = Math.round(def.sellPrice * (1 + wave));
+    if (def.buyPrice) next = Math.min(next, Math.floor(def.buyPrice * 0.95));
+    next = Math.max(Math.round(def.sellPrice * 0.8), next);
+    state.marketPrices[resId] = next;
+    state.marketTrends[resId] = next > prev ? 'up' : next < prev ? 'down' : 'flat';
+  }
+  state.lastMarketRollDay = day;
+}
+
+export function getDailyUpkeepSummary(state) {
+  let hq = 15; // Base agency overhead
+  for (const lvl of Object.values(state.hq || {})) {
+    hq += Math.max(0, (lvl || 1) - 1) * 18;
+  }
+  let outposts = 0;
+  for (const op of Object.values(state.outposts || {})) {
+    if (!op || op.hibernating) continue;
+    outposts += 35;
+    for (const lvl of Object.values(op.modules || {})) {
+      if ((lvl || 0) > 1) outposts += (lvl - 1) * 10;
+    }
+  }
+  const stations = Object.keys(state.stations || {}).length * 25;
+  let crew = 0;
+  for (const a of state.astronauts || []) {
+    const lv = getStaffLevel(a);
+    crew += 15 + Math.max(0, lv - 1) * 8;
+  }
+  return { total: hq + outposts + stations + crew, hq, outposts, stations, crew };
+}
+
 export function getDailyIncomeSummary(state) {
   let credits = 0;
   let science = 0;
@@ -197,11 +266,24 @@ export function getDailyIncomeSummary(state) {
     const worldBonus = (WORLDS[worldId] && WORLDS[worldId].worldBonus) || 1.0;
     const researchers = getWorldCrew(state, worldId, false).filter((a) => a.job === 'research');
     for (const r of researchers) {
-      science += (r.role === 'scientist' ? 1.2 : 0.6) * worldBonus;
+      let rate = 0.6;
+      if (r.role === 'scientist') {
+        const lv = getStaffLevel(r);
+        rate = [1.2, 1.8, 2.4, 3.0, 3.8][lv - 1] || 1.2;
+      }
+      if (r.trait === 'methodical') rate *= 1.15;
+      rate *= getCrewEffMult(state, r);
+      science += rate * worldBonus;
     }
   }
+  const upkeep = getDailyUpkeepSummary(state);
+  const gross = Math.round(credits);
   return {
-    credits: Math.round(credits),
+    credits: gross,
+    grossCredits: gross,
+    upkeep: upkeep.total,
+    upkeepBreakdown: upkeep,
+    netCredits: Math.round(gross - upkeep.total),
     science: Math.round(science * 10) / 10,
     fuelPerDay,
   };
@@ -216,8 +298,9 @@ export function stepSimulation(state, dtGameDays) {
     if (hasNearFlight) maxChunk = Math.min(maxChunk, 0.005);
   }
   let remaining = dtGameDays;
-  while (remaining > 0) {
-    const dt = Math.min(remaining, maxChunk);
+  let stepGuard = 0;
+  while (remaining > 0 && stepGuard++ < 400) {
+    const dt = Math.min(remaining, Math.max(maxChunk, remaining / Math.max(1, 400 - stepGuard)));
     const shouldStop = stepChunk(state, dt);
     remaining -= dt;
     if (shouldStop) break;
@@ -236,10 +319,56 @@ function stepChunk(state, dt) {
   state.science += labSci;
 
   const fuelLvl = (state.hq && state.hq.fuel_depot) || 1;
-  const fuelGain = (HQ_FACILITIES.fuel_depot.fuelPerDay[fuelLvl - 1] || 4) * dt;
+  const standbyMult = state.lowFundsStandby ? 0.5 : 1.0;
+  const fuelGain = (HQ_FACILITIES.fuel_depot.fuelPerDay[fuelLvl - 1] || 4) * dt * standbyMult;
   const fuelCap = HQ_FACILITIES.fuel_depot.fuelCap[fuelLvl - 1] || 90;
   if ((state.earthInventory.fuel || 0) < fuelCap) {
     state.earthInventory.fuel = Math.min(fuelCap, (state.earthInventory.fuel || 0) + fuelGain);
+  }
+
+  // 1b. Market price drift every 10 SOLs
+  if ((state.gameDay || 0) - (state.lastMarketRollDay || 0) >= 10) {
+    updateMarketPrices(state);
+  }
+
+  // 1c. Crew fatigue buildup off-world, Earth R&R recovery, & 15-SOL Recruit Pool rotation
+  const simPerks = getAgencyStaffPerks(state);
+  if ((state.gameDay || 0) - (state.lastPoolRefreshDay || 0) >= 15) {
+    refreshRecruitPool(state);
+  }
+  const acadLvl = (state.hq && state.hq.astronaut_center) || 1;
+  const rnrRate = 12 + acadLvl * 5;
+  for (const a of state.astronauts || []) {
+    if (typeof a.fatigue !== 'number' || !Number.isFinite(a.fatigue)) a.fatigue = 0;
+    if (a.location === 'earth' && a.status === 'idle') {
+      a.fatigue = Math.max(0, a.fatigue - rnrRate * dt);
+    } else if (a.location !== 'earth') {
+      const onSt = isStationLoc(a.location);
+      const stHasRing = onSt && state.stations && state.stations[worldIdFromLoc(a.location)]?.modules?.hab_ring >= 1;
+      const baseBuild = onSt ? (stHasRing ? 0.9 : 1.8) : 3.2;
+      const traitMult = a.trait === 'low_g' ? 0.75 : 1.0;
+      a.fatigue = Math.min(100, a.fatigue + baseBuild * traitMult * simPerks.fatigueBuildMult * dt);
+    }
+  }
+
+  // 1d. Mars periodic dust storms (7 SOLs, >=45 SOL cooldown)
+  if (state.outposts && state.outposts.mars) {
+    const day = state.gameDay || 0;
+    if (day >= (state.marsNextStormDay || 45) && day >= (state.marsDustStormUntil || 0)) {
+      state.marsDustStormUntil = day + 7;
+      state.marsNextStormDay = day + 52;
+      state.marsDustWarned = true;
+      pushEvent(state, { type: 'toast', level: 'warn', message: 'Mars Dust Storm! Solar output reduced 60% for 7 SOLs.' });
+      if (state.autoPauseEvents && state.timeWarp >= 3600) {
+        state.timeWarp = 0;
+        interruptWarp = true;
+      }
+      state.uiDirty = true;
+    } else if (state.marsDustWarned && day >= (state.marsDustStormUntil || 0)) {
+      state.marsDustWarned = false;
+      pushEvent(state, { type: 'toast', level: 'good', message: 'Mars dust storm cleared — solar power restored!' });
+      state.uiDirty = true;
+    }
   }
 
   // 2. Refurbishing rockets
@@ -247,7 +376,7 @@ function stepChunk(state, dt) {
     if (rocket.status === 'refurb') {
       const def = ROCKETS[rocket.typeId];
       const dur = (def && def.refurbDays) || 1.5;
-      rocket.refurbProgress = (rocket.refurbProgress || 0) + dt / dur;
+      rocket.refurbProgress = (rocket.refurbProgress || 0) + (dt * simPerks.refurbSpeedMult) / dur;
       if (rocket.refurbProgress >= 1) {
         rocket.status = 'ready';
         rocket.refurbProgress = 0;
@@ -280,6 +409,22 @@ function stepChunk(state, dt) {
     if (sat.lifeRemaining === 0) {
       pushEvent(state, { type: 'toast', level: 'warn', message: `${sat.name} orbiting ${WORLDS[sat.worldId].shortName} retired.` });
       state.uiDirty = true;
+    }
+  }
+
+  // 3b. Daily recurring upkeep applied AFTER satellite income (prevents false bankruptcy at $0 when net-positive!)
+  const upkeep = getDailyUpkeepSummary(state);
+  if (upkeep.total > 0) {
+    state.credits -= upkeep.total * dt;
+    if (state.credits < 0) {
+      state.credits = 0;
+      if (!state.lowFundsStandby) {
+        state.lowFundsStandby = true;
+        pushEvent(state, { type: 'toast', level: 'warn', message: 'Funds depleted — agency entered Low-Power Standby.' });
+        if (state.autoPauseEvents && state.timeWarp > 0) state.timeWarp = 0;
+      }
+    } else if (state.lowFundsStandby && state.credits >= 2000) {
+      state.lowFundsStandby = false;
     }
   }
 
@@ -329,6 +474,11 @@ function stepChunk(state, dt) {
   }
   for (const flight of completedFlights) {
     completeFlight(state, flight);
+    if (state.autoPauseEvents && state.timeWarp >= 3600) {
+      state.timeWarp = 0;
+      interruptWarp = true;
+      pushEvent(state, { type: 'toast', level: 'info', message: 'Auto-paused on flight arrival.' });
+    }
   }
 
   // 7. Outposts (life support, power, terrain-modified mining, crafting, science)
@@ -346,8 +496,8 @@ function stepChunk(state, dt) {
   }
   for (const exp of doneExp) completeExpedition(state, exp);
 
-  // 9. Automated Logistics Routes (physics-validated)
-  if (techSet.has('tech_auto_routes')) {
+  // 9. Automated Logistics Routes (unlocked by tech OR Lv.1+ Commander)
+  if (techSet.has('tech_auto_routes') || simPerks.maxCommander >= 1) {
     stepAutoRoutes(state, techSet);
   }
 
@@ -587,11 +737,18 @@ function completeFlight(state, flight) {
         if (top && top.kind === 'craft') {
           rocket.stack = null;
           rocket.typeId = top.craftTypeId;
+          rocket.location = targetWorldId;
+          rocket.status = 'ready';
+          rocket.fuelLoaded = flight.fuelOnArrival || 0;
+        } else {
+          // Expendable fairing stack — discard booster after landing payload/crew
+          state.rockets = state.rockets.filter((r) => r.id !== rocket.id);
         }
+      } else {
+        rocket.location = targetWorldId;
+        rocket.status = 'ready';
+        rocket.fuelLoaded = flight.fuelOnArrival || 0;
       }
-      rocket.location = targetWorldId;
-      rocket.status = 'ready';
-      rocket.fuelLoaded = flight.fuelOnArrival || 0;
     }
     pushEvent(state, { type: 'landAnim', worldId: targetWorldId, rocketTypeId: rocket ? rocket.typeId : 'selene_lander' });
     pushEvent(state, { type: 'sfx', sfx: 'fanfare' });
@@ -608,7 +765,8 @@ function completeFlight(state, flight) {
   if (flight.missionType === 'return') {
     const origW = WORLDS[worldIdFromLoc(flight.originLoc || flight.originWorldId)] || WORLDS.moon;
     const labLvl = (state.hq && state.hq.research_lab) || 1;
-    const bonusMult = HQ_FACILITIES.research_lab.analysisBonus[labLvl - 1] || 1.0;
+    const retPerks = getAgencyStaffPerks(state);
+    const bonusMult = (HQ_FACILITIES.research_lab.analysisBonus[labLvl - 1] || 1.0) * retPerks.sampleScienceMult;
     let sampleCount = 0;
 
     for (const [resId, qty] of Object.entries(flight.cargo || {})) {
@@ -664,7 +822,8 @@ function stepOutpost(state, worldId, dt, techSet) {
 
   // Life support consumption (closed-loop Greenhouse + Lava Tube hab reductions)
   if (crew.length > 0) {
-    const perCrew = getEffectiveOutpostLsRate(outpost);
+    const lsPerks = getAgencyStaffPerks(state);
+    const perCrew = getEffectiveOutpostLsRate(outpost) * lsPerks.lifeSupportBurnMult;
     const consume = crew.length * perCrew * dt;
     outpost.inventory.life_support = Math.max(0, (outpost.inventory.life_support || 0) - consume);
     const daysLeft = getOutpostLsDays(state, worldId);
@@ -699,7 +858,14 @@ function stepOutpost(state, worldId, dt, techSet) {
     const radMult = outpost.radWarning ? 0.85 : 1.0;
     const researchers = getWorldCrew(state, worldId, false).filter((a) => a.job === 'research');
     for (const r of researchers) {
-      const rate = (r.role === 'scientist' ? 1.2 : 0.6) * worldBonus * radMult;
+      let baseRate = 0.6;
+      if (r.role === 'scientist') {
+        const lv = getStaffLevel(r);
+        baseRate = [1.2, 1.8, 2.4, 3.0, 3.8][lv - 1] || 1.2;
+      }
+      if (r.trait === 'methodical') baseRate *= 1.15;
+      baseRate *= getCrewEffMult(state, r);
+      const rate = baseRate * worldBonus * radMult;
       state.science += rate * dt;
     }
   }
@@ -758,7 +924,14 @@ function stepOutpost(state, worldId, dt, techSet) {
     let crewMult = 1;
     if (!outpost.hibernating) {
       for (const c of crafters) {
-        crewMult += c.role === 'engineer' ? 0.35 : 0.18;
+        const eff = getCrewEffMult(state, c);
+        if (c.role === 'engineer') {
+          const lv = getStaffLevel(c);
+          const bonus = [0.35, 0.50, 0.65, 0.80, 0.95][lv - 1] || 0.35;
+          crewMult += bonus * eff * (c.trait === 'methodical' ? 1.15 : 1.0);
+        } else {
+          crewMult += 0.18 * eff * (c.trait === 'methodical' ? 1.15 : 1.0);
+        }
       }
     } else {
       crewMult = 0.25;

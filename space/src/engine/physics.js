@@ -7,7 +7,7 @@ import {
   VAB_TOPS,
   VAB_UPPERS,
 } from '../data/parts.js';
-import { WORLDS, getOrbitalLeg, isStationLoc, worldIdFromLoc } from '../data/worlds.js';
+import { WORLDS, getOrbitalLeg, getTransferWindow, isStationLoc, worldIdFromLoc } from '../data/worlds.js';
 
 export const FUEL_UNIT_MASS = 0.25; // tons per unit of propellant
 export const CREW_UNIT_MASS = 0.1;  // tons per astronaut (suit + seat)
@@ -41,6 +41,19 @@ export function calcPayloadMass(cargoMap = {}, satelliteId = null, crewCount = 0
 export function getEffectiveIsp(isp, techSet) {
   const mult = techSet && techSet.has('tech_methalox_isp') ? 1.15 : 1.0;
   return isp * mult;
+}
+
+export function calcLaunchReliability(state, crewIds = [], staticFire = false) {
+  const padLvl = (state && state.hq && state.hq.launch_pad) || 1;
+  let rel = 88 + padLvl * 2;
+  if (staticFire) rel += 6;
+  for (const cid of crewIds || []) {
+    const a = state && state.astronauts && state.astronauts.find((x) => x.id === cid);
+    if (!a) continue;
+    if (a.role === 'pilot' || a.role === 'engineer') rel += 1.5;
+    if (a.trait === 'calm') rel += 3;
+  }
+  return Math.max(85, Math.min(99.5, Math.round(rel * 10) / 10));
 }
 
 export function calcRocketDeltaV(rocketDef, payloadMass, fuelUnits, techSet) {
@@ -182,14 +195,17 @@ export function evaluateFlightPlan({
   padDiscount = 1.0,
   satelliteId = null,
   stationModuleId = null,
+  gameDay = null,
+  pilotLv = 0,
 }) {
   const effOrigin = originLoc || originWorldId || 'earth';
   const effOriginW = worldIdFromLoc(effOrigin);
   const effTargetW = worldIdFromLoc(targetLoc || targetWorldId || 'earth');
   const origin = WORLDS[effOriginW];
   const target = WORLDS[effTargetW];
+  const emptyTw = { hasWindow: false, status: 'always', dvMult: 1.0, label: 'Anytime', nextInDays: 0 };
   if ((!rocketDef && !stack) || !origin || !target) {
-    return { valid: false, status: 'invalid', reason: 'Select valid rocket and world.' };
+    return { valid: false, status: 'invalid', reason: 'Select valid rocket and world.', deltaV: 0, requiredDv: 0, durationDays: 1, payloadMass: payloadMass || 0, maxPayload: (rocketDef && rocketDef.maxPayload) || 0, transferWindow: emptyTw };
   }
 
   let effTarget = targetLoc;
@@ -265,16 +281,16 @@ export function evaluateFlightPlan({
     }
   } else if (missionType === 'dock') {
     if (effOrigin === `station:${effTargetW}`) {
-      return { valid: false, status: 'invalid', reason: 'Already docked at this station.' };
+      return { valid: false, status: 'invalid', reason: 'Already docked at this station.', deltaV: 0, requiredDv: 0, durationDays: 1, payloadMass: payloadMass || 0, maxPayload: (rocketDef && rocketDef.maxPayload) || 0, transferWindow: emptyTw };
     }
     const leg = getOrbitalLeg(effOrigin, `station:${effTargetW}`);
-    if (!leg) return { valid: false, status: 'invalid', reason: 'Invalid orbital transfer.' };
+    if (!leg) {
+      return { valid: false, status: 'invalid', reason: 'Invalid orbital transfer.', deltaV: 0, requiredDv: 0, durationDays: 1, payloadMass: payloadMass || 0, maxPayload: (rocketDef && rocketDef.maxPayload) || 0, transferWindow: emptyTw };
+    }
     requiredDv = Math.round(leg.dv * (isStationLoc(effOrigin) ? 1.0 : padDiscount));
     durationDays = leg.days;
   } else if (missionType === 'land') {
-    if (effTargetW === 'earth') {
-      return { valid: false, status: 'invalid', reason: 'Choose an off-world destination to land.' };
-    }
+    if (effTargetW === 'earth') return invalid('Choose an off-world destination to land.');
     if (isStationLoc(effOrigin)) {
       const leg = getOrbitalLeg(effOrigin, effTargetW);
       requiredDv = leg.dv;
@@ -285,17 +301,30 @@ export function evaluateFlightPlan({
       durationDays = target.transitDays;
       returnDv = target.returnDv;
     } else {
-      return { valid: false, status: 'invalid', reason: 'Launch landings from Earth or an Orbital Station.' };
+      return invalid('Launch landings from Earth or an Orbital Station.');
     }
   } else if (missionType === 'return') {
-    if (effOrigin === 'earth') {
-      return { valid: false, status: 'invalid', reason: 'Already at Earth HQ.' };
-    }
+    if (effOrigin === 'earth') return invalid('Already at Earth HQ.');
     const leg = getOrbitalLeg(effOrigin, 'earth');
     requiredDv = Math.round((leg ? leg.dv : origin.returnDv) * (isStationLoc(effOrigin) ? 1.0 : padDiscount));
     durationDays = leg ? leg.days : origin.transitDays;
   } else {
-    return { valid: false, status: 'invalid', reason: 'Unknown mission type.' };
+    return invalid('Unknown mission type.');
+  }
+
+  // Transfer Window Δv modifier (Mars/Venus/Ceres) when gameDay is provided (exclude local Mars<->Phobos hops!)
+  let transferWindow = { hasWindow: false, status: 'always', dvMult: 1.0, label: 'Anytime', nextInDays: 0 };
+  const isLocalMarsPhobos = (effOriginW === 'phobos' && effTargetW === 'mars') || (effOriginW === 'mars' && effTargetW === 'phobos');
+  if (gameDay !== null && effOriginW !== effTargetW && missionType !== 'return' && !isLocalMarsPhobos) {
+    transferWindow = getTransferWindow(effTargetW, gameDay);
+    if (transferWindow.hasWindow) {
+      const mult = (transferWindow.status === 'off_window' && pilotLv >= 5) ? 1.0 : transferWindow.dvMult;
+      requiredDv = Math.round(requiredDv * mult);
+    }
+  }
+  // Pilot Lv.3 Aerobraking bonus on Mars/Venus landing
+  if (pilotLv >= 3 && missionType === 'land' && (effTargetW === 'mars' || effTargetW === 'venus')) {
+    requiredDv = Math.round(requiredDv * 0.85);
   }
 
   // Modular VAB Stack evaluation path
@@ -380,6 +409,7 @@ export function evaluateFlightPlan({
       stage2Dv: evalStack.stage2Dv,
       craftDv: evalStack.craftDv,
       pitstopFuelUsed: 0,
+      transferWindow,
     };
   }
 

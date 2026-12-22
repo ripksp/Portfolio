@@ -88,6 +88,7 @@ export const WORLDS = {
     isHome: false,
     gravity: 0.16,
     solarFactor: 1.0,
+    isruFuelMult: 1.35,
     orbitDv: 4900,
     landDv: 6100,
     returnDv: 1400,
@@ -138,6 +139,7 @@ export const WORLDS = {
     isHome: false,
     gravity: 0.01,
     solarFactor: 0.65,
+    orbitalDrydockOnly: true,
     orbitDv: 5500,
     landDv: 5900,
     returnDv: 900,
@@ -185,6 +187,9 @@ export const WORLDS = {
     isHome: false,
     gravity: 0.38,
     solarFactor: 0.65,
+    hasDustStorms: true,
+    windowPeriodDays: 180,
+    windowPhaseOffset: 0,
     orbitDv: 5600,
     landDv: 6600,
     returnDv: 2400,
@@ -235,6 +240,11 @@ export const WORLDS = {
     isHome: false,
     gravity: 0.9,
     solarFactor: 1.6,
+    cloudStationOnly: true,
+    scienceMult: 2.5,
+    malfunctionRisk: 0.14,
+    windowPeriodDays: 140,
+    windowPhaseOffset: 45,
     orbitDv: 5400,
     landDv: 6800,
     returnDv: 3800,
@@ -283,6 +293,9 @@ export const WORLDS = {
     isHome: false,
     gravity: 0.03,
     solarFactor: 0.25,
+    exportValueMult: 1.35,
+    windowPeriodDays: 220,
+    windowPhaseOffset: 90,
     orbitDv: 6800,
     landDv: 7400,
     returnDv: 1100,
@@ -332,6 +345,24 @@ export function isWorldUnlocked(worldId, techSet) {
   if (!w) return false;
   if (!w.reqTech) return true;
   return techSet.has(w.reqTech);
+}
+
+export function getTransferWindow(worldId, gameDay = 1) {
+  const w = WORLDS[worldId];
+  if (!w || !w.windowPeriodDays) {
+    return { hasWindow: false, status: 'always', dvMult: 1.0, label: 'Anytime', nextInDays: 0 };
+  }
+  const period = w.windowPeriodDays;
+  const phase = (((gameDay || 0) + (w.windowPhaseOffset || 0)) % period + period) % period;
+  const frac = phase / period; // 0..1; optimal near 0 (0.0..0.18 or 0.92..1.0)
+  if (frac <= 0.18 || frac >= 0.92) {
+    return { hasWindow: true, status: 'optimal', dvMult: 0.75, label: 'Optimal Window (-25% Δv)', nextInDays: 0 };
+  }
+  const nextInDays = Math.max(1, Math.ceil((0.92 - frac) * period));
+  if (frac <= 0.35 || frac >= 0.78) {
+    return { hasWindow: true, status: 'shoulder', dvMult: 1.0, label: 'Standard Window', nextInDays };
+  }
+  return { hasWindow: true, status: 'off_window', dvMult: 1.30, label: 'Off-Window (+30% Δv)', nextInDays };
 }
 
 export function isStationLoc(loc) {
