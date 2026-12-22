@@ -560,7 +560,7 @@ export function migrateState(raw) {
     minimized: Boolean(rawTut && rawTut.minimized),
     completed: rawTut
       ? Boolean(rawTut.completed)
-      : merged.completedContractIds.length >= 5,
+      : merged.completedContractIds.length >= 11,
     unlockAllPresets: Boolean(rawTut && rawTut.unlockAllPresets),
   };
   if (!merged.outposts) merged.outposts = {};

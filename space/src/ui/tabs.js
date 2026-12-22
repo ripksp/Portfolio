@@ -96,7 +96,7 @@ export function renderTutorialBanner(state, ui) {
   if (!guide) return '';
   if (state.tutorial && state.tutorial.minimized) {
     return `<div class="card guide-bar">
-      <span class="guide-bar-title">🧭 Guide ${guide.step}/${guide.total}: ${esc(guide.title)}</span>
+      <span class="guide-bar-title">🧭 ${guide.step}/${guide.total}: ${esc(guide.title)}</span>
       <div class="guide-head-actions">
         <button class="btn sm primary" data-action="tutorial-expand">Show</button>
         <button class="btn sm" data-action="tutorial-skip">Skip</button>
@@ -121,7 +121,7 @@ export function renderTutorialBanner(state, ui) {
   }
   return `<div class="card guide-card">
     <div class="card-header">
-      <span class="tag">🧭 Flight Director · Step ${guide.step}/${guide.total}</span>
+      <span class="tag">🧭 ${esc(guide.chapter || 'Flight Director')} · ${guide.step}/${guide.total}</span>
       <div class="guide-head-actions">
         <button class="btn sm" data-action="tutorial-minimize">Hide</button>
         <button class="btn sm" data-action="tutorial-skip">Skip</button>

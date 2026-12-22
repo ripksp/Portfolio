@@ -1,7 +1,14 @@
 // Main application controller, realistic time-warp heartbeat & event delegation
 import { ROCKETS } from '../data/catalog.js';
 import { VAB_PRESETS } from '../data/parts.js';
-import { findCrewedEarthRocket, findLunarReconRocket, getTutorialGuide } from '../data/tutorial.js';
+import {
+  findArtemisDockRocket,
+  findCrewedEarthRocket,
+  findGatewayLifterRocket,
+  findLunarReconRocket,
+  findMarsReconRocket,
+  getTutorialGuide,
+} from '../data/tutorial.js';
 import { WORLDS, WORLD_ORDER, isWorldUnlocked, worldIdFromLoc } from '../data/worlds.js';
 import {
   assembleModularRocket,
@@ -34,7 +41,7 @@ import {
   upgradeHqFacility,
   upgradeStationModule,
 } from '../engine/actions.js';
-import { evaluateModularStack, formatDuration } from '../engine/physics.js';
+import { evaluateModularStack, formatDuration, getStackCoManifestSize } from '../engine/physics.js';
 import {
   applyOfflineProgress,
   getDailyIncomeSummary,
@@ -334,7 +341,7 @@ function syncTutorialTabHighlight() {
   if (!guide && state.tutorial && !state.tutorial.dismissed && !state.tutorial.completed) {
     state.tutorial.completed = true;
     saveGame(state);
-    showToast('🎓 Flight School Complete! New rocket presets will continue unlocking via Missions.', 'good');
+    showToast('🎓 Flight Director Program Complete! You mastered LEO, Lunar Ops, Gateway, Artemis & Deep Space!', 'good');
   }
   const showDot = Boolean(guide && (!state.tutorial || !state.tutorial.minimized) && ui.activeTab !== guide.targetTab);
   document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -569,14 +576,19 @@ elTabContent.addEventListener('click', (e) => {
       ui.planner.cargo = {};
       state.uiDirty = true;
       break;
-    case 'preset-starter':
-      ui.planner.cargo = {
-        module_kit: Math.min(3, Math.floor(state.earthInventory.module_kit || 0)),
-        life_support: Math.min(6, Math.floor(state.earthInventory.life_support || 0)),
-      };
+    case 'preset-starter': {
+      const kit = Math.min(3, Math.floor(state.earthInventory.module_kit || 0));
+      const ls = Math.min(6, Math.floor(state.earthInventory.life_support || 0));
+      const st = Math.min(2, Math.floor(state.earthInventory.steel || 0));
+      const cargo = {};
+      if (kit > 0) cargo.module_kit = kit;
+      if (ls > 0) cargo.life_support = ls;
+      if (st > 0) cargo.steel = st;
+      ui.planner.cargo = cargo;
       state.uiDirty = true;
-      showToast('Loaded Lunar Outpost Starter cargo.', 'info');
+      showToast('Loaded Outpost Starter cargo (kits, life support & steel).', 'info');
       break;
+    }
     case 'preset-samples': {
       const r = state.rockets.find((x) => x.id === ui.planner.rocketId);
       const loc = r ? r.location : 'earth';
@@ -623,12 +635,18 @@ elTabContent.addEventListener('click', (e) => {
     case 'build-shipyard':
       buildShipyardVessel(state, btn.dataset.world, btn.dataset.id);
       break;
-    case 'plan-station-module':
+    case 'plan-station-module': {
+      const lifter = findGatewayLifterRocket(state, 2);
+      if (lifter) ui.planner.rocketId = lifter.id;
       ui.planner.missionType = 'station_module';
       ui.planner.targetWorldId = btn.dataset.world;
       ui.planner.stationModuleId = state.stations[btn.dataset.world] ? 'st_ppe' : 'st_core';
+      ui.planner.cargo = {};
+      ui.planner.crewIds = [];
+      ui.planner.autoFuel = true;
       selectTab('launch');
       break;
+    }
     case 'launch': {
       const res = launchRocket(state, ui.planner);
       if (res.ok) {
@@ -664,12 +682,18 @@ elTabContent.addEventListener('click', (e) => {
     case 'st-fuel':
       transferStationFuel(state, btn.dataset.world, btn.dataset.id, Number(btn.dataset.amt));
       break;
-    case 'plan-station-core':
+    case 'plan-station-core': {
+      const lifter = findGatewayLifterRocket(state, 2);
+      if (lifter) ui.planner.rocketId = lifter.id;
       ui.planner.missionType = 'station_module';
       ui.planner.targetWorldId = btn.dataset.id;
       ui.planner.stationModuleId = 'st_core';
+      ui.planner.cargo = {};
+      ui.planner.crewIds = [];
+      ui.planner.autoFuel = true;
       selectTab('launch');
       break;
+    }
     case 'plan-from-rocket':
       ui.planner.rocketId = btn.dataset.id;
       ui.planner.stationModuleId = '';
@@ -841,6 +865,128 @@ elTabContent.addEventListener('click', (e) => {
       ui.planner.autoFuel = true;
       selectTab('launch');
       showToast(`Loaded Moon Landing plan on ${r.name}! Pick crew & starter cargo.`, 'good');
+      break;
+    }
+    case 'guide-goto-station': {
+      const stIds = Object.keys(state.stations || {});
+      if (stIds.length === 0) {
+        selectTab('launch');
+        showToast('Deploy a Gateway Core Node first to open an Orbital Station.', 'warn');
+        break;
+      }
+      const wId = stIds.find((id) => (state.stations[id].modules?.drydock || 0) >= 1)
+        || stIds.find((id) => (state.stations[id].modules?.ppe_solar || 0) >= 1)
+        || stIds[0];
+      ui.baseSubView = 'station';
+      selectWorld(wId);
+      selectTab('base');
+      break;
+    }
+    case 'guide-plan-gateway-core': {
+      const r = findGatewayLifterRocket(state, 2);
+      if (!r) {
+        showToast('Assemble Kestrel Gateway Lifter (Fairing M) in VAB Presets first.', 'warn');
+        break;
+      }
+      const targetW = (!state.stations?.moon && state.outposts?.moon) ? 'moon' : (!state.stations?.earth ? 'earth' : 'moon');
+      ui.planner.rocketId = r.id;
+      ui.planner.missionType = 'station_module';
+      ui.planner.targetWorldId = targetW;
+      ui.planner.stationModuleId = 'st_core';
+      ui.planner.cargo = {};
+      ui.planner.crewIds = [];
+      ui.planner.autoFuel = true;
+      selectTab('launch');
+      showToast(`Loaded Gateway Core plan (${WORLDS[targetW].shortName}) on ${r.name}!`, 'good');
+      break;
+    }
+    case 'guide-plan-ppe': {
+      const r = findGatewayLifterRocket(state, 2);
+      if (!r) {
+        showToast('Assemble Kestrel Gateway Lifter (Fairing M) in VAB Presets first.', 'warn');
+        break;
+      }
+      const stIds = Object.keys(state.stations || {});
+      const targetW = stIds.find((id) => !((state.stations[id].modules?.ppe_solar || 0) >= 1)) || stIds[0] || 'earth';
+      ui.planner.rocketId = r.id;
+      ui.planner.missionType = 'station_module';
+      ui.planner.targetWorldId = targetW;
+      ui.planner.stationModuleId = 'st_ppe';
+      ui.planner.cargo = {};
+      ui.planner.crewIds = [];
+      ui.planner.autoFuel = true;
+      selectTab('launch');
+      showToast(`Loaded PPE Solar Truss plan (${WORLDS[targetW].shortName}) on ${r.name}!`, 'good');
+      break;
+    }
+    case 'guide-plan-artemis-dock': {
+      const r = findArtemisDockRocket(state);
+      if (!r) {
+        showToast('Assemble Artemis SLS + Orion or HLS Lander Delivery in VAB Presets first.', 'warn');
+        break;
+      }
+      const stIds = Object.keys(state.stations || {});
+      const targetW = stIds[0] || 'earth';
+      const coMax = r.stack ? getStackCoManifestSize(r.stack) : 0;
+      const needsPpe = state.stations?.[targetW] && !((state.stations[targetW].modules?.ppe_solar || 0) >= 1);
+      ui.planner.rocketId = r.id;
+      ui.planner.missionType = 'dock';
+      ui.planner.targetWorldId = targetW;
+      ui.planner.stationModuleId = (coMax >= 2 && needsPpe) ? 'st_ppe' : '';
+      ui.planner.cargo = {};
+      ui.planner.crewIds = [];
+      ui.planner.autoFuel = true;
+      selectTab('launch');
+      if (ui.planner.stationModuleId === 'st_ppe') {
+        showToast(`Loaded Artemis Dock plan on ${r.name} with Co-Manifested PPE Solar Truss!`, 'good');
+      } else {
+        showToast(`Loaded Artemis Dock plan (${WORLDS[targetW].shortName}) on ${r.name}!`, 'good');
+      }
+      break;
+    }
+    case 'guide-plan-spacedock': {
+      const r = findGatewayLifterRocket(state, 3);
+      if (!r) {
+        showToast('Assemble Super-Heavy Fairing L in VAB Presets first.', 'warn');
+        break;
+      }
+      const stIds = Object.keys(state.stations || {});
+      const targetW = stIds.find((id) => (state.stations[id].modules?.ppe_solar || 0) >= 1 && !((state.stations[id].modules?.drydock || 0) >= 1))
+        || stIds[0]
+        || 'earth';
+      ui.planner.rocketId = r.id;
+      ui.planner.missionType = 'station_module';
+      ui.planner.targetWorldId = targetW;
+      ui.planner.stationModuleId = 'st_drydock';
+      ui.planner.cargo = {};
+      ui.planner.crewIds = [];
+      ui.planner.autoFuel = true;
+      selectTab('launch');
+      showToast(`Loaded Orbital Spacedock plan (${WORLDS[targetW].shortName}) on ${r.name}!`, 'good');
+      break;
+    }
+    case 'guide-plan-mars-recon': {
+      const r = findMarsReconRocket(state);
+      if (!r) {
+        showToast('Assemble Kestrel Gateway Lifter or Scout Lunar Probe in VAB Presets first.', 'warn');
+        break;
+      }
+      const techSet = getTechSet(state);
+      const ev = r.stack ? evaluateModularStack(r.stack, 1.6, null, techSet, 1.0) : null;
+      const canRelay = techSet.has('tech_tracking') && (
+        (ev && ev.fairingSize >= 2 && ev.maxPayload >= 1.6 && ev.totalDv >= WORLDS.mars.orbitDv)
+        || (!r.stack && (ROCKETS[r.typeId]?.maxPayload || 0) >= 1.6)
+      );
+      ui.planner.rocketId = r.id;
+      ui.planner.missionType = 'orbit';
+      ui.planner.targetWorldId = 'mars';
+      ui.planner.satelliteId = canRelay ? 'deepspace_relay' : 'recon_sat';
+      ui.planner.stationModuleId = '';
+      ui.planner.cargo = {};
+      ui.planner.crewIds = [];
+      ui.planner.autoFuel = true;
+      selectTab('launch');
+      showToast(`Loaded Mars ${canRelay ? 'Deep Space Relay' : 'Recon Sat'} plan on ${r.name}!`, 'good');
       break;
     }
     case 'reset-game':
