@@ -41,6 +41,7 @@ import {
   VAB_UPPER_ORDER,
 } from '../data/parts.js';
 import { TECHS, TECH_BRANCHES, TECH_ORDER } from '../data/tech.js';
+import { getMissionTitle, getMissionUnlockLabels, getTutorialGuide, isPresetMissionUnlocked } from '../data/tutorial.js';
 import { TERRAIN_TYPES, WORLDS, WORLD_ORDER, getTransferWindow, isStationLoc, isWorldUnlocked, locLabel, worldIdFromLoc } from '../data/worlds.js';
 import {
   calcLaunchReliability,
@@ -90,9 +91,56 @@ function fmtInvQty(resId, qty) {
   return String(Math.floor(qty));
 }
 
+export function renderTutorialBanner(state, ui) {
+  const guide = getTutorialGuide(state);
+  if (!guide) return '';
+  if (state.tutorial && state.tutorial.minimized) {
+    return `<div class="card guide-bar">
+      <span class="guide-bar-title">🧭 Guide ${guide.step}/${guide.total}: ${esc(guide.title)}</span>
+      <div class="guide-head-actions">
+        <button class="btn sm primary" data-action="tutorial-expand">Show</button>
+        <button class="btn sm" data-action="tutorial-skip">Skip</button>
+      </div>
+    </div>`;
+  }
+  const activeTab = ui ? ui.activeTab : 'launch';
+  const selectedWorld = ui ? ui.selectedWorld : 'earth';
+  let ctaHtml = '';
+  if (guide.cta) {
+    const hideTab = guide.cta.hideOnTargetTab && activeTab === guide.targetTab;
+    const hideExact = guide.cta.hideOnExactMatch && activeTab === guide.targetTab && (!guide.targetWorld || selectedWorld === guide.targetWorld);
+    if (!hideTab && !hideExact) {
+      const dataAttrs = [
+        `data-action="${esc(guide.cta.action)}"`,
+        guide.cta.tab ? `data-tab="${esc(guide.cta.tab)}"` : '',
+        guide.cta.world ? `data-world="${esc(guide.cta.world)}"` : '',
+        guide.cta.warp ? `data-warp="${Number(guide.cta.warp)}"` : '',
+      ].filter(Boolean).join(' ');
+      ctaHtml = `<button class="btn sm primary" ${dataAttrs}>${esc(guide.cta.label)}</button>`;
+    }
+  }
+  return `<div class="card guide-card">
+    <div class="card-header">
+      <span class="tag">🧭 Flight Director · Step ${guide.step}/${guide.total}</span>
+      <div class="guide-head-actions">
+        <button class="btn sm" data-action="tutorial-minimize">Hide</button>
+        <button class="btn sm" data-action="tutorial-skip">Skip</button>
+      </div>
+    </div>
+    <div class="guide-step-title">${esc(guide.title)}</div>
+    <div class="sub">${guide.body}</div>
+    <div class="guide-actions">
+      ${ctaHtml || '<span></span>'}
+      <span class="guide-note">Optional guide — explore freely or skip anytime.</span>
+    </div>
+  </div>`;
+}
+
 export function renderLaunchTab(state, ui) {
   const techSet = getTechSet(state);
   const parts = [];
+  const guideHtml = renderTutorialBanner(state, ui);
+  if (guideHtml) parts.push(guideHtml);
 
   // Active Flights Tracker with 1-tap Live Flight Screen button
   if (state.flights.length > 0) {
@@ -538,29 +586,43 @@ export function renderLaunchTab(state, ui) {
       <button class="btn sm ${vabSub === 'custom' ? 'primary' : ''}" data-action="vab-tab" data-view="custom">🔧 Custom Stack</button>
     </div>
 
-    ${vabSub === 'presets' ? `
-      ${VAB_PRESETS.map((pr) => {
+    ${vabSub === 'presets' ? (() => {
+      const unlockedPresets = [];
+      const lockedPresets = [];
+      for (const pr of VAB_PRESETS) {
+        if (isPresetMissionUnlocked(state, pr.unlockMission)) unlockedPresets.push(pr);
+        else lockedPresets.push({ name: pr.name, desc: pr.desc, unlockMission: pr.unlockMission });
+      }
+      const unlockedAllInOne = [];
+      for (const id of ROCKET_ORDER.filter((x) => !['scout_1', 'falcon_r'].includes(x))) {
+        const r = ROCKETS[id];
+        if (!r || r.buyableOnEarth === false) continue;
+        if (isPresetMissionUnlocked(state, r.unlockMission)) unlockedAllInOne.push({ id, r });
+        else lockedPresets.push({ name: r.name, desc: r.desc, unlockMission: r.unlockMission });
+      }
+      const out = [];
+      for (const pr of unlockedPresets) {
         const pe = evaluateModularStack(pr, 0, null, techSet, 1.0);
         const partsList = [VAB_TOPS[pr.topId], VAB_UPPERS[pr.upperId], VAB_CORES[pr.coreId], VAB_SIDES[pr.sideId]];
         const missTech = partsList.find((p) => p.reqTech && !techSet.has(p.reqTech));
         const missPad = partsList.find((p) => p.reqPadLevel && (state.hq.launch_pad || 1) < p.reqPadLevel);
         const can = !missTech && !missPad && earthFleet < hangarCap && state.credits >= pe.totalCost;
         const lockNote = missTech ? ` · Req ${TECHS[missTech.reqTech].name}` : missPad ? ` · Req Pad Lv.${missPad.reqPadLevel}` : earthFleet >= hangarCap ? ' · Hangar Full' : '';
-        return `<div class="item-line">
+        out.push(`<div class="item-line">
           <div style="min-width:0;">
-            <div><strong>${pr.name}</strong> ${pe.recoverySavings > 0 ? '<span class="tag good">REUSABLE S1</span>' : ''}</div>
-            <div class="sub">${pr.desc} · Δv ${pe.totalDv.toLocaleString()} · TWR ${pe.twr}${lockNote}</div>
+            <div><strong>${esc(pr.name)}</strong> ${pe.recoverySavings > 0 ? '<span class="tag good">REUSABLE S1</span>' : ''}</div>
+            <div class="sub">${esc(pr.desc)} · Δv ${pe.totalDv.toLocaleString()} · TWR ${pe.twr}${lockNote}</div>
           </div>
           <button class="btn sm ${can ? 'primary' : ''}" data-action="assemble-preset" data-id="${esc(pr.id)}" ${can ? '' : 'disabled'}>${fmtMoney(pe.totalCost)}</button>
-        </div>`;
-      }).join('')}
-      ${(state.customBlueprints || []).map((bp) => {
+        </div>`);
+      }
+      for (const bp of (state.customBlueprints || [])) {
         const be = evaluateModularStack(bp, 0, null, techSet, 1.0);
-        if (!be) return '';
+        if (!be) continue;
         const partsList = [VAB_TOPS[bp.topId], VAB_UPPERS[bp.upperId], VAB_CORES[bp.coreId], VAB_SIDES[bp.sideId]];
         const okParts = partsList.every((p) => p && (!p.reqTech || techSet.has(p.reqTech)) && (!p.reqPadLevel || (state.hq.launch_pad || 1) >= p.reqPadLevel));
         const can = okParts && earthFleet < hangarCap && state.credits >= be.totalCost;
-        return `<div class="item-line">
+        out.push(`<div class="item-line">
           <div style="min-width:0;">
             <div><strong>📐 ${esc(bp.name)}</strong></div>
             <div class="sub">Δv ${be.totalDv.toLocaleString()} m/s · TWR ${be.twr} · ${FAIRING_NAMES[be.fairingSize]}</div>
@@ -569,23 +631,38 @@ export function renderLaunchTab(state, ui) {
             <button class="btn sm ${can ? 'primary' : ''}" data-action="assemble-bp" data-id="${esc(bp.id)}" ${can ? '' : 'disabled'}>${fmtMoney(be.totalCost)}</button>
             <button class="btn sm danger" data-action="del-bp" data-id="${esc(bp.id)}">✕</button>
           </div>
-        </div>`;
-      }).join('')}
-      ${ROCKET_ORDER.filter((id) => !['scout_1', 'falcon_r'].includes(id)).map((id) => {
-        const r = ROCKETS[id];
-        if (!r || r.buyableOnEarth === false) return '';
+        </div>`);
+      }
+      for (const { id, r } of unlockedAllInOne) {
         const okTech = !r.reqTech || techSet.has(r.reqTech);
         const okPad = (state.hq.launch_pad || 1) >= r.reqPadLevel;
         const canBuy = okTech && okPad && earthFleet < hangarCap && state.credits >= r.cost;
-        return `<div class="item-line">
+        out.push(`<div class="item-line">
           <div style="min-width:0;">
-            <div><strong>${r.name}</strong> <span class="tag good">ALL-IN-ONE</span></div>
+            <div><strong>${esc(r.name)}</strong> <span class="tag good">ALL-IN-ONE</span></div>
             <div class="sub">${r.maxPayload}t · ${r.crewCap} crew · Isp ${r.isp}${!okTech ? ` · Req ${TECHS[r.reqTech].name}` : !okPad ? ` · Req Pad Lv.${r.reqPadLevel}` : ''}</div>
           </div>
           <button class="btn sm ${canBuy ? 'primary' : ''}" data-action="buy-rocket" data-id="${id}" ${canBuy ? '' : 'disabled'}>${fmtMoney(r.cost)}</button>
-        </div>`;
-      }).join('')}
-    ` : `
+        </div>`);
+      }
+      if (lockedPresets.length > 0) {
+        out.push(`<button type="button" class="locked-presets-toggle" data-action="toggle-locked-presets" aria-expanded="${ui.showLockedPresets ? 'true' : 'false'}">
+          <span>🔒 Upcoming Presets (${lockedPresets.length}) — Unlock via Missions</span>
+          <span>${ui.showLockedPresets ? '▴' : '▾'}</span>
+        </button>`);
+        if (ui.showLockedPresets) {
+          out.push(`<div class="locked-presets-list">${lockedPresets.map((lp) => `
+            <div class="item-line locked-preset">
+              <div style="min-width:0;">
+                <div><strong>🔒 ${esc(lp.name)}</strong></div>
+                <div class="sub">Req Mission: "${esc(getMissionTitle(lp.unlockMission))}"</div>
+              </div>
+            </div>`).join('')}
+          </div>`);
+        }
+      }
+      return out.join('');
+    })() : `
       <div class="vab-planner-box">
         <div class="grid-2" style="gap:6px;">
           <label class="sub">Target Mission
@@ -682,6 +759,8 @@ export function renderBaseTab(state, ui) {
     : worldIdFromLoc(ui.selectedWorld);
   const techSet = getTechSet(state);
   const parts = [];
+  const guideHtml = renderTutorialBanner(state, ui);
+  if (guideHtml) parts.push(guideHtml);
   const stationUnlocked = techSet.has('tech_orbital_stations') || Boolean(state.stations && state.stations[viewWorld]);
 
   // Surface / Orbital Station sub-view toggle
@@ -1045,6 +1124,8 @@ export function renderCrewTab(state, ui) {
   const crewCap = getHqCapacity(state, 'astronaut_center');
   const perks = getAgencyStaffPerks(state);
   const parts = [];
+  const guideHtml = renderTutorialBanner(state, ui);
+  if (guideHtml) parts.push(guideHtml);
 
   // Agency Perks Summary Card (Kerbal-style unlocked features!)
   const perkChips = [];
@@ -1186,12 +1267,16 @@ export function renderCrewTab(state, ui) {
   return parts.join('');
 }
 
-export function renderMissionsTab(state) {
+export function renderMissionsTab(state, ui) {
   const parts = [];
   const techSet = getTechSet(state);
+  const guideHtml = renderTutorialBanner(state, ui);
+  const guideExpanded = Boolean(guideHtml && !(state.tutorial && state.tutorial.minimized));
+  if (guideHtml) parts.push(guideHtml);
 
   const nextMilestone = state.activeContracts.find((c) => !c.repeatable);
-  if (nextMilestone) {
+  if (nextMilestone && !guideExpanded) {
+    const msUnlocks = getMissionUnlockLabels(nextMilestone.id);
     parts.push(`<div class="card checklist">
       <div class="card-header">
         <span class="card-title">📋 Mission Director Next Step</span>
@@ -1199,6 +1284,7 @@ export function renderMissionsTab(state) {
       </div>
       <div><strong>${esc(nextMilestone.title)}</strong></div>
       <div class="sub">${esc(nextMilestone.desc)}</div>
+      ${msUnlocks.length > 0 ? `<div class="row" style="justify-content:flex-start;"><span class="tag">🔓 Unlocks: ${esc(msUnlocks.join(', '))}</span></div>` : ''}
       <div class="row">
         <span class="sub">Reward: <strong class="cyan">${fmtMoney(nextMilestone.rewardCredits)}</strong> + <strong class="green">${nextMilestone.rewardScience} ⚗️</strong></span>
         ${nextMilestone.ready ? `<button class="btn sm good" data-action="claim-contract" data-id="${nextMilestone.id}">Claim Reward!</button>` : ''}
@@ -1208,19 +1294,21 @@ export function renderMissionsTab(state) {
 
   parts.push(`<div class="card">
     <div class="card-header"><span class="card-title">📜 Active Contracts</span></div>
-    ${state.activeContracts.map((c) => `
-      <div class="item-line ${c.ready ? 'ready' : ''}" style="flex-direction:column;align-items:stretch;">
+    ${state.activeContracts.map((c) => {
+      const unlocks = c.repeatable ? [] : getMissionUnlockLabels(c.id);
+      return `<div class="item-line ${c.ready ? 'ready' : ''}" style="flex-direction:column;align-items:stretch;">
         <div class="row">
           <strong>${esc(c.title)}</strong>
           <span class="tag ${c.repeatable ? '' : 'good'}">${c.repeatable ? 'COMMERCIAL' : 'MILESTONE'}</span>
         </div>
         <div class="sub">${esc(c.desc)}</div>
+        ${unlocks.length > 0 ? `<div class="row" style="justify-content:flex-start;"><span class="tag">🔓 Unlocks: ${esc(unlocks.join(', '))}</span></div>` : ''}
         <div class="row">
           <span class="sub">${fmtMoney(c.rewardCredits)} + ${c.rewardScience} ⚗️</span>
           ${c.ready ? `<button class="btn sm good" data-action="claim-contract" data-id="${c.id}">Claim Reward!</button>` : '<span class="sub">In Progress</span>'}
         </div>
-      </div>
-    `).join('')}
+      </div>`;
+    }).join('')}
   </div>`);
 
   parts.push(`<div class="card">
@@ -1253,9 +1341,11 @@ export function renderMissionsTab(state) {
   return parts.join('');
 }
 
-export function renderTechTab(state) {
+export function renderTechTab(state, ui) {
   const parts = [];
   const techSet = getTechSet(state);
+  const guideHtml = renderTutorialBanner(state, ui);
+  if (guideHtml) parts.push(guideHtml);
 
   for (const branch of TECH_BRANCHES) {
     const nodes = TECH_ORDER.filter((id) => TECHS[id].branch === branch.id);
@@ -1280,6 +1370,7 @@ export function renderTechTab(state) {
   const aliveSats = state.satellites.filter((s) => s.lifeRemaining > 0).length;
   const earthLaunchable = state.rockets.some((r) => r.location === 'earth' && r.status === 'ready' && (r.stack || !(ROCKETS[r.typeId]?.isCapsule || ROCKETS[r.typeId]?.isVacuumLander)));
   const grantEligible = state.credits < 15000 && aliveSats === 0 && !earthLaunchable;
+  const guideDoneOrSkipped = Boolean(state.tutorial && (state.tutorial.dismissed || state.tutorial.completed));
   parts.push(`<div class="card">
     <div class="card-header"><span class="card-title">⚙️ Agency Save & Settings</span></div>
     <div class="sub">Auto-saves locally in your browser. Export JSON anytime to back up or move across devices.</div>
@@ -1289,6 +1380,12 @@ export function renderTechTab(state) {
       <button class="btn sm" data-action="import-save">📥 Import JSON</button>
       <button class="btn sm danger" data-action="reset-game">🗑️ New Game</button>
     </div>
+    ${guideDoneOrSkipped
+      ? `<button class="btn sm primary" data-action="tutorial-restart">📖 Replay Guided Tutorial</button>`
+      : `<button class="btn sm" data-action="tutorial-skip">⏭️ Skip Guided Tutorial</button>`}
+    <label class="sub" style="display:flex;align-items:center;gap:6px;">
+      <input type="checkbox" data-action="toggle-unlock-presets" ${state.tutorial && state.tutorial.unlockAllPresets ? 'checked' : ''}> Sandbox: unlock all VAB presets without missions
+    </label>
     <label class="sub" style="display:flex;align-items:center;gap:6px;">
       <input type="checkbox" data-action="toggle-offline" ${state.offlineEnabled ? 'checked' : ''}> Enable gentle offline idle progress
     </label>

@@ -290,6 +290,17 @@ export const VAB_PRESETS = [
     upperId: 'upper_none',
     coreId: 'core_scout',
     sideId: 'side_none',
+    unlockMission: null,
+  },
+  {
+    id: 'preset_scout_lunar',
+    name: 'Scout Lunar Probe',
+    desc: 'Centaur upper stage + twin SRBs for Moon orbit Recon & Relay sats.',
+    topId: 'fairing_s',
+    upperId: 'upper_centaur',
+    coreId: 'core_scout',
+    sideId: 'side_srb',
+    unlockMission: 'ms_first_leo_sat',
   },
   {
     id: 'preset_kestrel_m',
@@ -299,6 +310,7 @@ export const VAB_PRESETS = [
     upperId: 'upper_centaur',
     coreId: 'core_kestrel',
     sideId: 'side_none',
+    unlockMission: 'ms_first_tech',
   },
   {
     id: 'preset_artemis_orion',
@@ -308,6 +320,7 @@ export const VAB_PRESETS = [
     upperId: 'upper_eus',
     coreId: 'core_artemis',
     sideId: 'side_srb',
+    unlockMission: 'ms_lunar_base',
   },
   {
     id: 'preset_artemis_hls',
@@ -317,6 +330,7 @@ export const VAB_PRESETS = [
     upperId: 'upper_centaur',
     coreId: 'core_artemis',
     sideId: 'side_srb',
+    unlockMission: 'ms_lunar_landing',
   },
   {
     id: 'preset_heavy_drydock',
@@ -326,6 +340,7 @@ export const VAB_PRESETS = [
     upperId: 'upper_eus',
     coreId: 'core_superheavy',
     sideId: 'side_liquid',
+    unlockMission: 'ms_orbital_station',
   },
 ];
 

@@ -121,6 +121,13 @@ export function createInitialState() {
       scansByWorld: {},
     },
 
+    tutorial: {
+      dismissed: false,
+      minimized: false,
+      completed: false,
+      unlockAllPresets: false,
+    },
+
     alerts: [],
     uiDirty: true,
     pendingEvents: [],
@@ -547,6 +554,15 @@ export function migrateState(raw) {
   if (!Array.isArray(merged.expeditions)) merged.expeditions = [];
   if (!Array.isArray(merged.activeContracts)) merged.activeContracts = [];
   if (!Array.isArray(merged.completedContractIds)) merged.completedContractIds = [];
+  const rawTut = (raw.tutorial && typeof raw.tutorial === 'object') ? raw.tutorial : null;
+  merged.tutorial = {
+    dismissed: Boolean(rawTut && rawTut.dismissed),
+    minimized: Boolean(rawTut && rawTut.minimized),
+    completed: rawTut
+      ? Boolean(rawTut.completed)
+      : merged.completedContractIds.length >= 5,
+    unlockAllPresets: Boolean(rawTut && rawTut.unlockAllPresets),
+  };
   if (!merged.outposts) merged.outposts = {};
   if (!merged.stations) merged.stations = {};
   if (!merged.activeScans) merged.activeScans = {};

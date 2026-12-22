@@ -25,6 +25,7 @@ import {
   VAB_UPPERS,
 } from '../data/parts.js';
 import { TECHS } from '../data/tech.js';
+import { getMissionTitle, getMissionUnlockLabels, isPresetMissionUnlocked } from '../data/tutorial.js';
 import { WORLDS, isStationLoc, isWorldUnlocked, worldIdFromLoc } from '../data/worlds.js';
 import { calcLaunchReliability, calcPayloadMass, evaluateFlightPlan, evaluateModularStack } from './physics.js';
 import {
@@ -62,6 +63,9 @@ export function buyRocket(state, typeId) {
   const def = ROCKETS[typeId];
   if (!def) return fail(state, 'Unknown rocket type.');
   const techSet = getTechSet(state);
+  if (def.unlockMission && !isPresetMissionUnlocked(state, def.unlockMission)) {
+    return fail(state, `Complete mission "${getMissionTitle(def.unlockMission)}" to unlock ${def.name}.`);
+  }
   if (def.reqTech && !techSet.has(def.reqTech)) return fail(state, `Requires tech: ${TECHS[def.reqTech].name}`);
   if ((state.hq.launch_pad || 1) < def.reqPadLevel) return fail(state, `Requires Launch Complex Lv.${def.reqPadLevel}.`);
   const cap = getHqCapacity(state, 'hangar');
@@ -86,7 +90,10 @@ export function buyRocket(state, typeId) {
   return ok(state, `Assembled ${newRocket.name}!`, 'build');
 }
 
-export function assembleModularRocket(state, { name, topId, upperId, coreId, sideId }) {
+export function assembleModularRocket(state, { name, topId, upperId, coreId, sideId, unlockMission }) {
+  if (unlockMission && !isPresetMissionUnlocked(state, unlockMission)) {
+    return fail(state, `Complete mission "${getMissionTitle(unlockMission)}" to unlock this preset.`);
+  }
   const stack = { topId, upperId: upperId || 'upper_none', coreId, sideId: sideId || 'side_none' };
   const top = VAB_TOPS[stack.topId];
   const upper = VAB_UPPERS[stack.upperId];
@@ -979,7 +986,17 @@ export function claimContract(state, contractId) {
   state.stats.totalCreditsEarned += pay;
   state.science += c.rewardScience;
   state.activeContracts.splice(idx, 1);
-  if (!c.repeatable) state.completedContractIds.push(c.id);
+  if (!c.repeatable) {
+    state.completedContractIds.push(c.id);
+    const unlocked = getMissionUnlockLabels(c.id);
+    if (unlocked.length > 0) {
+      pushEvent(state, {
+        type: 'toast',
+        level: 'good',
+        message: `🚀 VAB Preset Unlocked: ${unlocked.join(', ')}!`,
+      });
+    }
+  }
   seedInitialContracts(state);
   return ok(state, `Claimed $${pay.toLocaleString()} + ${c.rewardScience} ⚗️!`, 'fanfare');
 }

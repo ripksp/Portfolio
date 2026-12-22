@@ -1,6 +1,7 @@
 // Main application controller, realistic time-warp heartbeat & event delegation
 import { ROCKETS } from '../data/catalog.js';
 import { VAB_PRESETS } from '../data/parts.js';
+import { findCrewedEarthRocket, findLunarReconRocket, getTutorialGuide } from '../data/tutorial.js';
 import { WORLDS, WORLD_ORDER, isWorldUnlocked, worldIdFromLoc } from '../data/worlds.js';
 import {
   assembleModularRocket,
@@ -70,6 +71,7 @@ const ui = {
   focusedFacility: null,
   lastWorldBeforeFlight: 'earth',
   vabTab: 'presets',
+  showLockedPresets: false,
   vab: {
     name: '',
     targetKey: 'moon_orbit',
@@ -149,6 +151,24 @@ const canvasView = new CanvasView(document.getElementById('game-canvas'), (meta)
     selectTab(meta.tab);
   }
 });
+
+function syncAppViewportHeight() {
+  const ae = document.activeElement;
+  const editing = ae && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName);
+  const vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  const h = editing ? window.innerHeight : Math.min(window.innerHeight, vvH);
+  if (h > 200) {
+    document.documentElement.style.setProperty('--app-h', `${Math.floor(h)}px`);
+  }
+  canvasView.resize();
+}
+
+syncAppViewportHeight();
+window.addEventListener('resize', syncAppViewportHeight);
+window.addEventListener('orientationchange', () => setTimeout(syncAppViewportHeight, 120));
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncAppViewportHeight);
+}
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -309,6 +329,19 @@ function renderVabPreview() {
   ctx.drawImage(sp, Math.floor((c.width - 72) / 2), 18, 72, 144);
 }
 
+function syncTutorialTabHighlight() {
+  const guide = getTutorialGuide(state);
+  if (!guide && state.tutorial && !state.tutorial.dismissed && !state.tutorial.completed) {
+    state.tutorial.completed = true;
+    saveGame(state);
+    showToast('🎓 Flight School Complete! New rocket presets will continue unlocking via Missions.', 'good');
+  }
+  const showDot = Boolean(guide && (!state.tutorial || !state.tutorial.minimized) && ui.activeTab !== guide.targetTab);
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.classList.toggle('guide-target', showDot && btn.dataset.tab === guide.targetTab);
+  });
+}
+
 function renderActiveTab(preserveScroll = true) {
   const prevScroll = preserveScroll ? elTabContent.scrollTop : 0;
   let html = '';
@@ -316,11 +349,12 @@ function renderActiveTab(preserveScroll = true) {
     case 'launch': html = renderLaunchTab(state, ui); break;
     case 'base': html = renderBaseTab(state, ui); break;
     case 'crew': html = renderCrewTab(state, ui); break;
-    case 'missions': html = renderMissionsTab(state); break;
-    case 'tech': html = renderTechTab(state); break;
+    case 'missions': html = renderMissionsTab(state, ui); break;
+    case 'tech': html = renderTechTab(state, ui); break;
   }
   elTabContent.innerHTML = html;
   elTabContent.scrollTop = prevScroll;
+  syncTutorialTabHighlight();
   if (ui.activeTab === 'launch' && ui.vabTab === 'custom') {
     renderVabPreview();
   }
@@ -385,6 +419,7 @@ function updateHud() {
     if (etaEl) etaEl.textContent = `ETA ${eta}`;
   }
   renderActiveFlightsBar();
+  syncTutorialTabHighlight();
 }
 
 document.querySelectorAll('.warp-btn').forEach((btn) => {
@@ -729,6 +764,85 @@ elTabContent.addEventListener('click', (e) => {
         }
       };
       break;
+    case 'toggle-locked-presets':
+      ui.showLockedPresets = !ui.showLockedPresets;
+      state.uiDirty = true;
+      break;
+    case 'tutorial-minimize':
+      if (!state.tutorial) state.tutorial = { dismissed: false, minimized: false, completed: false, unlockAllPresets: false };
+      state.tutorial.minimized = true;
+      saveGame(state);
+      state.uiDirty = true;
+      break;
+    case 'tutorial-expand':
+      if (!state.tutorial) state.tutorial = { dismissed: false, minimized: false, completed: false, unlockAllPresets: false };
+      state.tutorial.minimized = false;
+      saveGame(state);
+      state.uiDirty = true;
+      break;
+    case 'tutorial-skip':
+      if (!state.tutorial) state.tutorial = { dismissed: false, minimized: false, completed: false, unlockAllPresets: false };
+      state.tutorial.dismissed = true;
+      saveGame(state);
+      state.uiDirty = true;
+      showToast('Guide hidden. Replay anytime in Tech → Settings.', 'info');
+      break;
+    case 'tutorial-restart':
+      if (!state.tutorial) state.tutorial = { dismissed: false, minimized: false, completed: false, unlockAllPresets: false };
+      state.tutorial.dismissed = false;
+      state.tutorial.minimized = false;
+      state.tutorial.completed = false;
+      saveGame(state);
+      state.uiDirty = true;
+      showToast('Mission Director Guide enabled!', 'good');
+      break;
+    case 'guide-goto':
+      if (btn.dataset.world) {
+        ui.baseSubView = 'surface';
+        selectWorld(btn.dataset.world);
+      }
+      if (btn.dataset.tab) selectTab(btn.dataset.tab);
+      break;
+    case 'guide-warp':
+      state.timeWarp = Number(btn.dataset.warp) || 3600;
+      audio.play('click');
+      updateHud();
+      break;
+    case 'guide-plan-lunar-recon': {
+      const r = findLunarReconRocket(state);
+      if (!r) {
+        showToast('Assemble Scout Lunar Probe (or Kestrel Lifter) in VAB Presets first.', 'warn');
+        break;
+      }
+      ui.planner.rocketId = r.id;
+      ui.planner.missionType = 'orbit';
+      ui.planner.targetWorldId = 'moon';
+      ui.planner.satelliteId = 'recon_sat';
+      ui.planner.stationModuleId = '';
+      ui.planner.cargo = {};
+      ui.planner.crewIds = [];
+      ui.planner.autoFuel = true;
+      selectTab('launch');
+      showToast(`Loaded Lunar Recon plan on ${r.name}!`, 'good');
+      break;
+    }
+    case 'guide-plan-lunar-landing': {
+      const r = findCrewedEarthRocket(state);
+      if (!r) {
+        showToast('Assemble Selene Crew Lander in VAB Presets first.', 'warn');
+        break;
+      }
+      ui.planner.rocketId = r.id;
+      ui.planner.missionType = 'land';
+      ui.planner.targetWorldId = 'moon';
+      ui.planner.stationModuleId = '';
+      ui.planner.cargo = {};
+      ui.planner.crewIds = [];
+      ui.planner.autoFuel = true;
+      selectTab('launch');
+      showToast(`Loaded Moon Landing plan on ${r.name}! Pick crew & starter cargo.`, 'good');
+      break;
+    }
     case 'reset-game':
       showModal(`<h3>Start New Agency?</h3>
         <div class="sub">This resets your current local save. Export JSON first if you want a backup.</div>
@@ -748,6 +862,7 @@ elTabContent.addEventListener('click', (e) => {
         ui.focusedFacility = null;
         ui.selectedWorld = 'earth';
         ui.baseSubView = 'surface';
+        ui.showLockedPresets = false;
         syncCanvasView();
         elModalBackdrop.hidden = true;
         renderWorldStrip();
@@ -822,6 +937,13 @@ elTabContent.addEventListener('change', (e) => {
   } else if (el.dataset.action === 'toggle-autopause') {
     state.autoPauseEvents = el.checked;
     saveGame(state);
+  } else if (el.dataset.action === 'toggle-unlock-presets') {
+    if (!state.tutorial) state.tutorial = { dismissed: false, minimized: false, completed: false, unlockAllPresets: false };
+    state.tutorial.unlockAllPresets = el.checked;
+    saveGame(state);
+    state.uiDirty = true;
+    renderActiveTab(true);
+    state.uiDirty = false;
   }
 });
 

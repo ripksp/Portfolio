@@ -184,6 +184,7 @@ export const ROCKETS = {
     refurbDays: 2.0,
     reqPadLevel: 1,
     reqTech: 'tech_crew_lander',
+    unlockMission: 'ms_lunar_recon',
     desc: 'Crew-rated reusable lander for Lunar & orbital station missions.',
   },
   ares_heavy: {
@@ -200,6 +201,7 @@ export const ROCKETS = {
     refurbDays: 3.5,
     reqPadLevel: 2,
     reqTech: 'tech_heavy_ship',
+    unlockMission: 'ms_orbital_station',
     desc: 'Fully reusable interplanetary vessel built for Mars and beyond.',
   },
   titan_freighter: {
@@ -216,6 +218,7 @@ export const ROCKETS = {
     refurbDays: 4.5,
     reqPadLevel: 2,
     reqTech: 'tech_freighter',
+    unlockMission: 'ms_mars_recon',
     desc: 'Massive bulk hauler designed for automated ore export routes.',
   },
   // Persistent v3 Artemis capsules, reusable surface landers & Orbital Shipyard vacuum ships
