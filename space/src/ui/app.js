@@ -9,10 +9,11 @@ import {
   findMarsReconRocket,
   getTutorialGuide,
 } from '../data/tutorial.js';
-import { WORLDS, WORLD_ORDER, isWorldUnlocked, worldIdFromLoc } from '../data/worlds.js';
+import { WORLDS, WORLD_ORDER, isStationLoc, isWorldUnlocked, worldIdFromLoc } from '../data/worlds.js';
 import {
   assembleModularRocket,
   assignAstronautJob,
+  batchRocketCargo,
   buildOrUpgradeSlotModule,
   buildShipyardVessel,
   buyMarketItem,
@@ -22,10 +23,12 @@ import {
   configureAutoRoute,
   deleteCustomBlueprint,
   demolishSlotModule,
+  fieldRefuelRocket,
   hireAstronaut,
   launchRocket,
   queueCraft,
   refuelRocketAtPad,
+  refuelRocketForTrip,
   refreshRecruitPoolAction,
   refurbishRocket,
   retireRocket,
@@ -35,8 +38,11 @@ import {
   setSlotMineResource,
   startExpedition,
   startOrbitalScan,
+  toggleRocketCrew,
   trainAstronaut,
+  transferRocketCargo,
   transferStationFuel,
+  unloadRocketFuel,
   unlockTech,
   upgradeHqFacility,
   upgradeStationModule,
@@ -60,11 +66,13 @@ import { audio } from '../render/audio.js';
 import { CanvasView } from '../render/canvasView.js';
 import { getModularStackSprite } from '../render/sprites.js';
 import {
+  loadRocketPlanSnapshot,
   renderBaseTab,
   renderCrewTab,
   renderLaunchTab,
   renderMissionsTab,
   renderTechTab,
+  saveRocketPlanSnapshot,
 } from './tabs.js';
 
 const { state, isNew } = loadGame();
@@ -74,6 +82,9 @@ const ui = {
   activeTab: 'launch',
   selectedWorld: 'earth', // worldId | 'flight' | 'map'
   baseSubView: 'surface', // 'surface' | 'station'
+  launchScope: 'earth',   // 'earth' | worldId | 'station:<worldId>' | 'all'
+  shipBayCollapsed: false,
+  shipPlans: {},
   selectedSlot: 3,
   focusedFacility: null,
   lastWorldBeforeFlight: 'earth',
@@ -121,11 +132,41 @@ const elModalCard = document.getElementById('modal-card');
 const elViewportPane = document.getElementById('viewport-pane');
 const elBtnMute = document.getElementById('btn-mute');
 
+function selectShipInUi(rocketId) {
+  const r = state.rockets.find((x) => x.id === rocketId);
+  if (!r) return;
+  if (ui.planner.rocketId && ui.planner.rocketId !== r.id) {
+    saveRocketPlanSnapshot(ui);
+  }
+  loadRocketPlanSnapshot(state, ui, r);
+  canvasView.setSelectedRocket(r.id);
+}
+
 const canvasView = new CanvasView(document.getElementById('game-canvas'), (meta) => {
   if (meta.selectRocketId) {
-    ui.planner.rocketId = meta.selectRocketId;
-    ui.planner.stationModuleId = '';
-    selectTab('launch');
+    const r = state.rockets.find((x) => x.id === meta.selectRocketId);
+    selectShipInUi(meta.selectRocketId);
+    ui.shipBayCollapsed = false;
+    if (r) {
+      ui.launchScope = r.location;
+      if (r.location === 'earth') {
+        selectTab('launch');
+      } else if (isStationLoc(r.location)) {
+        ui.baseSubView = 'station';
+        if (ui.activeTab !== 'launch') selectTab('base');
+        else { syncCanvasView(); state.uiDirty = true; renderActiveTab(true); }
+      } else {
+        ui.baseSubView = 'surface';
+        if (ui.activeTab !== 'launch') selectTab('base');
+        else { syncCanvasView(); state.uiDirty = true; renderActiveTab(true); }
+      }
+      setTimeout(() => {
+        const bay = document.getElementById('ship-bay-card');
+        if (bay) bay.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 30);
+    } else {
+      selectTab('launch');
+    }
   } else if (meta.flightId) {
     if (ui.selectedWorld !== 'flight' && ui.selectedWorld !== 'map') ui.lastWorldBeforeFlight = ui.selectedWorld;
     state.trackedFlightId = meta.flightId;
@@ -232,6 +273,7 @@ function syncCanvasView() {
     canvasView.setView(ui.selectedWorld);
   }
   canvasView.setSelectedSlot(ui.selectedSlot);
+  canvasView.setSelectedRocket(ui.planner.rocketId);
 }
 
 function selectWorld(worldId) {
@@ -241,9 +283,21 @@ function selectWorld(worldId) {
   }
   ui.selectedWorld = worldId;
   if (worldId === 'map' || worldId === 'flight') {
-    // preserve baseSubView for next world tap
-  } else if (!state.stations || !state.stations[worldId]) {
-    ui.baseSubView = 'surface';
+    // preserve baseSubView & launchScope for next world tap
+  } else {
+    if (!state.stations || !state.stations[worldId]) {
+      ui.baseSubView = 'surface';
+    }
+    const targetScope = (ui.baseSubView === 'station' && state.stations && state.stations[worldId])
+      ? `station:${worldId}`
+      : worldId;
+    ui.launchScope = targetScope;
+    const curShip = state.rockets.find((r) => r.id === ui.planner.rocketId && r.status !== 'flying');
+    if (!curShip || curShip.location !== targetScope) {
+      const localShip = state.rockets.find((r) => r.location === targetScope && r.status === 'ready')
+        || state.rockets.find((r) => r.location === targetScope && r.status !== 'flying');
+      if (localShip) selectShipInUi(localShip.id);
+    }
   }
   const badgeWorld = (worldId === 'map' || worldId === 'flight') ? (ui.lastWorldBeforeFlight || 'earth') : worldId;
   const scopeIcon = (WORLDS[badgeWorld] && WORLDS[badgeWorld].icon) || '🌍';
@@ -526,21 +580,80 @@ elTabContent.addEventListener('click', (e) => {
       state.trackedFlightId = btn.dataset.id;
       selectWorld('flight');
       break;
-    case 'buy-rocket':
-      buyRocket(state, btn.dataset.id);
+    case 'select-ship': {
+      selectShipInUi(btn.dataset.id);
+      const r = state.rockets.find((x) => x.id === btn.dataset.id);
+      if (r && ui.launchScope !== 'all') ui.launchScope = r.location;
+      ui.shipBayCollapsed = false;
+      state.uiDirty = true;
       break;
+    }
+    case 'toggle-ship-bay-collapse':
+      ui.shipBayCollapsed = !ui.shipBayCollapsed;
+      state.uiDirty = true;
+      break;
+    case 'launch-scope': {
+      const scope = btn.dataset.scope || 'earth';
+      ui.launchScope = scope;
+      if (scope !== 'all') {
+        const wId = worldIdFromLoc(scope);
+        ui.baseSubView = isStationLoc(scope) ? 'station' : 'surface';
+        if (WORLDS[wId] && ui.selectedWorld !== wId) {
+          ui.selectedWorld = wId;
+          ui.lastWorldBeforeFlight = wId;
+          const scopeIcon = WORLDS[wId].icon || '🌍';
+          document.querySelectorAll('[data-scope-badge]').forEach((el) => { el.textContent = scopeIcon; });
+        }
+        const shipHere = state.rockets.find((r) => r.location === scope && r.status === 'ready')
+          || state.rockets.find((r) => r.location === scope && r.status !== 'flying');
+        if (shipHere) selectShipInUi(shipHere.id);
+        syncCanvasView();
+      }
+      state.uiDirty = true;
+      break;
+    }
+    case 'open-earth-vab':
+      ui.baseSubView = 'surface';
+      selectWorld('earth');
+      ui.launchScope = 'earth';
+      selectTab('launch');
+      break;
+    case 'open-local-shipyard': {
+      const wId = btn.dataset.world || 'earth';
+      ui.baseSubView = 'station';
+      selectWorld(wId);
+      selectTab('base');
+      break;
+    }
+    case 'quick-dest':
+      ui.planner.missionType = btn.dataset.mission;
+      ui.planner.targetWorldId = btn.dataset.world;
+      ui.planner.stationModuleId = '';
+      saveRocketPlanSnapshot(ui);
+      state.uiDirty = true;
+      break;
+    case 'buy-rocket': {
+      const prev = state.rockets.length;
+      buyRocket(state, btn.dataset.id);
+      if (state.rockets.length > prev) selectShipInUi(state.rockets[state.rockets.length - 1].id);
+      break;
+    }
     case 'refurb-rocket':
       refurbishRocket(state, btn.dataset.id);
       break;
     case 'retire-rocket':
-      if (ui.planner.rocketId === btn.dataset.id) ui.planner.cargo = {};
+      if (ui.shipPlans) delete ui.shipPlans[btn.dataset.id];
       retireRocket(state, btn.dataset.id);
       break;
     case 'go-earth':
       selectWorld('earth');
       break;
+    case 'ship-fuel-trip':
+      refuelRocketForTrip(state, btn.dataset.rocket || ui.planner.rocketId, Number(btn.dataset.fuel));
+      break;
+    case 'ship-fuel-max':
     case 'refuel-max': {
-      const r = state.rockets.find((x) => x.id === btn.dataset.id);
+      const r = state.rockets.find((x) => x.id === (btn.dataset.rocket || btn.dataset.id));
       if (r) {
         const stEval = r.stack ? evaluateModularStack(r.stack, 0, null, getTechSet(state), 1.0) : null;
         const maxF = stEval ? stEval.maxFuelUnits : (ROCKETS[r.typeId] ? ROCKETS[r.typeId].maxFuelUnits : 0);
@@ -548,73 +661,61 @@ elTabContent.addEventListener('click', (e) => {
       }
       break;
     }
-    case 'toggle-crew': {
-      const id = btn.dataset.id;
-      const idx = ui.planner.crewIds.indexOf(id);
-      if (idx >= 0) ui.planner.crewIds.splice(idx, 1);
-      else ui.planner.crewIds.push(id);
-      state.uiDirty = true;
+    case 'ship-fuel-unload':
+      unloadRocketFuel(state, btn.dataset.rocket || ui.planner.rocketId);
+      break;
+    case 'ship-field-refuel': {
+      const rawF = btn.dataset.fuel;
+      const targetF = (rawF !== undefined && rawF !== '') ? Number(rawF) : null;
+      fieldRefuelRocket(state, btn.dataset.rocket || ui.planner.rocketId, targetF);
       break;
     }
-    case 'cargo-adj': {
-      const resId = btn.dataset.res;
-      const delta = Number(btn.dataset.delta);
-      const r = state.rockets.find((x) => x.id === ui.planner.rocketId);
-      const loc = r ? r.location : 'earth';
-      const wId = worldIdFromLoc(loc);
-      const srcInv = loc === 'earth' ? state.earthInventory : (loc.startsWith('station:') ? state.stations[wId]?.inventory : state.outposts[loc]?.inventory) || {};
-      const maxAvail = (resId === 'fuel' && loc.startsWith('station:'))
-        ? Math.floor(state.stations[wId]?.fuel || 0)
-        : Math.floor(srcInv[resId] || 0);
-      const next = Math.max(0, Math.min(maxAvail, (ui.planner.cargo[resId] || 0) + delta));
-      if (next === 0) delete ui.planner.cargo[resId];
-      else ui.planner.cargo[resId] = next;
-      state.uiDirty = true;
+    case 'ship-crew-toggle':
+    case 'toggle-crew':
+      toggleRocketCrew(state, btn.dataset.rocket || ui.planner.rocketId, btn.dataset.id);
       break;
-    }
+    case 'ship-cargo-adj':
+    case 'cargo-adj':
+      transferRocketCargo(state, btn.dataset.rocket || ui.planner.rocketId, btn.dataset.res, Number(btn.dataset.delta));
+      break;
+    case 'ship-cargo-batch':
+      batchRocketCargo(state, btn.dataset.rocket || ui.planner.rocketId, btn.dataset.mode, {
+        resourceId: btn.dataset.res || null,
+        missionType: ui.planner.missionType,
+        targetWorldId: ui.planner.targetWorldId,
+      });
+      break;
     case 'clear-cargo':
-      ui.planner.cargo = {};
-      state.uiDirty = true;
+      batchRocketCargo(state, ui.planner.rocketId, 'unload_all');
       break;
-    case 'preset-starter': {
-      const kit = Math.min(3, Math.floor(state.earthInventory.module_kit || 0));
-      const ls = Math.min(6, Math.floor(state.earthInventory.life_support || 0));
-      const st = Math.min(2, Math.floor(state.earthInventory.steel || 0));
-      const cargo = {};
-      if (kit > 0) cargo.module_kit = kit;
-      if (ls > 0) cargo.life_support = ls;
-      if (st > 0) cargo.steel = st;
-      ui.planner.cargo = cargo;
-      state.uiDirty = true;
-      showToast('Loaded Outpost Starter cargo (kits, life support & steel).', 'info');
+    case 'preset-starter':
+      batchRocketCargo(state, ui.planner.rocketId, 'starter', {
+        missionType: ui.planner.missionType,
+        targetWorldId: ui.planner.targetWorldId,
+      });
       break;
-    }
-    case 'preset-samples': {
-      const r = state.rockets.find((x) => x.id === ui.planner.rocketId);
-      const loc = r ? r.location : 'earth';
-      const wId = worldIdFromLoc(loc);
-      const srcInv = loc.startsWith('station:') ? state.stations[wId]?.inventory : state.outposts[loc]?.inventory;
-      if (srcInv && (srcInv.science_sample || 0) >= 1) {
-        ui.planner.cargo.science_sample = Math.floor(srcInv.science_sample);
-        state.uiDirty = true;
-        showToast(`Loaded ${ui.planner.cargo.science_sample} Science Sample(s)!`, 'info');
-      } else {
-        showToast('No Science Samples in storage here.', 'warn');
-      }
+    case 'preset-samples':
+      batchRocketCargo(state, ui.planner.rocketId, 'samples', {
+        missionType: ui.planner.missionType,
+        targetWorldId: ui.planner.targetWorldId,
+      });
       break;
-    }
     case 'vab-tab':
       ui.vabTab = btn.dataset.view;
       state.uiDirty = true;
       break;
     case 'assemble-preset': {
       const pr = VAB_PRESETS.find((p) => p.id === btn.dataset.id);
+      const prev = state.rockets.length;
       if (pr) assembleModularRocket(state, pr);
+      if (state.rockets.length > prev) selectShipInUi(state.rockets[state.rockets.length - 1].id);
       break;
     }
     case 'assemble-bp': {
       const bp = (state.customBlueprints || []).find((b) => b.id === btn.dataset.id);
+      const prev = state.rockets.length;
       if (bp) assembleModularRocket(state, bp);
+      if (state.rockets.length > prev) selectShipInUi(state.rockets[state.rockets.length - 1].id);
       break;
     }
     case 'save-bp': {
@@ -629,27 +730,41 @@ elTabContent.addEventListener('click', (e) => {
     case 'assemble-custom': {
       const nameInput = document.getElementById('vab-bp-name');
       ui.vab.name = nameInput ? nameInput.value : '';
+      const prev = state.rockets.length;
       assembleModularRocket(state, ui.vab);
+      if (state.rockets.length > prev) selectShipInUi(state.rockets[state.rockets.length - 1].id);
       break;
     }
-    case 'build-shipyard':
+    case 'build-shipyard': {
+      const prev = state.rockets.length;
       buildShipyardVessel(state, btn.dataset.world, btn.dataset.id);
+      if (state.rockets.length > prev) {
+        ui.shipBayCollapsed = false;
+        selectShipInUi(state.rockets[state.rockets.length - 1].id);
+      }
       break;
+    }
     case 'plan-station-module': {
       const lifter = findGatewayLifterRocket(state, 2);
-      if (lifter) ui.planner.rocketId = lifter.id;
+      if (lifter) {
+        selectShipInUi(lifter.id);
+        ui.launchScope = lifter.location;
+      } else {
+        ui.launchScope = 'earth';
+      }
       ui.planner.missionType = 'station_module';
       ui.planner.targetWorldId = btn.dataset.world;
       ui.planner.stationModuleId = state.stations[btn.dataset.world] ? 'st_ppe' : 'st_core';
-      ui.planner.cargo = {};
-      ui.planner.crewIds = [];
       ui.planner.autoFuel = true;
+      saveRocketPlanSnapshot(ui);
       selectTab('launch');
       break;
     }
     case 'launch': {
-      const res = launchRocket(state, ui.planner);
+      const launchedId = ui.planner.rocketId;
+      const res = launchRocket(state, { ...ui.planner, cargo: {}, crewIds: [] });
       if (res.ok) {
+        if (ui.shipPlans && launchedId) delete ui.shipPlans[launchedId];
         ui.planner.cargo = {};
         ui.planner.crewIds = [];
         ui.planner.stationModuleId = '';
@@ -657,11 +772,16 @@ elTabContent.addEventListener('click', (e) => {
       }
       break;
     }
-    case 'base-subview':
+    case 'base-subview': {
       ui.baseSubView = btn.dataset.view;
+      const curW = (ui.selectedWorld !== 'map' && ui.selectedWorld !== 'flight') ? worldIdFromLoc(ui.selectedWorld) : 'earth';
+      ui.launchScope = (ui.baseSubView === 'station' && state.stations && state.stations[curW]) ? `station:${curW}` : curW;
+      const shipAtView = state.rockets.find((r) => r.location === ui.launchScope && r.status !== 'flying');
+      if (shipAtView) selectShipInUi(shipAtView.id);
       syncCanvasView();
       state.uiDirty = true;
       break;
+    }
     case 'select-slot':
       ui.selectedSlot = Number(btn.dataset.slot);
       canvasView.setSelectedSlot(ui.selectedSlot);
@@ -684,21 +804,29 @@ elTabContent.addEventListener('click', (e) => {
       break;
     case 'plan-station-core': {
       const lifter = findGatewayLifterRocket(state, 2);
-      if (lifter) ui.planner.rocketId = lifter.id;
+      if (lifter) {
+        selectShipInUi(lifter.id);
+        ui.launchScope = lifter.location;
+      } else {
+        ui.launchScope = 'earth';
+      }
       ui.planner.missionType = 'station_module';
       ui.planner.targetWorldId = btn.dataset.id;
       ui.planner.stationModuleId = 'st_core';
-      ui.planner.cargo = {};
-      ui.planner.crewIds = [];
       ui.planner.autoFuel = true;
+      saveRocketPlanSnapshot(ui);
       selectTab('launch');
       break;
     }
-    case 'plan-from-rocket':
-      ui.planner.rocketId = btn.dataset.id;
+    case 'plan-from-rocket': {
+      selectShipInUi(btn.dataset.id);
+      const r = state.rockets.find((x) => x.id === btn.dataset.id);
+      if (r) ui.launchScope = r.location;
       ui.planner.stationModuleId = '';
+      saveRocketPlanSnapshot(ui);
       selectTab('launch');
       break;
+    }
     case 'upgrade-hq':
       upgradeHqFacility(state, btn.dataset.id);
       break;
@@ -711,11 +839,20 @@ elTabContent.addEventListener('click', (e) => {
     case 'sell-all':
       sellAllExports(state);
       break;
-    case 'plan-to-world':
+    case 'plan-to-world': {
+      const lander = findCrewedEarthRocket(state) || state.rockets.find((r) => r.location === 'earth' && r.status === 'ready');
+      if (lander) {
+        selectShipInUi(lander.id);
+        ui.launchScope = lander.location;
+      } else {
+        ui.launchScope = 'earth';
+      }
       ui.planner.missionType = 'land';
       ui.planner.targetWorldId = btn.dataset.id;
+      saveRocketPlanSnapshot(ui);
       selectTab('launch');
       break;
+    }
     case 'craft':
       queueCraft(state, btn.dataset.world, btn.dataset.id);
       break;
@@ -771,11 +908,13 @@ elTabContent.addEventListener('click', (e) => {
           const imported = importSaveJson(document.getElementById('import-json-input').value);
           Object.assign(state, imported);
           audio.setMuted(state.muted);
+          ui.shipPlans = {};
           ui.planner.rocketId = state.rockets[0]?.id || null;
           ui.planner.cargo = {};
           ui.planner.crewIds = [];
           ui.planner.stationModuleId = '';
           ui.selectedWorld = 'earth';
+          ui.launchScope = 'earth';
           ui.baseSubView = 'surface';
           syncCanvasView();
           elModalBackdrop.hidden = true;
@@ -838,14 +977,14 @@ elTabContent.addEventListener('click', (e) => {
         showToast('Assemble Scout Lunar Probe (or Kestrel Lifter) in VAB Presets first.', 'warn');
         break;
       }
-      ui.planner.rocketId = r.id;
+      selectShipInUi(r.id);
+      ui.launchScope = r.location;
       ui.planner.missionType = 'orbit';
       ui.planner.targetWorldId = 'moon';
       ui.planner.satelliteId = 'recon_sat';
       ui.planner.stationModuleId = '';
-      ui.planner.cargo = {};
-      ui.planner.crewIds = [];
       ui.planner.autoFuel = true;
+      saveRocketPlanSnapshot(ui);
       selectTab('launch');
       showToast(`Loaded Lunar Recon plan on ${r.name}!`, 'good');
       break;
@@ -856,13 +995,13 @@ elTabContent.addEventListener('click', (e) => {
         showToast('Assemble Selene Crew Lander in VAB Presets first.', 'warn');
         break;
       }
-      ui.planner.rocketId = r.id;
+      selectShipInUi(r.id);
+      ui.launchScope = r.location;
       ui.planner.missionType = 'land';
       ui.planner.targetWorldId = 'moon';
       ui.planner.stationModuleId = '';
-      ui.planner.cargo = {};
-      ui.planner.crewIds = [];
       ui.planner.autoFuel = true;
+      saveRocketPlanSnapshot(ui);
       selectTab('launch');
       showToast(`Loaded Moon Landing plan on ${r.name}! Pick crew & starter cargo.`, 'good');
       break;
@@ -889,13 +1028,13 @@ elTabContent.addEventListener('click', (e) => {
         break;
       }
       const targetW = (!state.stations?.moon && state.outposts?.moon) ? 'moon' : (!state.stations?.earth ? 'earth' : 'moon');
-      ui.planner.rocketId = r.id;
+      selectShipInUi(r.id);
+      ui.launchScope = r.location;
       ui.planner.missionType = 'station_module';
       ui.planner.targetWorldId = targetW;
       ui.planner.stationModuleId = 'st_core';
-      ui.planner.cargo = {};
-      ui.planner.crewIds = [];
       ui.planner.autoFuel = true;
+      saveRocketPlanSnapshot(ui);
       selectTab('launch');
       showToast(`Loaded Gateway Core plan (${WORLDS[targetW].shortName}) on ${r.name}!`, 'good');
       break;
@@ -908,13 +1047,13 @@ elTabContent.addEventListener('click', (e) => {
       }
       const stIds = Object.keys(state.stations || {});
       const targetW = stIds.find((id) => !((state.stations[id].modules?.ppe_solar || 0) >= 1)) || stIds[0] || 'earth';
-      ui.planner.rocketId = r.id;
+      selectShipInUi(r.id);
+      ui.launchScope = r.location;
       ui.planner.missionType = 'station_module';
       ui.planner.targetWorldId = targetW;
       ui.planner.stationModuleId = 'st_ppe';
-      ui.planner.cargo = {};
-      ui.planner.crewIds = [];
       ui.planner.autoFuel = true;
+      saveRocketPlanSnapshot(ui);
       selectTab('launch');
       showToast(`Loaded PPE Solar Truss plan (${WORLDS[targetW].shortName}) on ${r.name}!`, 'good');
       break;
@@ -929,13 +1068,13 @@ elTabContent.addEventListener('click', (e) => {
       const targetW = stIds[0] || 'earth';
       const coMax = r.stack ? getStackCoManifestSize(r.stack) : 0;
       const needsPpe = state.stations?.[targetW] && !((state.stations[targetW].modules?.ppe_solar || 0) >= 1);
-      ui.planner.rocketId = r.id;
+      selectShipInUi(r.id);
+      ui.launchScope = r.location;
       ui.planner.missionType = 'dock';
       ui.planner.targetWorldId = targetW;
       ui.planner.stationModuleId = (coMax >= 2 && needsPpe) ? 'st_ppe' : '';
-      ui.planner.cargo = {};
-      ui.planner.crewIds = [];
       ui.planner.autoFuel = true;
+      saveRocketPlanSnapshot(ui);
       selectTab('launch');
       if (ui.planner.stationModuleId === 'st_ppe') {
         showToast(`Loaded Artemis Dock plan on ${r.name} with Co-Manifested PPE Solar Truss!`, 'good');
@@ -954,13 +1093,13 @@ elTabContent.addEventListener('click', (e) => {
       const targetW = stIds.find((id) => (state.stations[id].modules?.ppe_solar || 0) >= 1 && !((state.stations[id].modules?.drydock || 0) >= 1))
         || stIds[0]
         || 'earth';
-      ui.planner.rocketId = r.id;
+      selectShipInUi(r.id);
+      ui.launchScope = r.location;
       ui.planner.missionType = 'station_module';
       ui.planner.targetWorldId = targetW;
       ui.planner.stationModuleId = 'st_drydock';
-      ui.planner.cargo = {};
-      ui.planner.crewIds = [];
       ui.planner.autoFuel = true;
+      saveRocketPlanSnapshot(ui);
       selectTab('launch');
       showToast(`Loaded Orbital Spacedock plan (${WORLDS[targetW].shortName}) on ${r.name}!`, 'good');
       break;
@@ -977,14 +1116,14 @@ elTabContent.addEventListener('click', (e) => {
         (ev && ev.fairingSize >= 2 && ev.maxPayload >= 1.6 && ev.totalDv >= WORLDS.mars.orbitDv)
         || (!r.stack && (ROCKETS[r.typeId]?.maxPayload || 0) >= 1.6)
       );
-      ui.planner.rocketId = r.id;
+      selectShipInUi(r.id);
+      ui.launchScope = r.location;
       ui.planner.missionType = 'orbit';
       ui.planner.targetWorldId = 'mars';
       ui.planner.satelliteId = canRelay ? 'deepspace_relay' : 'recon_sat';
       ui.planner.stationModuleId = '';
-      ui.planner.cargo = {};
-      ui.planner.crewIds = [];
       ui.planner.autoFuel = true;
+      saveRocketPlanSnapshot(ui);
       selectTab('launch');
       showToast(`Loaded Mars ${canRelay ? 'Deep Space Relay' : 'Recon Sat'} plan on ${r.name}!`, 'good');
       break;
@@ -1000,6 +1139,7 @@ elTabContent.addEventListener('click', (e) => {
         const fresh = resetGame();
         Object.assign(state, fresh);
         audio.setMuted(false);
+        ui.shipPlans = {};
         ui.planner.rocketId = fresh.rockets[0]?.id || null;
         ui.planner.cargo = {};
         ui.planner.crewIds = [];
@@ -1007,6 +1147,8 @@ elTabContent.addEventListener('click', (e) => {
         ui.planner.staticFire = false;
         ui.focusedFacility = null;
         ui.selectedWorld = 'earth';
+        ui.launchScope = 'earth';
+        ui.shipBayCollapsed = false;
         ui.baseSubView = 'surface';
         ui.showLockedPresets = false;
         syncCanvasView();
@@ -1046,25 +1188,30 @@ elTabContent.addEventListener('change', (e) => {
   }
   if (el.dataset.planner) {
     const key = el.dataset.planner;
-    if (key === 'autoFuel') ui.planner.autoFuel = el.checked;
-    else if (key === 'packReturn') ui.planner.packReturn = el.checked;
-    else if (key === 'leoPitstop') ui.planner.leoPitstop = el.checked;
-    else if (key === 'staticFire') ui.planner.staticFire = el.checked;
-    else if (key === 'fuelUnits') ui.planner.fuelUnits = Number(el.value);
-    else {
-      ui.planner[key] = el.value;
-      if (key === 'rocketId' || key === 'missionType') {
-        ui.planner.stationModuleId = '';
-        if (key === 'rocketId') ui.planner.cargo = {};
+    if (key === 'rocketId') {
+      selectShipInUi(el.value);
+    } else {
+      if (key === 'autoFuel') ui.planner.autoFuel = el.checked;
+      else if (key === 'packReturn') ui.planner.packReturn = el.checked;
+      else if (key === 'leoPitstop') ui.planner.leoPitstop = el.checked;
+      else if (key === 'staticFire') ui.planner.staticFire = el.checked;
+      else if (key === 'fuelUnits') ui.planner.fuelUnits = Number(el.value);
+      else {
+        ui.planner[key] = el.value;
+        if (key === 'missionType') {
+          ui.planner.stationModuleId = '';
+        }
+        if (key === 'missionType' && el.value === 'land' && ui.planner.targetWorldId === 'earth') {
+          ui.planner.targetWorldId = 'moon';
+        } else if (key === 'missionType' && el.value === 'dock') {
+          const curR = state.rockets.find((x) => x.id === ui.planner.rocketId);
+          const curOriginLoc = curR ? curR.location : 'earth';
+          const curOriginW = worldIdFromLoc(curOriginLoc);
+          const sts = Object.keys(state.stations || {}).filter((w) => `station:${w}` !== curOriginLoc);
+          if (sts.length > 0) ui.planner.targetWorldId = sts.includes(curOriginW) ? curOriginW : sts[0];
+        }
       }
-      if (key === 'missionType' && el.value === 'land' && ui.planner.targetWorldId === 'earth') {
-        ui.planner.targetWorldId = 'moon';
-      } else if (key === 'missionType' && el.value === 'dock') {
-        const curR = state.rockets.find((x) => x.id === ui.planner.rocketId);
-        const curOriginW = curR ? worldIdFromLoc(curR.location) : 'earth';
-        const sts = Object.keys(state.stations || {});
-        if (sts.length > 0) ui.planner.targetWorldId = sts.find((w) => w !== curOriginW) || sts[0];
-      }
+      saveRocketPlanSnapshot(ui);
     }
     state.uiDirty = true;
     renderActiveTab(true);
@@ -1072,6 +1219,12 @@ elTabContent.addEventListener('change', (e) => {
   } else if (el.dataset.action === 'auto-route') {
     configureAutoRoute(state, el.dataset.id, el.value, null);
     consumeEvents();
+    renderActiveTab(true);
+    state.uiDirty = false;
+  } else if (el.dataset.action === 'toggle-autounload') {
+    state.autoUnloadOnArrival = Boolean(el.checked);
+    saveGame(state);
+    state.uiDirty = true;
     renderActiveTab(true);
     state.uiDirty = false;
   } else if (el.dataset.action === 'toggle-offline') {

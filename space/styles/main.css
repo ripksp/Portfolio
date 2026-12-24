@@ -845,6 +845,165 @@ input[type="range"] {
   border-style: dashed;
 }
 
+/* Tiny Space Program Ship Bay, Scope Strip & Batch Cargo Rows */
+.scope-strip {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.scope-strip::-webkit-scrollbar { display: none; }
+
+.scope-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.scope-pill:hover { border-color: var(--cyan); color: var(--text); }
+.scope-pill.active {
+  background: #173055;
+  border-color: var(--cyan);
+  color: #fff;
+}
+
+.ship-bay-card {
+  gap: 8px;
+}
+.ship-bay-card.collapsed {
+  padding: 8px 10px;
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.ship-pill-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.ship-pill-strip::-webkit-scrollbar { display: none; }
+
+.ship-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: #101933;
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+  min-width: 112px;
+  text-align: left;
+}
+.ship-pill:hover { border-color: var(--cyan); }
+.ship-pill.active {
+  background: #18325a;
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45) inset;
+}
+.ship-pill.refurb {
+  border-color: rgba(251, 191, 36, 0.5);
+}
+.ship-pill .sp-name {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #f8fafc;
+  white-space: nowrap;
+}
+.ship-pill .sp-meta {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ship-pill.active .sp-meta {
+  color: #bae6fd;
+}
+
+.dest-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.bay-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 8px;
+  background: rgba(13, 20, 41, 0.62);
+  border: 1px solid rgba(38, 53, 93, 0.9);
+  border-radius: 7px;
+}
+
+.cargo-xfer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cargo-xfer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  padding: 5px 7px;
+  background: var(--panel-alt);
+  border: 1px solid rgba(38, 53, 93, 0.85);
+  border-radius: 6px;
+}
+.cargo-xfer-row.has-bay {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: #18274a;
+}
+.cargo-xfer-row .cx-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 115px;
+  flex: 1 1 120px;
+  font-size: 11.5px;
+}
+.cargo-xfer-row .cx-btns {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.cargo-xfer-row .cx-btns .btn.sm {
+  padding: 4px 6px;
+  min-height: 26px;
+  font-size: 10px;
+}
+.cargo-qty-pill {
+  min-width: 22px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--muted);
+}
+.cargo-qty-pill.active {
+  color: var(--cyan);
+}
+
 /* Toasts — bottom-anchored above mobile nav on phones so top warp HUD is never covered */
 .toast-stack {
   position: fixed;

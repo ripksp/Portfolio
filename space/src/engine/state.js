@@ -19,6 +19,7 @@ export function createInitialState() {
     offlineEnabled: true,
     autoSlowArrival: true,
     autoPauseEvents: true,
+    autoUnloadOnArrival: true,
     lowFundsStandby: false,
     marsDustStormUntil: 0,
     marsNextStormDay: 45,
@@ -73,6 +74,8 @@ export function createInitialState() {
         fuelLoaded: 30,
         refurbProgress: 0,
         autoRoute: null,
+        cargo: {},
+        crewIds: [],
       },
     ],
     customBlueprints: [],
@@ -501,6 +504,7 @@ export function migrateState(raw) {
   }
   if (typeof merged.autoSlowArrival !== 'boolean') merged.autoSlowArrival = true;
   if (typeof merged.autoPauseEvents !== 'boolean') merged.autoPauseEvents = true;
+  if (typeof merged.autoUnloadOnArrival !== 'boolean') merged.autoUnloadOnArrival = true;
   if (typeof merged.lowFundsStandby !== 'boolean') merged.lowFundsStandby = false;
   if (typeof merged.marsDustStormUntil !== 'number' || !Number.isFinite(merged.marsDustStormUntil)) merged.marsDustStormUntil = 0;
   if (typeof merged.marsNextStormDay !== 'number' || !Number.isFinite(merged.marsNextStormDay)) merged.marsNextStormDay = 45;
@@ -604,6 +608,7 @@ export function migrateState(raw) {
     };
   }
 
+  const seatedAlready = new Set();
   merged.rockets = merged.rockets
     .filter((r) => {
       if (!r || typeof r !== 'object') return false;
@@ -612,12 +617,37 @@ export function migrateState(raw) {
     })
     .map((r) => {
       const validStack = r.stack && typeof r.stack === 'object' && VAB_TOPS[r.stack.topId] && VAB_CORES[r.stack.coreId] ? r.stack : null;
+      const typeId = ROCKETS[r.typeId] ? r.typeId : 'scout_1';
+      const cleanCargo = {};
+      if (r.cargo && typeof r.cargo === 'object' && r.status !== 'flying') {
+        for (const [resId, qty] of Object.entries(r.cargo)) {
+          if (!RESOURCES[resId]) continue;
+          const n = Math.floor(Number(qty));
+          if (Number.isFinite(n) && n > 0) cleanCargo[resId] = n;
+        }
+      }
+      const maxCrew = validStack
+        ? (VAB_TOPS[validStack.topId]?.crewCap || 0)
+        : (ROCKETS[typeId]?.crewCap || 0);
+      const cleanCrew = [];
+      if (Array.isArray(r.crewIds) && r.status !== 'flying' && maxCrew > 0) {
+        for (const cid of r.crewIds) {
+          if (cleanCrew.length >= maxCrew || seatedAlready.has(cid)) continue;
+          const a = merged.astronauts.find((x) => x.id === cid);
+          if (a && a.status === 'idle' && a.location === r.location) {
+            cleanCrew.push(a.id);
+            seatedAlready.add(a.id);
+          }
+        }
+      }
       return {
         ...r,
         id: cleanId(r.id, nextId(merged, 'r')),
-        typeId: ROCKETS[r.typeId] ? r.typeId : 'scout_1',
+        typeId,
         stack: validStack,
         fuelLoaded: Number.isFinite(r.fuelLoaded) ? Math.max(0, r.fuelLoaded) : 0,
+        cargo: cleanCargo,
+        crewIds: cleanCrew,
       };
     });
 
@@ -631,6 +661,41 @@ export function migrateState(raw) {
 
   seedInitialContracts(merged);
   return merged;
+}
+
+export function getRocketCrewCap(rocket) {
+  if (!rocket) return 0;
+  if (rocket.stack && VAB_TOPS[rocket.stack.topId]) {
+    return VAB_TOPS[rocket.stack.topId].crewCap || 0;
+  }
+  return (ROCKETS[rocket.typeId] && ROCKETS[rocket.typeId].crewCap) || 0;
+}
+
+export function hasCargoItems(cargoMap) {
+  if (!cargoMap || typeof cargoMap !== 'object') return false;
+  return Object.values(cargoMap).some((n) => Number(n) > 0);
+}
+
+export function getParkedRocketForAstronaut(state, astroId) {
+  if (!state || !astroId) return null;
+  return (state.rockets || []).find(
+    (r) => r.status !== 'flying' && Array.isArray(r.crewIds) && r.crewIds.includes(astroId)
+  ) || null;
+}
+
+export function removeAstronautFromParkedRockets(state, astroId) {
+  if (!state || !astroId) return false;
+  let removed = false;
+  for (const r of state.rockets || []) {
+    if (Array.isArray(r.crewIds)) {
+      const idx = r.crewIds.indexOf(astroId);
+      if (idx >= 0) {
+        r.crewIds.splice(idx, 1);
+        removed = true;
+      }
+    }
+  }
+  return removed;
 }
 
 export function loadGame() {

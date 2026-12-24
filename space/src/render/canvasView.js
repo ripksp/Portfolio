@@ -6,6 +6,7 @@ import { getStationSciencePerDay } from '../engine/simulation.js';
 import {
   getOutpostStorageCap,
   getOutpostStorageUsed,
+  getParkedRocketForAstronaut,
   getStationBerths,
   getStationFuelCap,
   isSlotUnlocked,
@@ -28,6 +29,7 @@ export class CanvasView {
     this.onEntityTap = onEntityTap || (() => {});
     this.viewMode = 'earth'; // worldId | 'station:<worldId>' | 'flight' | 'map'
     this.selectedSlot = 3;
+    this.selectedRocketId = null;
     this.panX = 0;
     this.dragging = false;
     this.dragMoved = false;
@@ -66,6 +68,10 @@ export class CanvasView {
 
   setSelectedSlot(slotIndex) {
     this.selectedSlot = slotIndex;
+  }
+
+  setSelectedRocket(rocketId) {
+    this.selectedRocketId = rocketId || null;
   }
 
   triggerAnim(kind, worldId, rocketTypeId) {
@@ -482,27 +488,59 @@ export class CanvasView {
       const jitter = activeAnim.t < 0.35 ? (Math.random() - 0.5) * 3 : 0;
       ctx.drawImage(sp, centerX - rW / 2 + jitter, groundY - rH + yOffset + 2, rW, rH);
     } else {
-      const padRocket = state.rockets.find((r) => r.location === world.id && r.status === 'ready');
-      if (padRocket) {
-        if (padRocket.stack) {
-          const sp = getModularStackSprite(padRocket.stack);
-          ctx.drawImage(sp, centerX - 30, groundY - 116, 60, 120);
-          this.hitBoxes.push({ x: centerX - 30, y: groundY - 116, w: 60, h: 116, meta: { tab: 'launch' } });
+      const parked = state.rockets.filter((r) => r.location === world.id && r.status !== 'flying');
+      parked.sort((a, b) => {
+        const aSel = a.id === this.selectedRocketId ? 1 : 0;
+        const bSel = b.id === this.selectedRocketId ? 1 : 0;
+        if (world.id === 'earth' && aSel !== bSel) return bSel - aSel;
+        const aReady = a.status === 'ready' ? 1 : 0;
+        const bReady = b.status === 'ready' ? 1 : 0;
+        return bReady - aReady;
+      });
+      const offsets = world.id === 'earth' ? [0, -48, 48] : [0, -34, 34];
+      parked.slice(0, 3).forEach((r, idx) => {
+        const shipCx = centerX + offsets[idx];
+        const isSelected = r.id === this.selectedRocketId;
+        if (r.stack) {
+          const sp = getModularStackSprite(r.stack);
+          const sW = idx === 0 ? 60 : 48;
+          const sH = idx === 0 ? 120 : 96;
+          const rx = shipCx - sW / 2;
+          const ry = groundY - sH + 4;
+          ctx.drawImage(sp, rx, ry, sW, sH);
+          if (isSelected && parked.length > 1) {
+            ctx.strokeStyle = '#38bdf8';
+            ctx.strokeRect(rx - 2, ry - 2, sW + 4, sH + 2);
+          }
+          this.hitBoxes.push({ x: rx, y: ry, w: sW, h: sH, meta: { selectRocketId: r.id, openShipBay: true } });
         } else {
-          const sp = getRocketSprite(padRocket.typeId);
-          const rW = 24 * scale;
-          const rH = 42 * scale;
-          const rx = centerX - rW / 2;
-          const ry = groundY - rH + 2;
+          const sp = getRocketSprite(r.typeId);
+          const sc = idx === 0 ? scale : scale * 0.86;
+          const rW = Math.round(24 * sc);
+          const rH = Math.round(42 * sc);
+          const rx = Math.round(shipCx - rW / 2);
+          const ry = Math.round(groundY - rH + 2);
           ctx.drawImage(sp, rx, ry, rW, rH);
-          this.hitBoxes.push({ x: rx, y: ry, w: rW, h: rH, meta: { tab: 'launch' } });
+          const plot4AlreadyBoxed = idx === 0 && world.id !== 'earth' && state.outposts?.[world.id] && this.selectedSlot === 3;
+          if (isSelected && parked.length > 1 && !plot4AlreadyBoxed) {
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(rx - 3, ry - 3, rW + 6, rH + 4);
+            ctx.lineWidth = 1;
+          }
+          if (world.id !== 'earth' || parked.length > 1) {
+            const hasCrew = Array.isArray(r.crewIds) && r.crewIds.length > 0;
+            const lbl = r.status === 'refurb' ? 'REFURB' : `${r.name.slice(0, 8)}${hasCrew ? '·👩‍🚀' : ''}`;
+            this.drawTinyBadge(ctx, shipCx, ry - 7, lbl, '#0f172a', isSelected ? '#38bdf8' : '#34d399');
+          }
+          this.hitBoxes.push({ x: rx - 4, y: ry - 12, w: rW + 8, h: rH + 14, meta: { selectRocketId: r.id, openShipBay: true } });
         }
-        // Venting cryo-steam puffs when fueled & ready on the pad
-        if ((padRocket.fuelLoaded || 0) > 0) {
-          const ventY = padRocket.stack ? groundY - 68 : groundY - 50;
+        // Venting cryo-steam puffs when fueled & ready on the primary pad
+        if (idx === 0 && r.status === 'ready' && (r.fuelLoaded || 0) > 0) {
+          const ventY = r.stack ? groundY - 68 : groundY - 50;
           for (let i = 0; i < 4; i++) {
             const ph = (timeSec * 0.9 + i * 0.25) % 1;
-            const px = centerX + 10 + ph * 22;
+            const px = shipCx + 10 + ph * 22;
             const py = ventY - ph * 14 + Math.sin(timeSec * 3 + i) * 2;
             const alpha = (1 - ph) * 0.45;
             ctx.fillStyle = `rgba(224, 242, 254, ${alpha.toFixed(2)})`;
@@ -510,11 +548,13 @@ export class CanvasView {
             ctx.fillRect(Math.floor(px), Math.floor(py), sz, Math.max(3, sz - 1));
           }
         }
-      }
+      });
     }
 
-    // Astronauts
-    const crew = state.astronauts.filter((a) => a.location === world.id && a.status === 'idle');
+    // Astronauts walking on surface (seated crew are inside their parked ship!)
+    const crew = state.astronauts.filter(
+      (a) => a.location === world.id && a.status === 'idle' && !getParkedRocketForAstronaut(state, a.id)
+    );
     crew.forEach((astro, i) => {
       const range = 90 + (i % 3) * 32;
       const walkX = centerX + Math.sin(timeSec * (0.45 + i * 0.08) + i * 1.9) * range;
@@ -640,10 +680,10 @@ export class CanvasView {
     ctx.arc(w / 2 + 40, pcy + 20, pr - 16, 0, Math.PI * 2);
     ctx.fill();
 
-    // Central modular station sprite floating gently
-    const bob = Math.sin(timeSec * 1.1) * 4;
+    // Central modular station sprite floating gently (kept clear of bottom HUD bar on compact mobile canvas)
+    const bob = Math.sin(timeSec * 1.1) * 3;
     const cx = Math.floor(w / 2);
-    const cy = Math.floor(h * 0.43 + bob);
+    const cy = Math.floor(Math.max(58, Math.min(h * 0.41, h - 112)) + bob);
     if (!station) {
       ctx.fillStyle = '#e2e8f0';
       ctx.font = 'bold 13px monospace';
@@ -710,15 +750,23 @@ export class CanvasView {
       }
     }
 
-    // Docked rockets berthed beside station (tappable!)
-    const docked = state.rockets.filter((r) => r.location === `station:${worldId}` && r.status === 'ready');
+    // Docked rockets berthed beside station (tappable to open Ship Bay!)
+    const docked = state.rockets.filter((r) => r.location === `station:${worldId}` && r.status !== 'flying');
     docked.forEach((r, idx) => {
       const sp = getRocketSprite(r.typeId);
-      const rx = cx + (idx % 2 === 0 ? -16 - Math.floor(idx / 2) * 32 : 16 + Math.floor(idx / 2) * 32);
-      const ry = cy + 28;
-      ctx.drawImage(sp, rx - 14, ry, 28, 48);
-      this.drawTinyBadge(ctx, rx, ry + 56, r.name.slice(0, 10), '#0f172a', '#34d399');
-      this.hitBoxes.push({ x: rx - 16, y: ry, w: 32, h: 58, meta: { selectRocketId: r.id, tab: 'launch' } });
+      const rx = cx + (idx % 2 === 0 ? -20 - Math.floor(idx / 2) * 46 : 20 + Math.floor(idx / 2) * 46);
+      const ry = cy + 20;
+      ctx.drawImage(sp, rx - 13, ry, 26, 44);
+      if (this.selectedRocketId === r.id) {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(rx - 15, ry - 2, 30, 48);
+        ctx.lineWidth = 1;
+      }
+      const hasCrew = Array.isArray(r.crewIds) && r.crewIds.length > 0;
+      const badgeLbl = `${r.name.slice(0, 8)}${hasCrew ? '·👩‍🚀' : ''}`;
+      this.drawTinyBadge(ctx, rx, ry + 51, badgeLbl, '#0f172a', this.selectedRocketId === r.id ? '#38bdf8' : '#34d399');
+      this.hitBoxes.push({ x: rx - 16, y: ry - 2, w: 32, h: 58, meta: { selectRocketId: r.id, openShipBay: true } });
     });
 
     // HUD Overlays (inset bottom bar so it never collides with collapse button on mobile)

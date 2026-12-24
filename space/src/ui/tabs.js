@@ -53,6 +53,11 @@ import {
   getStackCoManifestSize,
 } from '../engine/physics.js';
 import {
+  getAutoRouteOptions,
+  getDefaultShipDestination,
+  getRocketAutoRouteKey,
+} from '../engine/actions.js';
+import {
   getEffectiveSellPrice,
   getMineRatePerDay,
   getOutpostLsDays,
@@ -69,10 +74,12 @@ import {
   getOutpostBeds,
   getOutpostStorageCap,
   getOutpostStorageUsed,
+  getParkedRocketForAstronaut,
   getStationBeds,
   getStationBerths,
   getStationFuelCap,
   getTechSet,
+  hasCargoItems,
   isSlotUnlocked,
 } from '../engine/state.js';
 
@@ -136,6 +143,611 @@ export function renderTutorialBanner(state, ui) {
   </div>`;
 }
 
+export function saveRocketPlanSnapshot(ui) {
+  if (!ui || !ui.planner || !ui.planner.rocketId) return;
+  if (!ui.shipPlans) ui.shipPlans = {};
+  ui.shipPlans[ui.planner.rocketId] = {
+    missionType: ui.planner.missionType,
+    targetWorldId: ui.planner.targetWorldId,
+    satelliteId: ui.planner.satelliteId,
+    stationModuleId: ui.planner.stationModuleId,
+    fuelUnits: ui.planner.fuelUnits,
+    autoFuel: ui.planner.autoFuel,
+    packReturn: ui.planner.packReturn,
+    leoPitstop: ui.planner.leoPitstop,
+    staticFire: ui.planner.staticFire,
+  };
+}
+
+export function loadRocketPlanSnapshot(state, ui, rocket) {
+  if (!ui || !rocket) return;
+  if (!ui.shipPlans) ui.shipPlans = {};
+  const snap = ui.shipPlans[rocket.id];
+  ui.planner.rocketId = rocket.id;
+  if (snap) {
+    ui.planner.missionType = snap.missionType;
+    ui.planner.targetWorldId = snap.targetWorldId;
+    ui.planner.satelliteId = snap.satelliteId || 'commsat_1';
+    ui.planner.stationModuleId = snap.stationModuleId || '';
+    ui.planner.fuelUnits = snap.fuelUnits ?? 30;
+    ui.planner.autoFuel = snap.autoFuel !== false;
+    ui.planner.packReturn = Boolean(snap.packReturn);
+    ui.planner.leoPitstop = Boolean(snap.leoPitstop);
+    ui.planner.staticFire = Boolean(snap.staticFire);
+  } else {
+    const defDest = getDefaultShipDestination(state, rocket);
+    ui.planner.missionType = defDest.missionType;
+    ui.planner.targetWorldId = defDest.targetWorldId;
+    ui.planner.stationModuleId = '';
+    ui.planner.autoFuel = true;
+    ui.planner.packReturn = false;
+  }
+}
+
+export function renderShipBayCard(state, ui, scopeLoc, opts = {}) {
+  const context = opts.context || 'launch'; // 'launch' | 'outpost' | 'station'
+  const collapsible = Boolean(opts.collapsible);
+  const techSet = getTechSet(state);
+  const perks = getAgencyStaffPerks(state);
+
+  const shipsInScope = state.rockets.filter(
+    (r) => r.status !== 'flying' && (scopeLoc === 'all' || r.location === scopeLoc)
+  );
+
+  if (shipsInScope.length === 0) {
+    if (context === 'outpost') return '';
+    if (context === 'station') {
+      const berths = opts.berths || 3;
+      return `<div class="card ship-bay-card" id="ship-bay-card">
+        <div class="card-header"><span class="card-title">⚓ Docked Ship Bay (0/${berths})</span></div>
+        <div class="sub">No spacecraft docked here yet. Dock an Orion/Gemini capsule, HLS lander, or tanker, or build a vessel in the Orbital Shipyard below!</div>
+      </div>`;
+    }
+    const otherParked = state.rockets.filter((r) => r.status !== 'flying');
+    const otherLocs = Array.from(new Set(otherParked.map((r) => r.location)));
+    return `<div class="card warn ship-bay-card" id="ship-bay-card">
+      <div class="card-header">
+        <span class="card-title">🚀 No Parked Ships at ${scopeLoc === 'all' ? 'Any Location' : locLabel(scopeLoc)}</span>
+        ${scopeLoc !== 'earth' ? `<button class="btn sm primary" data-action="open-earth-vab">🌍 Earth VAB</button>` : ''}
+      </div>
+      <div class="sub">${state.flights.length > 0 ? 'Ships are currently in transit — use Time Warp or track active flights above.' : 'Assemble a new rocket in the Earth VAB, or switch to a location with parked spacecraft.'}</div>
+      ${otherLocs.length > 0 ? `<div class="dest-pill-row">${otherLocs.map((loc) => {
+        const wId = worldIdFromLoc(loc);
+        const cnt = otherParked.filter((r) => r.location === loc).length;
+        return `<button class="btn sm" data-action="launch-scope" data-scope="${esc(loc)}">${isStationLoc(loc) ? '🛰️' : WORLDS[wId].icon} ${esc(locLabel(loc))} (${cnt})</button>`;
+      }).join('')}</div>` : ''}
+    </div>`;
+  }
+
+  let selectedRocket = shipsInScope.find((r) => r.id === ui.planner.rocketId)
+    || shipsInScope.find((r) => r.status === 'ready')
+    || shipsInScope[0];
+
+  if (ui.planner.rocketId !== selectedRocket.id) {
+    saveRocketPlanSnapshot(ui);
+    loadRocketPlanSnapshot(state, ui, selectedRocket);
+  }
+
+  const bayTitle = context === 'station'
+    ? `⚓ Docked Ship Bay (${shipsInScope.length}${opts.berths ? `/${opts.berths}` : ''})`
+    : context === 'outpost'
+      ? `🚀 Surface Ship Bay (${shipsInScope.length})`
+      : `🎯 Launch Pad & Ship Bay`;
+
+  if (collapsible && ui.shipBayCollapsed) {
+    const names = shipsInScope.map((r) => {
+      const cCnt = Array.isArray(r.crewIds) ? r.crewIds.length : 0;
+      return `${esc(r.name)}${cCnt > 0 ? ` (👩‍🚀${cCnt})` : ''}`;
+    }).join(' · ');
+    return `<div class="card ship-bay-card collapsed" id="ship-bay-card">
+      <div class="row">
+        <span><strong>${bayTitle}</strong> <span class="sub">${names}</span></span>
+        <button class="btn sm primary" data-action="toggle-ship-bay-collapse">Open Bay ▾</button>
+      </div>
+    </div>`;
+  }
+
+  // Ship selector pill strip
+  const shipStripHtml = `<div class="ship-pill-strip">
+    ${shipsInScope.map((r) => {
+      const rDef = ROCKETS[r.typeId] || ROCKETS.scout_1;
+      const rStackEval = r.stack ? evaluateModularStack(r.stack, 0, null, techSet, 1.0) : null;
+      const rMaxF = rStackEval ? rStackEval.maxFuelUnits : rDef.maxFuelUnits;
+      const crewCnt = Array.isArray(r.crewIds) ? r.crewIds.length : 0;
+      const hasCargo = hasCargoItems(r.cargo);
+      const active = r.id === selectedRocket.id;
+      const badges = [
+        r.status === 'refurb' ? `🔧${Math.round((r.refurbProgress || 0) * 100)}%` : `⛽${Math.floor(r.fuelLoaded || 0)}/${rMaxF}`,
+        crewCnt > 0 ? `👩‍🚀${crewCnt}` : '',
+        hasCargo ? '📦' : '',
+        r.autoRoute ? '🔁' : '',
+      ].filter(Boolean).join(' ');
+      return `<button type="button" class="ship-pill ${active ? 'active' : ''} ${r.status === 'refurb' ? 'refurb' : ''}" data-action="select-ship" data-id="${esc(r.id)}">
+        <span class="sp-name">${r.status === 'refurb' ? '🔧' : '🚀'} ${esc(r.name)}</span>
+        <span class="sp-meta">${badges}</span>
+      </button>`;
+    }).join('')}
+  </div>`;
+
+  // Refurbishing ship state inside Ship Bay
+  if (selectedRocket.status === 'refurb') {
+    const def = ROCKETS[selectedRocket.typeId] || ROCKETS.scout_1;
+    const pct = Math.round((selectedRocket.refurbProgress || 0) * 100);
+    const rushCost = Math.round(((def && def.refurbCost) || 5000) * perks.refurbCostMult);
+    return `<div class="card highlight ship-bay-card" id="ship-bay-card">
+      <div class="card-header">
+        <span class="card-title">${bayTitle}</span>
+        <div style="display:flex;gap:4px;align-items:center;">
+          <span class="tag warn">REFURB ${pct}%</span>
+          ${collapsible ? `<button class="btn sm" data-action="toggle-ship-bay-collapse">Hide ▴</button>` : ''}
+        </div>
+      </div>
+      ${shipStripHtml}
+      <div class="sub">${esc(selectedRocket.name)} (${esc(def.name)}) is undergoing turnaround inspection at ${locLabel(selectedRocket.location)}.</div>
+      <div class="bar amber"><span style="width:${pct}%"></span></div>
+      <div class="row">
+        <button class="btn sm warn-btn" data-action="refurb-rocket" data-id="${esc(selectedRocket.id)}" ${state.credits >= rushCost ? '' : 'disabled'}>⚡ Rush Refurb (${fmtMoney(rushCost)})</button>
+        <button class="btn sm danger" data-action="retire-rocket" data-id="${esc(selectedRocket.id)}">🗑️ Retire</button>
+      </div>
+    </div>`;
+  }
+
+  // Ready ship in Ship Bay
+  const def = ROCKETS[selectedRocket.typeId] || ROCKETS.scout_1;
+  const originLoc = selectedRocket.location;
+  const originW = worldIdFromLoc(originLoc);
+  const onStation = isStationLoc(originLoc);
+  const stack = selectedRocket.stack || null;
+  const stackEval = stack ? evaluateModularStack(stack, 0, null, techSet, 1.0) : null;
+  const maxCrew = stackEval ? stackEval.crewCap : def.crewCap;
+  const maxFuelUnits = stackEval ? stackEval.maxFuelUnits : def.maxFuelUnits;
+  const coManifestMax = stack ? getStackCoManifestSize(stack) : 0;
+  const stationUnlocked = techSet.has('tech_orbital_stations');
+  const availableStations = WORLD_ORDER.filter((w) => Boolean(state.stations && state.stations[w]));
+  const otherStations = availableStations.filter((w) => `station:${w}` !== originLoc);
+
+  // Normalize missionType & targetWorldId smartly for origin & hull capabilities
+  if (ui.planner.missionType === 'station_core') {
+    ui.planner.missionType = 'station_module';
+    ui.planner.stationModuleId = 'st_core';
+  }
+  if (originLoc === 'earth') {
+    if (ui.planner.missionType === 'return') ui.planner.missionType = def.crewCap > 0 ? 'land' : 'orbit';
+    if (ui.planner.missionType === 'dock' && availableStations.length === 0) ui.planner.missionType = 'land';
+  } else if (onStation) {
+    if (!['land', 'dock', 'return'].includes(ui.planner.missionType)) {
+      ui.planner.missionType = getDefaultShipDestination(state, selectedRocket).missionType;
+    }
+    if (def.isCapsule && ui.planner.missionType === 'land') ui.planner.missionType = 'return';
+    if (def.isVacuumOnly && ui.planner.missionType !== 'dock') ui.planner.missionType = 'dock';
+    if (def.isVacuumLander && ui.planner.missionType === 'return') {
+      ui.planner.missionType = (originW !== 'earth' && originW !== 'venus') ? 'land' : (otherStations.length > 0 ? 'dock' : 'land');
+    }
+    if (ui.planner.missionType === 'dock' && otherStations.length === 0 && !def.isVacuumOnly) {
+      ui.planner.missionType = (!def.isCapsule && originW !== 'earth') ? 'land' : 'return';
+    }
+    if (ui.planner.missionType === 'land' && ui.planner.targetWorldId === 'earth') {
+      ui.planner.targetWorldId = originW !== 'earth' ? originW : 'moon';
+    }
+  } else {
+    if (!['return', 'dock'].includes(ui.planner.missionType)) {
+      ui.planner.missionType = getDefaultShipDestination(state, selectedRocket).missionType;
+    }
+    if (def.isVacuumLander && ui.planner.missionType === 'return' && availableStations.length > 0) {
+      ui.planner.missionType = 'dock';
+    }
+    if (ui.planner.missionType === 'dock' && availableStations.length === 0) {
+      ui.planner.missionType = 'return';
+    }
+  }
+
+  if (ui.planner.missionType === 'return') {
+    ui.planner.targetWorldId = 'earth';
+  } else if (ui.planner.missionType === 'dock') {
+    if (!otherStations.includes(ui.planner.targetWorldId)) {
+      ui.planner.targetWorldId = otherStations.includes(originW) ? originW : (otherStations[0] || originW);
+    }
+  } else if (ui.planner.missionType === 'land' && ui.planner.targetWorldId === 'earth') {
+    ui.planner.targetWorldId = (onStation && originW !== 'earth') ? originW : 'moon';
+  }
+  saveRocketPlanSnapshot(ui);
+
+  const srcInv = originLoc === 'earth'
+    ? state.earthInventory
+    : onStation
+      ? (state.stations[originW]?.inventory || {})
+      : (state.outposts[originLoc]?.inventory || {});
+  const srcFuel = onStation
+    ? Math.floor(state.stations[originW]?.fuel || 0)
+    : Math.floor(srcInv.fuel || 0);
+  const inTank = Math.floor(selectedRocket.fuelLoaded || 0);
+
+  if (!selectedRocket.cargo || typeof selectedRocket.cargo !== 'object') selectedRocket.cargo = {};
+  if (!Array.isArray(selectedRocket.crewIds)) selectedRocket.crewIds = [];
+
+  const idleCrewHere = state.astronauts.filter(
+    (a) => a.location === originLoc && a.status === 'idle' && !isGroundRole(a.role)
+  );
+  selectedRocket.crewIds = selectedRocket.crewIds
+    .filter((id) => idleCrewHere.some((a) => a.id === id))
+    .slice(0, maxCrew);
+
+  const carriesBay = !['orbit', 'station_core', 'station_module'].includes(ui.planner.missionType);
+  const activeCargo = carriesBay ? selectedRocket.cargo : {};
+  const activeCrewIds = carriesBay ? selectedRocket.crewIds : [];
+
+  const satId = ui.planner.missionType === 'orbit' ? ui.planner.satelliteId : null;
+  const isCore = ui.planner.missionType === 'station_core';
+  const isModMission = ui.planner.missionType === 'station_module';
+  const stModId = (isModMission || (ui.planner.missionType === 'dock' && coManifestMax > 0))
+    ? (ui.planner.stationModuleId || null)
+    : null;
+  const payloadMass = calcPayloadMass(activeCargo, satId, activeCrewIds.length, isCore, stModId);
+  const cargoOnlyMass = calcPayloadMass(activeCargo, null, 0);
+
+  const targetLoc = (ui.planner.missionType === 'dock' || isCore || isModMission)
+    ? `station:${ui.planner.targetWorldId}`
+    : (ui.planner.missionType === 'return' ? 'earth' : ui.planner.targetWorldId);
+
+  const leoStation = state.stations && state.stations.earth;
+  const pitstopAvailable = Boolean(!stack && leoStation && originLoc === 'earth' && ui.planner.targetWorldId !== 'earth' && ui.planner.missionType !== 'orbit');
+  const usePitstop = pitstopAvailable && Boolean(ui.planner.leoPitstop);
+  const padDiscount = (!onStation && originLoc !== 'earth' && (state.outposts[originLoc]?.modules?.landing_pad || 0) >= 3) ? 0.85 : 1.0;
+
+  let minTripFuel = maxFuelUnits;
+  if (!stack) {
+    const probe = evaluateFlightPlan({
+      rocketDef: def,
+      originLoc,
+      targetLoc,
+      missionType: ui.planner.missionType,
+      payloadMass,
+      fuelUnits: maxFuelUnits,
+      techSet,
+      leoPitstop: usePitstop,
+      leoStationFuel: usePitstop ? Math.floor(leoStation.fuel || 0) : 0,
+      padDiscount,
+      gameDay: state.gameDay,
+      pilotLv: perks.maxPilot,
+    });
+    let targetDv = usePitstop ? WORLDS.earth.orbitDv : probe.requiredDv;
+    if (!usePitstop && ui.planner.missionType === 'land' && ui.planner.packReturn) {
+      targetDv += probe.returnDv || 0;
+    }
+    const rawMin = targetDv > 0 ? calcRequiredFuelUnits(def, payloadMass, targetDv, techSet) : 0;
+    minTripFuel = Math.min(maxFuelUnits, Math.max(0, rawMin));
+  }
+
+  if (ui.planner.autoFuel) {
+    ui.planner.fuelUnits = stack ? maxFuelUnits : Math.min(maxFuelUnits, Math.max(minTripFuel, inTank));
+  } else {
+    ui.planner.fuelUnits = Math.min(maxFuelUnits, Math.max(0, ui.planner.fuelUnits));
+  }
+
+  const plan = evaluateFlightPlan({
+    rocketDef: def,
+    stack,
+    originLoc,
+    targetLoc,
+    missionType: ui.planner.missionType,
+    payloadMass,
+    fuelUnits: ui.planner.fuelUnits,
+    techSet,
+    leoPitstop: usePitstop,
+    leoStationFuel: usePitstop ? Math.floor(leoStation.fuel || 0) : 0,
+    padDiscount,
+    satelliteId: satId,
+    stationModuleId: stModId,
+    gameDay: state.gameDay,
+    pilotLv: perks.maxPilot,
+  });
+
+  const dvPct = Math.min(100, Math.round((plan.deltaV / Math.max(1, plan.requiredDv)) * 100));
+  const statusClass = plan.valid ? (plan.status === 'oneWayReady' ? 'amber' : 'good') : 'red';
+
+  // Build 1-tap quick destination pills for off-world bases & stations
+  const quickDests = [];
+  if (onStation) {
+    if (originW !== 'earth' && !def.isCapsule && !def.isVacuumOnly && !(def.isVacuumLander && originW === 'venus')) {
+      quickDests.push({ mission: 'land', world: originW, label: `🏜️ Land ${WORLDS[originW].shortName}` });
+    }
+    for (const stW of otherStations) {
+      if (isWorldUnlocked(stW, techSet)) {
+        quickDests.push({ mission: 'dock', world: stW, label: `🛰️ ${WORLDS[stW].shortName} Stn` });
+      }
+    }
+    if (!def.isVacuumLander && !def.isVacuumOnly) {
+      quickDests.push({ mission: 'return', world: 'earth', label: '🌍 Earth Return' });
+    }
+  } else if (originLoc !== 'earth') {
+    if (state.stations && state.stations[originW]) {
+      quickDests.push({ mission: 'dock', world: originW, label: `🛰️ ${WORLDS[originW].shortName} Stn` });
+    }
+    if (!def.isVacuumLander && !def.isVacuumOnly) {
+      quickDests.push({ mission: 'return', world: 'earth', label: '🌍 Return to Earth' });
+    }
+    for (const stW of otherStations) {
+      if (stW !== originW && isWorldUnlocked(stW, techSet)) {
+        quickDests.push({ mission: 'dock', world: stW, label: `🛰️ ${WORLDS[stW].shortName} Stn` });
+      }
+    }
+  }
+
+  // Cargo items available in local storage or already staged in ship bay (including fuel barrels!)
+  const baseEarthItems = ['module_kit', 'life_support', 'steel', 'titanium', 'electronics', 'rover_unit'];
+  const cargoItems = [];
+  const pushCargoId = (id) => {
+    if (RESOURCES[id] && !cargoItems.includes(id)) cargoItems.push(id);
+  };
+  for (const k of Object.keys(selectedRocket.cargo)) {
+    if ((selectedRocket.cargo[k] || 0) > 0) pushCargoId(k);
+  }
+  if (originLoc === 'earth') {
+    for (const k of baseEarthItems) {
+      const rDef = RESOURCES[k];
+      if (rDef && (!rDef.reqTech || techSet.has(rDef.reqTech))) pushCargoId(k);
+    }
+    for (const k of RESOURCE_ORDER) {
+      if (k !== 'fuel' && Math.floor(srcInv[k] || 0) >= 1) pushCargoId(k);
+    }
+    if (srcFuel >= 1) pushCargoId('fuel');
+  } else {
+    for (const k of RESOURCE_ORDER) {
+      if (k === 'fuel') {
+        if (srcFuel >= 1) pushCargoId('fuel');
+      } else if (Math.floor(srcInv[k] || 0) >= 1) {
+        pushCargoId(k);
+      }
+    }
+  }
+
+  const satCost = satId ? SATELLITES[satId].cost : 0;
+  const coreCost = isCore ? STATION_CORE_COST.credits : 0;
+  const stModCost = (stModId && STATION_PAYLOAD_MODULES[stModId]) ? STATION_PAYLOAD_MODULES[stModId].cost : 0;
+  const extraFuelNeeded = Math.max(0, ui.planner.fuelUnits - inTank);
+  const autoBuyFuelCost = (originLoc === 'earth' && extraFuelNeeded > srcFuel)
+    ? (extraFuelNeeded - srcFuel) * RESOURCES.fuel.buyPrice
+    : 0;
+  const staticFireCost = (originLoc === 'earth' && ui.planner.staticFire) ? 3000 : 0;
+  const totalLaunchCredits = satCost + coreCost + stModCost + autoBuyFuelCost + staticFireCost;
+
+  const outpostHere = (!onStation && originLoc !== 'earth') ? state.outposts[originLoc] : null;
+  const noPadSurface = Boolean(outpostHere && !((outpostHere.modules?.landing_pad || 0) >= 1));
+  const siblingCargoFuel = shipsInScope.reduce((acc, s) => acc + (s.id !== selectedRocket.id ? Math.floor(s.cargo?.fuel || 0) : 0), 0);
+  const fieldBarrelsAvail = Math.floor(selectedRocket.cargo?.fuel || 0) + siblingCargoFuel + Math.floor(outpostHere?.inventory?.fuel || 0);
+
+  const routeOpts = getAutoRouteOptions(state, selectedRocket);
+  const autoUnlocked = (techSet.has('tech_auto_routes') || perks.maxCommander >= 1) && routeOpts.length > 0;
+  const curRouteKey = getRocketAutoRouteKey(selectedRocket.autoRoute);
+  const autoPausedByBay = Boolean(selectedRocket.autoRoute && (selectedRocket.crewIds.length > 0 || hasCargoItems(selectedRocket.cargo)));
+
+  return `<div class="card highlight ship-bay-card" id="ship-bay-card">
+    <div class="card-header">
+      <span class="card-title">${bayTitle}</span>
+      <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+        <span class="tag">${WORLDS[originW].icon} ${esc(locLabel(originLoc))}${stackEval && stackEval.fairingSize ? ` · Fairing ${FAIRING_NAMES[stackEval.fairingSize]}` : ''}</span>
+        ${collapsible ? `<button class="btn sm" data-action="toggle-ship-bay-collapse">Hide ▴</button>` : ''}
+      </div>
+    </div>
+
+    ${shipStripHtml}
+
+    <div class="row">
+      <span class="sub"><strong>${esc(selectedRocket.name)}</strong> · ${esc(def.name)} · Isp ${stackEval ? `${def.isp}s (Stack)` : `${def.isp}s`}</span>
+      <button class="btn sm danger" data-action="retire-rocket" data-id="${esc(selectedRocket.id)}" title="Retire / Salvage spacecraft">🗑️ Retire</button>
+    </div>
+
+    ${quickDests.length > 0 ? `<div class="dest-pill-row">
+      ${quickDests.map((qd) => {
+        const isSel = ui.planner.missionType === qd.mission && ui.planner.targetWorldId === qd.world;
+        return `<button type="button" class="btn sm ${isSel ? 'primary' : ''}" data-action="quick-dest" data-mission="${qd.mission}" data-world="${qd.world}">${qd.label}</button>`;
+      }).join('')}
+    </div>` : ''}
+
+    <div class="grid-2">
+      <label class="sub">Mission
+        <select data-planner="missionType" style="width:100%;margin-top:2px;">
+          ${originLoc === 'earth' ? `
+            <option value="orbit" ${ui.planner.missionType === 'orbit' ? 'selected' : ''}>Deploy Satellite</option>
+            <option value="land" ${ui.planner.missionType === 'land' ? 'selected' : ''}>Land / Resupply</option>
+            ${stationUnlocked ? `<option value="station_module" ${ui.planner.missionType === 'station_module' ? 'selected' : ''}>Launch Station Module</option>` : ''}
+            ${availableStations.length > 0 ? `<option value="dock" ${ui.planner.missionType === 'dock' ? 'selected' : ''}>Dock at Station</option>` : ''}
+          ` : onStation ? `
+            ${!def.isCapsule && !def.isVacuumOnly ? `<option value="land" ${ui.planner.missionType === 'land' ? 'selected' : ''}>Land on Surface</option>` : ''}
+            <option value="dock" ${ui.planner.missionType === 'dock' ? 'selected' : ''}>Transfer to Station</option>
+            ${!def.isVacuumOnly && !def.isVacuumLander ? `<option value="return" ${ui.planner.missionType === 'return' ? 'selected' : ''}>Return to Earth</option>` : ''}
+          ` : `
+            ${!def.isVacuumLander ? `<option value="return" ${ui.planner.missionType === 'return' ? 'selected' : ''}>Return to Earth</option>` : ''}
+            ${availableStations.length > 0 ? `<option value="dock" ${ui.planner.missionType === 'dock' ? 'selected' : ''}>Ascend to Station</option>` : ''}
+            ${def.isVacuumLander && availableStations.length === 0 ? `<option value="return" selected>Need Orbital Station</option>` : ''}
+          `}
+        </select>
+      </label>
+      <label class="sub">Destination
+        <select data-planner="targetWorldId" style="width:100%;margin-top:2px;" ${ui.planner.missionType === 'return' ? 'disabled' : ''}>
+          ${ui.planner.missionType === 'return'
+            ? `<option value="earth" selected>🌍 Earth HQ</option>`
+            : ui.planner.missionType === 'dock'
+              ? (otherStations.length > 0
+                  ? otherStations.map((id) => `<option value="${id}" ${ui.planner.targetWorldId === id ? 'selected' : ''}>🛰️ ${WORLDS[id].shortName} Station</option>`).join('')
+                  : `<option value="${originW}" selected>Deploy 2nd Station first</option>`)
+              : WORLD_ORDER.filter((id) => ui.planner.missionType === 'orbit' || isModMission || id !== 'earth').map((id) => {
+                  const w = WORLDS[id];
+                  const unlocked = isWorldUnlocked(id, techSet);
+                  return `<option value="${id}" ${ui.planner.targetWorldId === id ? 'selected' : ''} ${unlocked ? '' : 'disabled'}>${w.icon} ${w.name}${!unlocked ? ' (Locked)' : ''}</option>`;
+                }).join('')}
+        </select>
+      </label>
+    </div>
+
+    ${ui.planner.missionType === 'orbit' ? `
+      <label class="sub">Satellite Payload
+        <select data-planner="satelliteId" style="width:100%;margin-top:2px;">
+          ${SATELLITE_ORDER.map((id) => {
+            const s = SATELLITES[id];
+            const okTech = !s.reqTech || techSet.has(s.reqTech);
+            return `<option value="${id}" ${ui.planner.satelliteId === id ? 'selected' : ''} ${okTech ? '' : 'disabled'}>${s.icon} ${s.name} — ${fmtMoney(s.cost)} (${s.mass}t · ${FAIRING_NAMES[s.fairingSize || 1]}) ${okTech ? '' : '[Locked]'}</option>`;
+          }).join('')}
+        </select>
+      </label>
+    ` : isModMission ? `
+      <label class="sub">Station Module Payload
+        <select data-planner="stationModuleId" style="width:100%;margin-top:2px;">
+          <option value="">— Select Module —</option>
+          ${STATION_PAYLOAD_ORDER.map((id) => {
+            const m = STATION_PAYLOAD_MODULES[id];
+            const okTech = !m.reqTech || techSet.has(m.reqTech);
+            return `<option value="${id}" ${ui.planner.stationModuleId === id ? 'selected' : ''} ${okTech ? '' : 'disabled'}>${m.icon} ${m.name} — ${fmtMoney(m.cost)} (${m.mass}t · Fairing ${FAIRING_NAMES[m.fairingSize]}) ${okTech ? '' : '[Locked]'}</option>`;
+          }).join('')}
+        </select>
+      </label>
+    ` : `
+      ${ui.planner.missionType === 'dock' && coManifestMax > 0 ? `
+        <label class="sub"><strong class="cyan">📦 Co-Manifest Adapter (Size ${coManifestMax === 2 ? 'M' : 'S'})</strong>
+          <select data-planner="stationModuleId" style="width:100%;margin-top:2px;">
+            <option value="">None (Crew/Cargo Only)</option>
+            ${STATION_PAYLOAD_ORDER.filter((id) => STATION_PAYLOAD_MODULES[id].fairingSize <= coManifestMax).map((id) => {
+              const m = STATION_PAYLOAD_MODULES[id];
+              const okTech = !m.reqTech || techSet.has(m.reqTech);
+              return `<option value="${id}" ${ui.planner.stationModuleId === id ? 'selected' : ''} ${okTech ? '' : 'disabled'}>${m.icon} ${m.name} (+${m.mass}t · ${fmtMoney(m.cost)}) ${okTech ? '' : '[Locked]'}</option>`;
+            }).join('')}
+          </select>
+        </label>
+      ` : ''}
+
+      <div class="bay-section">
+        <div class="row">
+          <span class="sub"><strong>👩‍🚀 Cabin Seats (${activeCrewIds.length}/${maxCrew})</strong></span>
+          ${activeCrewIds.length > 0 ? `<button class="btn sm" data-action="ship-cargo-batch" data-rocket="${esc(selectedRocket.id)}" data-mode="disembark_all">Step Out All</button>` : ''}
+        </div>
+        ${maxCrew === 0 ? '<div class="sub">Uncrewed drone / cargo hull (0 cabin seats).</div>' : idleCrewHere.length === 0 ? '<div class="sub">No idle astronauts at this location.</div>' : `
+          <div class="dest-pill-row">
+            ${idleCrewHere.map((a) => {
+              const aboard = activeCrewIds.includes(a.id);
+              const otherShip = !aboard ? getParkedRocketForAstronaut(state, a.id) : null;
+              const fat = Math.round(a.fatigue || 0);
+              const isEvac = ui.planner.missionType === 'return' || (ui.planner.missionType === 'dock' && originLoc !== 'earth' && !onStation);
+              const burnt = !aboard && fat >= 86 && !isEvac && !perks.burnoutBypassUnlocked;
+              const prefix = aboard ? '✓ ' : otherShip ? '⇄ ' : '+ ';
+              const whereNote = otherShip ? ` · ${otherShip.name.slice(0, 7)}` : burnt ? ' · BURNT' : fat >= 61 ? ' · TIRED' : '';
+              return `<button type="button" class="btn sm ${aboard ? 'primary' : ''}" data-action="ship-crew-toggle" data-rocket="${esc(selectedRocket.id)}" data-id="${esc(a.id)}" ${burnt ? 'disabled' : ''}>${prefix}${esc(a.name)} (${ASTRONAUT_ROLES[a.role]?.icon || '👤'}${esc(whereNote)})</button>`;
+            }).join('')}
+          </div>
+        `}
+        ${(() => {
+          const selObjs = activeCrewIds.map((id) => state.astronauts.find((a) => a.id === id)).filter(Boolean);
+          const syns = evaluateSquadSynergies(selObjs);
+          if (syns.length === 0) return '';
+          return `<div class="dest-pill-row">${syns.map((s) => `<span class="tag good" title="${esc(s.desc)}">${s.icon} ${s.name}</span>`).join('')}</div>`;
+        })()}
+        ${(() => {
+          const rel = calcLaunchReliability(state, activeCrewIds, Boolean(ui.planner.staticFire));
+          const tw = plan.transferWindow;
+          const twHtml = (tw && tw.hasWindow)
+            ? `<span class="tag ${tw.status === 'optimal' ? 'good' : tw.status === 'off_window' ? 'warn' : ''}">🪐 ${tw.label}</span>`
+            : '';
+          return `<div class="row" style="gap:6px;">
+            <span class="sub">Reliability: <strong class="${rel >= 95 ? 'green' : rel >= 90 ? 'cyan' : 'amber'}">${rel}%</strong></span>
+            ${originLoc === 'earth' ? `<label class="sub" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" data-planner="staticFire" ${ui.planner.staticFire ? 'checked' : ''}> 🔥 Static-Fire (+6% · $3k)</label>` : ''}
+            ${twHtml}
+          </div>`;
+        })()}
+      </div>
+
+      <div class="bay-section">
+        <div class="row">
+          <span class="sub"><strong>📦 Cargo Hold (${cargoOnlyMass.toFixed(2)}t / ${plan.maxPayload}t)</strong></span>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            ${originLoc === 'earth' && ui.planner.missionType !== 'dock' ? `<button type="button" class="btn sm primary" data-action="ship-cargo-batch" data-rocket="${esc(selectedRocket.id)}" data-mode="starter">⚡ Starter Kit</button>` : ''}
+            ${originLoc !== 'earth' ? `<button type="button" class="btn sm primary" data-action="ship-cargo-batch" data-rocket="${esc(selectedRocket.id)}" data-mode="exports">⚡ Load Exports</button>` : ''}
+            ${originLoc !== 'earth' && Math.floor(srcInv.science_sample || 0) > 0 ? `<button type="button" class="btn sm" data-action="ship-cargo-batch" data-rocket="${esc(selectedRocket.id)}" data-mode="samples">🧪 Samples</button>` : ''}
+            ${hasCargoItems(selectedRocket.cargo) ? `<button type="button" class="btn sm warn-btn" data-action="ship-cargo-batch" data-rocket="${esc(selectedRocket.id)}" data-mode="unload_all">📤 Unload All</button>` : ''}
+          </div>
+        </div>
+        ${cargoItems.length === 0 ? '<div class="sub">No cargo in local storage or ship bay.</div>' : `<div class="cargo-xfer-list">${cargoItems.map((resId) => {
+          const res = RESOURCES[resId];
+          if (!res) return '';
+          const avail = resId === 'fuel' ? srcFuel : Math.floor(srcInv[resId] || 0);
+          const inBay = Math.floor(selectedRocket.cargo[resId] || 0);
+          return `<div class="cargo-xfer-row ${inBay > 0 ? 'has-bay' : ''}">
+            <div class="cx-info">
+              <span>${res.icon} <strong>${res.name}</strong></span>
+              <span class="sub">${res.mass}t · Local ${avail} · <strong class="${inBay > 0 ? 'cyan' : ''}">Bay ${inBay}</strong></span>
+            </div>
+            <div class="cx-btns">
+              <button type="button" class="btn sm" data-action="ship-cargo-adj" data-rocket="${esc(selectedRocket.id)}" data-res="${resId}" data-delta="-5" ${inBay <= 0 ? 'disabled' : ''}>-5</button>
+              <button type="button" class="btn sm" data-action="ship-cargo-adj" data-rocket="${esc(selectedRocket.id)}" data-res="${resId}" data-delta="-1" ${inBay <= 0 ? 'disabled' : ''}>-</button>
+              <span class="cargo-qty-pill ${inBay > 0 ? 'active' : ''}">${inBay}</span>
+              <button type="button" class="btn sm" data-action="ship-cargo-adj" data-rocket="${esc(selectedRocket.id)}" data-res="${resId}" data-delta="1" ${avail <= 0 ? 'disabled' : ''}>+</button>
+              <button type="button" class="btn sm" data-action="ship-cargo-adj" data-rocket="${esc(selectedRocket.id)}" data-res="${resId}" data-delta="5" ${avail <= 0 ? 'disabled' : ''}>+5</button>
+              <button type="button" class="btn sm" data-action="ship-cargo-batch" data-rocket="${esc(selectedRocket.id)}" data-mode="item_max" data-res="${resId}" ${avail <= 0 ? 'disabled' : ''}>Max</button>
+            </div>
+          </div>`;
+        }).join('')}</div>`}
+      </div>
+    `}
+
+    <!-- Propellant Tank, Field Refuel & Delta-V Telemetry -->
+    <div class="bay-section">
+      <div class="row">
+        <span class="sub"><strong>⛽ Tank: ${inTank}/${maxFuelUnits}</strong> <span class="sub">(Trip ${ui.planner.fuelUnits} · Local ${srcFuel})</span></span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          ${pitstopAvailable ? `<label class="sub" style="display:flex;align-items:center;gap:4px;">
+            <input type="checkbox" data-planner="leoPitstop" ${ui.planner.leoPitstop ? 'checked' : ''}> LEO Pitstop (${Math.floor(leoStation.fuel || 0)}⛽)
+          </label>` : ''}
+          ${ui.planner.missionType === 'land' && !usePitstop && !stack ? `<label class="sub" style="display:flex;align-items:center;gap:4px;">
+            <input type="checkbox" data-planner="packReturn" ${ui.planner.packReturn ? 'checked' : ''} ${ui.planner.autoFuel ? '' : 'disabled'}> Pack Return
+          </label>` : ''}
+          <label class="sub" style="display:flex;align-items:center;gap:4px;">
+            <input type="checkbox" data-planner="autoFuel" ${ui.planner.autoFuel ? 'checked' : ''}> Auto-Fill
+          </label>
+        </div>
+      </div>
+
+      <div class="dest-pill-row">
+        ${noPadSurface ? `
+          <button type="button" class="btn sm ${fieldBarrelsAvail > 0 && inTank < minTripFuel ? 'warn-btn' : ''}" data-action="ship-field-refuel" data-rocket="${esc(selectedRocket.id)}" data-fuel="${minTripFuel}" ${(fieldBarrelsAvail > 0 && inTank < Math.max(1, minTripFuel)) ? '' : 'disabled'} title="Pump fuel barrels from cargo bay or stockpile without a Landing Pad">🛢️ Field Refuel (${minTripFuel})</button>
+          <button type="button" class="btn sm" data-action="ship-field-refuel" data-rocket="${esc(selectedRocket.id)}" ${(fieldBarrelsAvail > 0 && inTank < maxFuelUnits) ? '' : 'disabled'}>🛢️ Field Max</button>
+        ` : `
+          <button type="button" class="btn sm primary" data-action="ship-fuel-trip" data-rocket="${esc(selectedRocket.id)}" data-fuel="${minTripFuel}" ${(inTank >= minTripFuel || srcFuel <= 0 || minTripFuel <= 0) ? 'disabled' : ''}>⛽ Fill Trip (${minTripFuel})</button>
+          <button type="button" class="btn sm" data-action="ship-fuel-max" data-rocket="${esc(selectedRocket.id)}" ${(inTank >= maxFuelUnits || srcFuel <= 0) ? 'disabled' : ''}>Fill Max</button>
+        `}
+        <button type="button" class="btn sm" data-action="ship-fuel-unload" data-rocket="${esc(selectedRocket.id)}" ${inTank > 0 ? '' : 'disabled'}>Offload Fuel (${inTank})</button>
+      </div>
+      ${noPadSurface && inTank < minTripFuel ? `<div class="sub amber">⚠ No Landing Pad built — use <strong>🛢️ Field Refuel</strong> with fuel barrels &amp; an on-site astronaut, or build a Pad on Plot 4.</div>` : ''}
+
+      <input type="range" min="0" max="${maxFuelUnits}" value="${ui.planner.fuelUnits}" data-planner="fuelUnits" ${ui.planner.autoFuel ? 'disabled' : ''}>
+      <div class="row">
+        <span class="sub">Total Payload: <strong>${payloadMass.toFixed(2)}t</strong> / ${plan.maxPayload}t</span>
+        <span class="sub">ΔV: <strong>${plan.deltaV.toLocaleString()}</strong> / ${plan.requiredDv.toLocaleString()} m/s</span>
+      </div>
+      <div class="bar ${statusClass}"><span style="width:${dvPct}%"></span></div>
+      <div class="row">
+        <span class="sub ${statusClass}">${esc(plan.reason)}</span>
+        <span class="sub">ETA ${formatDuration(plan.durationDays)}</span>
+      </div>
+    </div>
+
+    <button class="btn ${plan.valid ? 'good' : ''} block" data-action="launch" ${plan.valid ? '' : 'disabled'}>
+      🚀 LAUNCH ${esc(selectedRocket.name.toUpperCase())} ${totalLaunchCredits > 0 ? `(${fmtMoney(totalLaunchCredits)})` : ''}
+    </button>
+
+    ${autoUnlocked || originLoc !== 'earth' ? `<div class="row" style="padding-top:2px;border-top:1px solid rgba(38,53,93,0.7);">
+      ${autoUnlocked ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <span class="sub">🔁 Auto-Shuttle:</span>
+        <select data-action="auto-route" data-id="${esc(selectedRocket.id)}" style="font-size:10.5px;padding:3px 6px;">
+          <option value="">Manual</option>
+          ${routeOpts.map((o) => `<option value="${esc(o.key)}" ${curRouteKey === o.key ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+        </select>
+        ${autoPausedByBay ? '<span class="tag warn" title="Auto-route waits while manual crew or cargo are staged aboard">⏸ Bay Staged</span>' : ''}
+      </div>` : '<span></span>'}
+      <label class="sub" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+        <input type="checkbox" data-action="toggle-autounload" ${state.autoUnloadOnArrival !== false ? 'checked' : ''}> Auto-unpack on arrival
+      </label>
+    </div>` : ''}
+  </div>`;
+}
+
 export function renderLaunchTab(state, ui) {
   const techSet = getTechSet(state);
   const parts = [];
@@ -168,338 +780,86 @@ export function renderLaunchTab(state, ui) {
     </div>`);
   }
 
-  // Flight Planner
-  const selectedRocket = state.rockets.find((r) => r.id === ui.planner.rocketId && r.status === 'ready')
-    || state.rockets.find((r) => r.status === 'ready')
-    || null;
+  // Location Scope Strip (auto-follows selected world/station, with 1-tap switching across all active pads/stations)
+  const parkedRockets = state.rockets.filter((r) => r.status !== 'flying');
+  const scopeSet = new Set(['earth']);
+  const curWorld = (ui.selectedWorld && ui.selectedWorld !== 'map' && ui.selectedWorld !== 'flight')
+    ? worldIdFromLoc(ui.selectedWorld)
+    : 'earth';
+  const impliedLoc = (ui.baseSubView === 'station' && state.stations && state.stations[curWorld])
+    ? `station:${curWorld}`
+    : curWorld;
+  scopeSet.add(impliedLoc);
+  for (const r of parkedRockets) scopeSet.add(r.location);
+  const scopeLocs = Array.from(scopeSet);
 
-  if (selectedRocket) {
-    ui.planner.rocketId = selectedRocket.id;
-    const def = ROCKETS[selectedRocket.typeId];
-    const originLoc = selectedRocket.location;
-    const originW = worldIdFromLoc(originLoc);
-    const onStation = isStationLoc(originLoc);
-    const stack = selectedRocket.stack || null;
-    const stackEval = stack ? evaluateModularStack(stack, 0, null, techSet, 1.0) : null;
-    const maxCrew = stackEval ? stackEval.crewCap : def.crewCap;
-    const coManifestMax = stack ? getStackCoManifestSize(stack) : 0;
-
-    // Ensure valid mission type for current origin (consolidate legacy station_core into station_module)
-    if (ui.planner.missionType === 'station_core') {
-      ui.planner.missionType = 'station_module';
-      ui.planner.stationModuleId = 'st_core';
-    }
-    if (originLoc === 'earth') {
-      if (ui.planner.missionType === 'return') ui.planner.missionType = 'orbit';
-    } else if (onStation) {
-      if (!['land', 'dock', 'return'].includes(ui.planner.missionType)) ui.planner.missionType = 'land';
-      if (ui.planner.missionType === 'land' && ui.planner.targetWorldId === 'earth') ui.planner.targetWorldId = originW;
-    } else {
-      if (!['return', 'dock'].includes(ui.planner.missionType)) ui.planner.missionType = 'return';
-      if (ui.planner.missionType === 'return') ui.planner.targetWorldId = 'earth';
-    }
-    if (ui.planner.missionType === 'land' && ui.planner.targetWorldId === 'earth') {
-      ui.planner.targetWorldId = 'moon';
-    }
-
-    const srcInv = originLoc === 'earth'
-      ? state.earthInventory
-      : onStation
-        ? (state.stations[originW]?.inventory || {})
-        : (state.outposts[originLoc]?.inventory || {});
-    const srcFuel = onStation
-      ? Math.floor(state.stations[originW]?.fuel || 0)
-      : Math.floor(srcInv.fuel || 0);
-
-    const idleCrew = state.astronauts.filter((a) => a.location === originLoc && a.status === 'idle' && !isGroundRole(a.role));
-    ui.planner.crewIds = ui.planner.crewIds.filter((id) => idleCrew.some((a) => a.id === id)).slice(0, maxCrew);
-
-    const satId = ui.planner.missionType === 'orbit' ? ui.planner.satelliteId : null;
-    const isCore = ui.planner.missionType === 'station_core';
-    const isModMission = ui.planner.missionType === 'station_module';
-    const stModId = (isModMission || (ui.planner.missionType === 'dock' && coManifestMax > 0))
-      ? (ui.planner.stationModuleId || null)
-      : null;
-    const payloadMass = calcPayloadMass(ui.planner.cargo, satId, ui.planner.crewIds.length, isCore, stModId);
-
-    const targetLoc = (ui.planner.missionType === 'dock' || isCore || isModMission)
-      ? `station:${ui.planner.targetWorldId}`
-      : (ui.planner.missionType === 'return' ? 'earth' : ui.planner.targetWorldId);
-
-    const leoStation = state.stations && state.stations.earth;
-    const pitstopAvailable = Boolean(!stack && leoStation && originLoc === 'earth' && ui.planner.targetWorldId !== 'earth' && ui.planner.missionType !== 'orbit');
-    const usePitstop = pitstopAvailable && Boolean(ui.planner.leoPitstop);
-    const padDiscount = (!onStation && originLoc !== 'earth' && (state.outposts[originLoc]?.modules.landing_pad || 0) >= 3) ? 0.85 : 1.0;
-    const maxFuelUnits = stackEval ? stackEval.maxFuelUnits : def.maxFuelUnits;
-
-    if (ui.planner.autoFuel) {
-      if (stack) {
-        ui.planner.fuelUnits = maxFuelUnits;
-      } else {
-        const probe = evaluateFlightPlan({
-          rocketDef: def,
-          originLoc,
-          targetLoc,
-          missionType: ui.planner.missionType,
-          payloadMass,
-          fuelUnits: maxFuelUnits,
-          techSet,
-          leoPitstop: usePitstop,
-          leoStationFuel: usePitstop ? Math.floor(leoStation.fuel || 0) : 0,
-          padDiscount,
-        });
-        let targetDv = usePitstop ? WORLDS.earth.orbitDv : probe.requiredDv;
-        if (!usePitstop && ui.planner.missionType === 'land' && ui.planner.packReturn) {
-          targetDv += probe.returnDv || 0;
-        }
-        const minF = calcRequiredFuelUnits(def, payloadMass, targetDv, techSet);
-        ui.planner.fuelUnits = Math.min(maxFuelUnits, Math.max(0, minF));
-      }
-    } else {
-      ui.planner.fuelUnits = Math.min(maxFuelUnits, Math.max(0, ui.planner.fuelUnits));
-    }
-
-    const plan = evaluateFlightPlan({
-      rocketDef: def,
-      stack,
-      originLoc,
-      targetLoc,
-      missionType: ui.planner.missionType,
-      payloadMass,
-      fuelUnits: ui.planner.fuelUnits,
-      techSet,
-      leoPitstop: usePitstop,
-      leoStationFuel: usePitstop ? Math.floor(leoStation.fuel || 0) : 0,
-      padDiscount,
-      satelliteId: satId,
-      stationModuleId: stModId,
-      gameDay: state.gameDay,
-      pilotLv: getAgencyStaffPerks(state).maxPilot,
-    });
-
-    const dvPct = Math.min(100, Math.round((plan.deltaV / Math.max(1, plan.requiredDv)) * 100));
-    const statusClass = plan.valid ? (plan.status === 'oneWayReady' ? 'amber' : 'good') : 'red';
-    const readyRockets = state.rockets.filter((r) => r.status === 'ready');
-
-    const cargoItems = originLoc === 'earth'
-      ? ['module_kit', 'life_support', 'steel', 'titanium', 'electronics', 'rover_unit']
-      : Object.keys(srcInv).filter((k) => k !== 'fuel' && (srcInv[k] || 0) >= 0.9);
-    // Allow hauling propellant as cargo from Earth, Outposts, AND Stations when docking at another Station!
-    const hasFuelCargo = srcFuel > 0 && ui.planner.missionType === 'dock';
-    if (hasFuelCargo && !cargoItems.includes('fuel')) cargoItems.unshift('fuel');
-
-    const satCost = satId ? SATELLITES[satId].cost : 0;
-    const coreCost = isCore ? STATION_CORE_COST.credits : 0;
-    const stModCost = (stModId && STATION_PAYLOAD_MODULES[stModId]) ? STATION_PAYLOAD_MODULES[stModId].cost : 0;
-    const extraFuelNeeded = Math.max(0, ui.planner.fuelUnits - Math.floor(selectedRocket.fuelLoaded || 0));
-    const autoBuyFuelCost = (originLoc === 'earth' && extraFuelNeeded > srcFuel)
-      ? (extraFuelNeeded - srcFuel) * RESOURCES.fuel.buyPrice : 0;
-    const stationUnlocked = techSet.has('tech_orbital_stations');
-    const availableStations = Object.keys(state.stations || {});
-
-    parts.push(`<div class="card">
-      <div class="card-header">
-        <span class="card-title">🎯 Flight Planner</span>
-        <span class="tag">${WORLDS[originW].icon} ${locLabel(originLoc)}${stackEval && stackEval.fairingSize ? ` · Fairing ${FAIRING_NAMES[stackEval.fairingSize]}` : ''}</span>
-      </div>
-
-      <div class="grid-2">
-        <label class="sub">Rocket
-          <select data-planner="rocketId" style="width:100%;margin-top:2px;">
-            ${readyRockets.map((r) => `<option value="${esc(r.id)}" ${r.id === selectedRocket.id ? 'selected' : ''}>${esc(r.name)} (${locLabel(r.location)})</option>`).join('')}
-          </select>
-        </label>
-        <label class="sub">Mission
-          <select data-planner="missionType" style="width:100%;margin-top:2px;">
-            ${originLoc === 'earth' ? `
-              <option value="orbit" ${ui.planner.missionType === 'orbit' ? 'selected' : ''}>Deploy Satellite</option>
-              <option value="land" ${ui.planner.missionType === 'land' ? 'selected' : ''}>Land / Resupply</option>
-              ${stationUnlocked ? `<option value="station_module" ${ui.planner.missionType === 'station_module' ? 'selected' : ''}>Launch Station Module</option>` : ''}
-              ${availableStations.length > 0 ? `<option value="dock" ${ui.planner.missionType === 'dock' ? 'selected' : ''}>Dock at Station</option>` : ''}
-            ` : onStation ? `
-              <option value="land" ${ui.planner.missionType === 'land' ? 'selected' : ''}>Land on Surface</option>
-              <option value="dock" ${ui.planner.missionType === 'dock' ? 'selected' : ''}>Transfer to Station</option>
-              <option value="return" ${ui.planner.missionType === 'return' ? 'selected' : ''}>Return to Earth</option>
-            ` : `
-              <option value="return" ${ui.planner.missionType === 'return' ? 'selected' : ''}>Return to Earth</option>
-              ${availableStations.length > 0 ? `<option value="dock" ${ui.planner.missionType === 'dock' ? 'selected' : ''}>Ascend to Station</option>` : ''}
-            `}
-          </select>
-        </label>
-      </div>
-
-      <label class="sub">Target Destination
-        <select data-planner="targetWorldId" style="width:100%;margin-top:2px;" ${ui.planner.missionType === 'return' ? 'disabled' : ''}>
-          ${ui.planner.missionType === 'return'
-            ? `<option value="earth" selected>🌍 Earth HQ</option>`
-            : ui.planner.missionType === 'dock'
-              ? availableStations.filter((id) => `station:${id}` !== originLoc).map((id) => `<option value="${id}" ${ui.planner.targetWorldId === id ? 'selected' : ''}>🛰️ ${WORLDS[id].shortName} Station</option>`).join('')
-              : WORLD_ORDER.filter((id) => ui.planner.missionType === 'orbit' || isModMission || id !== 'earth').map((id) => {
-                  const w = WORLDS[id];
-                  const unlocked = isWorldUnlocked(id, techSet);
-                  return `<option value="${id}" ${ui.planner.targetWorldId === id ? 'selected' : ''} ${unlocked ? '' : 'disabled'}>${w.icon} ${w.name}${!unlocked ? ' (Locked)' : ''}</option>`;
-                }).join('')}
-        </select>
-      </label>
-
-      ${ui.planner.missionType === 'orbit' ? `
-        <label class="sub">Satellite Payload
-          <select data-planner="satelliteId" style="width:100%;margin-top:2px;">
-            ${SATELLITE_ORDER.map((id) => {
-              const s = SATELLITES[id];
-              const okTech = !s.reqTech || techSet.has(s.reqTech);
-              return `<option value="${id}" ${ui.planner.satelliteId === id ? 'selected' : ''} ${okTech ? '' : 'disabled'}>${s.icon} ${s.name} — ${fmtMoney(s.cost)} (${s.mass}t · ${FAIRING_NAMES[s.fairingSize || 1]}) ${okTech ? '' : '[Locked]'}</option>`;
-            }).join('')}
-          </select>
-        </label>
-      ` : isModMission ? `
-        <label class="sub">Station Module Payload
-          <select data-planner="stationModuleId" style="width:100%;margin-top:2px;">
-            <option value="">— Select Module —</option>
-            ${STATION_PAYLOAD_ORDER.map((id) => {
-              const m = STATION_PAYLOAD_MODULES[id];
-              const okTech = !m.reqTech || techSet.has(m.reqTech);
-              return `<option value="${id}" ${ui.planner.stationModuleId === id ? 'selected' : ''} ${okTech ? '' : 'disabled'}>${m.icon} ${m.name} — ${fmtMoney(m.cost)} (${m.mass}t · Fairing ${FAIRING_NAMES[m.fairingSize]}) ${okTech ? '' : '[Locked]'}</option>`;
-            }).join('')}
-          </select>
-        </label>
-      ` : `
-        ${ui.planner.missionType === 'dock' && coManifestMax > 0 ? `
-          <label class="sub"><strong class="cyan">📦 Co-Manifest Adapter (Size ${coManifestMax === 2 ? 'M' : 'S'})</strong>
-            <select data-planner="stationModuleId" style="width:100%;margin-top:2px;">
-              <option value="">None (Crew/Cargo Only)</option>
-              ${STATION_PAYLOAD_ORDER.filter((id) => STATION_PAYLOAD_MODULES[id].fairingSize <= coManifestMax).map((id) => {
-                const m = STATION_PAYLOAD_MODULES[id];
-                const okTech = !m.reqTech || techSet.has(m.reqTech);
-                return `<option value="${id}" ${ui.planner.stationModuleId === id ? 'selected' : ''} ${okTech ? '' : 'disabled'}>${m.icon} ${m.name} (+${m.mass}t · ${fmtMoney(m.cost)}) ${okTech ? '' : '[Locked]'}</option>`;
-              }).join('')}
-            </select>
-          </label>
-        ` : ''}
-
-        <div class="sub"><strong>Crew (${ui.planner.crewIds.length}/${maxCrew})</strong>
-          ${maxCrew === 0 ? ' — Uncrewed rocket' : idleCrew.length === 0 ? ' — No idle crew here' : `
-            <div class="row" style="margin-top:4px;justify-content:flex-start;">
-              ${idleCrew.map((a) => {
-                const picked = ui.planner.crewIds.includes(a.id);
-                const fat = Math.round(a.fatigue || 0);
-                const burnt = fat >= 86 && ui.planner.missionType !== 'return' && !(ui.planner.missionType === 'dock' && originLoc !== 'earth' && !onStation) && !getAgencyStaffPerks(state).burnoutBypassUnlocked;
-                return `<button class="btn sm ${picked ? 'primary' : ''}" data-action="toggle-crew" data-id="${esc(a.id)}" ${burnt ? 'disabled' : ''}>${picked ? '✓ ' : ''}${esc(a.name)} (${ASTRONAUT_ROLES[a.role]?.icon || '👤'}${burnt ? ' BURNT' : fat >= 61 ? ' TIRED' : ''})</button>`;
-              }).join('')}
-            </div>
-          `}
-          ${(() => {
-            const selObjs = ui.planner.crewIds.map((id) => state.astronauts.find((a) => a.id === id)).filter(Boolean);
-            const syns = evaluateSquadSynergies(selObjs);
-            if (syns.length === 0) return '';
-            return `<div class="row" style="margin-top:4px;justify-content:flex-start;flex-wrap:wrap;gap:4px;">${syns.map((s) => `<span class="tag good" title="${esc(s.desc)}">${s.icon} ${s.name}</span>`).join('')}</div>`;
-          })()}
-        </div>
-        ${(() => {
-          const rel = calcLaunchReliability(state, ui.planner.crewIds, Boolean(ui.planner.staticFire));
-          const tw = plan.transferWindow;
-          const twHtml = (tw && tw.hasWindow)
-            ? `<span class="tag ${tw.status === 'optimal' ? 'good' : tw.status === 'off_window' ? 'warn' : ''}">🪐 ${tw.label}</span>`
-            : '';
-          return `<div class="row" style="margin-top:4px;gap:6px;flex-wrap:wrap;">
-            <span class="sub">Reliability: <strong class="${rel >= 95 ? 'green' : rel >= 90 ? 'cyan' : 'amber'}">${rel}%</strong></span>
-            ${originLoc === 'earth' ? `<label class="sub" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" data-planner="staticFire" ${ui.planner.staticFire ? 'checked' : ''}> 🔥 Static-Fire (+6% · $3k)</label>` : ''}
-            ${twHtml}
-          </div>`;
-        })()}
-
-        <div>
-          <div class="row" style="margin-bottom:4px;">
-            <strong class="sub">Cargo Manifest</strong>
-            ${originLoc === 'earth' && ui.planner.missionType !== 'dock' ? `<button class="btn sm" data-action="preset-starter">⚡ Outpost Starter</button>` : ''}
-            ${originLoc !== 'earth' ? `<button class="btn sm" data-action="preset-samples">⚡ Load Samples</button>` : ''}
-            <button class="btn sm" data-action="clear-cargo">Clear</button>
-          </div>
-          ${cargoItems.length === 0 ? '<div class="sub">No cargo items in storage.</div>' : cargoItems.map((resId) => {
-            const res = RESOURCES[resId];
-            if (!res) return '';
-            const avail = resId === 'fuel' ? srcFuel : Math.floor(srcInv[resId] || 0);
-            const cur = ui.planner.cargo[resId] || 0;
-            return `<div class="item-line" style="margin-bottom:4px;">
-              <span>${res.icon} ${res.name} <span class="sub">(${res.mass}t · have ${avail})</span></span>
-              <div style="display:flex;gap:3px;align-items:center;">
-                <button class="btn sm" data-action="cargo-adj" data-res="${resId}" data-delta="-5">-5</button>
-                <button class="btn sm" data-action="cargo-adj" data-res="${resId}" data-delta="-1">-</button>
-                <span style="min-width:18px;text-align:center;font-weight:700;">${cur}</span>
-                <button class="btn sm" data-action="cargo-adj" data-res="${resId}" data-delta="1">+</button>
-                <button class="btn sm" data-action="cargo-adj" data-res="${resId}" data-delta="5">+5</button>
-              </div>
-            </div>`;
-          }).join('')}
-        </div>
-      `}
-
-      <!-- Fuel & Delta-V Gauge -->
-      <div class="item-line" style="flex-direction:column;align-items:stretch;gap:5px;">
-        <div class="row">
-          <span class="sub"><strong>Fuel:</strong> ${ui.planner.fuelUnits}/${maxFuelUnits} <span class="sub">(depot ${srcFuel}, tank ${Math.floor(selectedRocket.fuelLoaded || 0)})</span></span>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            ${pitstopAvailable ? `<label class="sub" style="display:flex;align-items:center;gap:4px;">
-              <input type="checkbox" data-planner="leoPitstop" ${ui.planner.leoPitstop ? 'checked' : ''}> LEO Pitstop (${Math.floor(leoStation.fuel || 0)}⛽)
-            </label>` : ''}
-            ${ui.planner.missionType === 'land' && !usePitstop && !stack ? `<label class="sub" style="display:flex;align-items:center;gap:4px;">
-              <input type="checkbox" data-planner="packReturn" ${ui.planner.packReturn ? 'checked' : ''} ${ui.planner.autoFuel ? '' : 'disabled'}> Pack Return
-            </label>` : ''}
-            <label class="sub" style="display:flex;align-items:center;gap:4px;">
-              <input type="checkbox" data-planner="autoFuel" ${ui.planner.autoFuel ? 'checked' : ''}> Auto-Fill
-            </label>
-          </div>
-        </div>
-        <input type="range" min="0" max="${maxFuelUnits}" value="${ui.planner.fuelUnits}" data-planner="fuelUnits" ${ui.planner.autoFuel ? 'disabled' : ''}>
-        <div class="row">
-          <span class="sub">Payload: <strong>${payloadMass.toFixed(2)}t</strong> / ${plan.maxPayload}t</span>
-          <span class="sub">ΔV: <strong>${plan.deltaV.toLocaleString()}</strong> / ${plan.requiredDv.toLocaleString()} m/s</span>
-        </div>
-        <div class="bar ${statusClass}"><span style="width:${dvPct}%"></span></div>
-        <div class="row">
-          <span class="sub ${statusClass}">${esc(plan.reason)}</span>
-          <span class="sub">ETA ${formatDuration(plan.durationDays)}</span>
-        </div>
-      </div>
-
-      <button class="btn ${plan.valid ? 'good' : ''} block" data-action="launch" ${plan.valid ? '' : 'disabled'}>
-        🚀 LAUNCH MISSION ${satCost + coreCost + stModCost + autoBuyFuelCost > 0 ? `(${fmtMoney(satCost + coreCost + stModCost + autoBuyFuelCost)})` : ''}
-      </button>
-    </div>`);
-  } else {
-    parts.push(`<div class="card warn"><div class="card-title">No Ready Rockets</div><div class="sub">Wait for refurbishment/flights to finish, or assemble a new rocket below.</div></div>`);
+  let activeScope = ui.launchScope || impliedLoc || 'earth';
+  if (activeScope !== 'all' && !scopeSet.has(activeScope)) {
+    activeScope = 'earth';
+    ui.launchScope = 'earth';
   }
 
-  // Fleet Roster & Auto Routes
+  if (scopeLocs.length > 1) {
+    parts.push(`<div class="scope-strip">
+      ${scopeLocs.map((loc) => {
+        const wId = worldIdFromLoc(loc);
+        const cnt = parkedRockets.filter((r) => r.location === loc).length;
+        const ico = isStationLoc(loc) ? '🛰️' : (WORLDS[wId]?.icon || '🌍');
+        return `<button type="button" class="scope-pill ${activeScope === loc ? 'active' : ''}" data-action="launch-scope" data-scope="${esc(loc)}">${ico} ${esc(locLabel(loc))} (${cnt})</button>`;
+      }).join('')}
+      <button type="button" class="scope-pill ${activeScope === 'all' ? 'active' : ''}" data-action="launch-scope" data-scope="all">🌌 All (${parkedRockets.length})</button>
+    </div>`);
+  }
+
+  // Unified Ship Bay Card scoped to activeScope
+  parts.push(renderShipBayCard(state, ui, activeScope, { context: 'launch', collapsible: false }));
+
+  // Fleet Roster & Multi-Mode Auto-Routes (scoped cleanly, with 1-tap Show All toggle)
   const hangarCap = getHqCapacity(state, 'hangar');
+  const rosterShips = activeScope === 'all'
+    ? state.rockets
+    : state.rockets.filter((r) => r.location === activeScope || (r.status === 'flying' && (activeScope === 'earth' || r.location === activeScope)));
+  const agencyPerks = getAgencyStaffPerks(state);
+
   parts.push(`<div class="card">
-    <div class="card-header"><span class="card-title">Fleet Hangar (${state.rockets.length}/${hangarCap})</span></div>
-    ${state.rockets.length === 0 ? '<div class="sub">No rockets owned yet.</div>' : state.rockets.map((r) => {
-      const def = ROCKETS[r.typeId];
+    <div class="card-header">
+      <span class="card-title">🚀 ${activeScope === 'all' ? `Agency Fleet (${state.rockets.length})` : `${locLabel(activeScope)} Fleet (${rosterShips.length})`}</span>
+      ${activeScope !== 'all' && state.rockets.length > rosterShips.length
+        ? `<button class="btn sm" data-action="launch-scope" data-scope="all">All Fleet (${state.rockets.length})</button>`
+        : `<span class="sub">Earth Hangar ${state.rockets.filter((r) => r.location === 'earth').length}/${hangarCap}</span>`}
+    </div>
+    ${rosterShips.length === 0 ? '<div class="sub">No spacecraft at this location.</div>' : rosterShips.map((r) => {
+      const def = ROCKETS[r.typeId] || ROCKETS.scout_1;
+      const stEval = r.stack ? evaluateModularStack(r.stack, 0, null, techSet, 1.0) : null;
+      const maxF = stEval ? stEval.maxFuelUnits : def.maxFuelUnits;
+      const maxP = stEval ? stEval.maxPayload : def.maxPayload;
+      const maxC = stEval ? stEval.crewCap : def.crewCap;
+      const crewCnt = Array.isArray(r.crewIds) ? r.crewIds.length : 0;
       const statusBadge = r.status === 'ready' ? `<span class="tag good">READY</span>`
         : r.status === 'flying' ? `<span class="tag">IN FLIGHT</span>`
         : `<span class="tag warn">REFURB ${Math.round((r.refurbProgress || 0) * 100)}%</span>`;
-      const agencyPerks = getAgencyStaffPerks(state);
-      const autoUnlocked = (techSet.has('tech_auto_routes') || agencyPerks.maxDirector >= 1) && def.reusable && !def.isVacuumOnly && !def.isVacuumLander && !def.isCapsule;
+      const routeOpts = getAutoRouteOptions(state, r);
+      const autoUnlocked = (techSet.has('tech_auto_routes') || agencyPerks.maxCommander >= 1) && routeOpts.length > 0;
+      const curRouteKey = getRocketAutoRouteKey(r.autoRoute);
       return `<div class="item-line" style="flex-direction:column;align-items:stretch;">
         <div class="row">
-          <span><strong>${esc(r.name)}</strong> <span class="sub">${def.name} · ${WORLDS[worldIdFromLoc(r.location)].icon} ${locLabel(r.location)}</span></span>
+          <span><strong>${esc(r.name)}</strong> <span class="sub">${esc(def.name)} · ${WORLDS[worldIdFromLoc(r.location)].icon} ${locLabel(r.location)}</span></span>
           ${statusBadge}
         </div>
         <div class="row">
-          <span class="sub">Payload ${def.maxPayload}t · Crew ${def.crewCap} · Fuel ${Math.floor(r.fuelLoaded || 0)}/${def.maxFuelUnits}</span>
+          <span class="sub">Bay ${calcPayloadMass(r.cargo || {}, null, 0).toFixed(1)}/${maxP}t · Crew ${crewCnt}/${maxC} · Fuel ${Math.floor(r.fuelLoaded || 0)}/${maxF}</span>
           <div style="display:flex;gap:4px;">
-            ${r.status === 'refurb' ? `<button class="btn sm warn-btn" data-action="refurb-rocket" data-id="${esc(r.id)}">Rush (${fmtMoney(def.refurbCost)})</button>` : ''}
-            ${r.status === 'ready' && r.location !== 'earth' ? `<button class="btn sm" data-action="refuel-max" data-id="${esc(r.id)}">Refuel</button>` : ''}
+            ${r.status !== 'flying' && r.id !== ui.planner.rocketId ? `<button class="btn sm primary" data-action="select-ship" data-id="${esc(r.id)}">Manage</button>` : ''}
+            ${r.status === 'refurb' ? `<button class="btn sm warn-btn" data-action="refurb-rocket" data-id="${esc(r.id)}">Rush (${fmtMoney(Math.round(def.refurbCost * agencyPerks.refurbCostMult))})</button>` : ''}
             ${r.status !== 'flying' ? `<button class="btn sm danger" data-action="retire-rocket" data-id="${esc(r.id)}" title="Retire / Salvage">🗑️</button>` : ''}
           </div>
         </div>
         ${autoUnlocked ? `
           <div class="row" style="margin-top:3px;">
-            <span class="sub">Auto-Route:</span>
-            <select data-action="auto-route" data-id="${r.id}" style="font-size:10px;padding:3px;">
+            <span class="sub">🔁 Auto-Route:</span>
+            <select data-action="auto-route" data-id="${esc(r.id)}" style="font-size:10px;padding:3px;">
               <option value="">Manual</option>
-              ${Object.keys(state.outposts).map((wId) => `<option value="${wId}" ${r.autoRoute && r.autoRoute.targetWorldId === wId ? 'selected' : ''}>Earth ↔ ${WORLDS[wId].shortName}</option>`).join('')}
+              ${routeOpts.map((o) => `<option value="${esc(o.key)}" ${curRouteKey === o.key ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
             </select>
           </div>
         ` : ''}
@@ -507,9 +867,28 @@ export function renderLaunchTab(state, ui) {
     }).join('')}
   </div>`);
 
+  // Hide Earth-only VAB when viewing an off-world location in Launch tab (keep 1-tap shortcut!)
+  const earthFleet = state.rockets.filter((r) => r.location === 'earth').length;
+  if (activeScope !== 'earth' && activeScope !== 'all') {
+    const stW = isStationLoc(activeScope) ? worldIdFromLoc(activeScope) : null;
+    const hasLocalShipyard = Boolean(stW && (state.stations?.[stW]?.modules?.drydock || 0) >= 1);
+    parts.push(`<div class="card">
+      <div class="row">
+        <div>
+          <div><strong>🏗️ Vehicle Assembly Building</strong></div>
+          <div class="sub">Earth HQ Hangar (${earthFleet}/${hangarCap}) — assemble boosters &amp; lifters on Earth.</div>
+        </div>
+        <div style="display:flex;gap:4px;flex-wrap:wrap;">
+          ${hasLocalShipyard ? `<button class="btn sm good" data-action="open-local-shipyard" data-world="${esc(stW)}">🛸 Shipyard</button>` : ''}
+          <button class="btn sm primary" data-action="open-earth-vab">🌍 Open Earth VAB</button>
+        </div>
+      </div>
+    </div>`);
+    return parts.join('');
+  }
+
   // Modular VAB Builder Card (Presets & Saved + Custom 3-Stage Stack)
   const vabSub = ui.vabTab || 'presets';
-  const earthFleet = state.rockets.filter((r) => r.location === 'earth').length;
   const vab = ui.vab;
 
   // VAB Target Mission & Payload Planner (preview before building!)
@@ -773,7 +1152,7 @@ export function renderBaseTab(state, ui) {
   }
 
   if (ui.baseSubView === 'station' && stationUnlocked) {
-    return parts.join('') + renderStationPanel(state, viewWorld);
+    return parts.join('') + renderStationPanel(state, ui, viewWorld);
   }
 
   if (viewWorld === 'earth') {
@@ -866,6 +1245,9 @@ export function renderBaseTab(state, ui) {
       <div class="metric-box"><div class="m-label">Beds</div><div class="m-val ${crewCount > beds ? 'red' : ''}">${crewCount}/${beds}</div></div>
     </div>
   </div>`);
+
+  const surfaceBay = renderShipBayCard(state, ui, viewWorld, { context: 'outpost', collapsible: true });
+  if (surfaceBay) parts.push(surfaceBay);
 
   // Interactive 7-Plot Terrain Strip
   const selIdx = Math.max(0, Math.min(6, ui.selectedSlot ?? 3));
@@ -995,7 +1377,7 @@ function renderSlotBuildOptions(state, worldId, slot, techSet) {
   </div>`;
 }
 
-function renderStationPanel(state, worldId) {
+function renderStationPanel(state, ui, worldId) {
   const w = WORLDS[worldId];
   const st = state.stations && state.stations[worldId];
   if (!st) {
@@ -1009,7 +1391,7 @@ function renderStationPanel(state, worldId) {
   const fuelCap = getStationFuelCap(st);
   const berths = getStationBerths(st);
   const beds = getStationBeds(st);
-  const docked = state.rockets.filter((r) => r.location === `station:${worldId}` && r.status === 'ready');
+  const docked = state.rockets.filter((r) => r.location === `station:${worldId}` && r.status !== 'flying');
   const crew = getStationCrew(state, worldId);
   const sciRate = getStationSciencePerDay(state, worldId);
   const hasDrydock = (st.modules.drydock || 0) >= 1;
@@ -1036,6 +1418,14 @@ function renderStationPanel(state, worldId) {
       <span class="tag">Hab Ring: ${st.modules.hab_ring || 0}</span>
     </div>
   </div>`];
+
+  // Interactive Docked Ship Bay (board/transfer crew, load/unload cargo & alloys, refuel/offload, auto-routes & launch!)
+  const stationBay = renderShipBayCard(state, ui, `station:${worldId}`, {
+    context: 'station',
+    collapsible: true,
+    berths,
+  });
+  if (stationBay) parts.push(stationBay);
 
   // Orbital Shipyard Card (Vacuum-Only Interplanetary Vessels!)
   parts.push(`<div class="card ${hasDrydock ? 'ready' : ''}">
@@ -1074,26 +1464,13 @@ function renderStationPanel(state, worldId) {
     parts.push(`<div class="card">
       <div class="card-header"><span class="card-title">👩‍🚀 Aboard ${esc(st.name)} (${crew.length}/${beds})</span></div>
       <div class="row" style="justify-content:flex-start;">
-        ${crew.map((a) => `<span class="tag">${ASTRONAUT_ROLES[a.role].icon} ${esc(a.name)}</span>`).join('')}
+        ${crew.map((a) => {
+          const ship = getParkedRocketForAstronaut(state, a.id);
+          return `<span class="tag">${ASTRONAUT_ROLES[a.role].icon} ${esc(a.name)}${ship ? ` · 🚀 ${esc(ship.name)}` : ''}</span>`;
+        }).join('')}
       </div>
     </div>`);
   }
-
-  parts.push(`<div class="card">
-    <div class="card-header"><span class="card-title">⚓ Docked Spacecraft (${docked.length}/${berths})</span></div>
-    ${docked.length === 0 ? '<div class="sub">No ships docked. Launch a tanker or crew vessel to dock here!</div>' : docked.map((r) => {
-      const def = ROCKETS[r.typeId];
-      return `<div class="item-line" style="flex-direction:column;align-items:stretch;">
-        <div class="row"><strong>${esc(r.name)}</strong><span class="sub">Tank ${Math.floor(r.fuelLoaded || 0)}/${def.maxFuelUnits}</span></div>
-        <div class="row" style="justify-content:flex-start;">
-          <button class="btn sm primary" data-action="st-fuel" data-world="${worldId}" data-id="${esc(r.id)}" data-amt="${def.maxFuelUnits}">Fill</button>
-          <button class="btn sm" data-action="st-fuel" data-world="${worldId}" data-id="${esc(r.id)}" data-amt="50">+50</button>
-          <button class="btn sm" data-action="st-fuel" data-world="${worldId}" data-id="${esc(r.id)}" data-amt="-9999">Offload All</button>
-          <button class="btn sm good" data-action="plan-from-rocket" data-id="${esc(r.id)}">Plan Departure</button>
-        </div>
-      </div>`;
-    }).join('')}
-  </div>`);
 
   parts.push(`<div class="card">
     <div class="card-header"><span class="card-title">Station Modules</span></div>
@@ -1199,22 +1576,24 @@ export function renderCrewTab(state, ui) {
       const fat = Math.round(a.fatigue || 0);
       const fatTag = fat >= 86 ? '<span class="tag warn">BURNED OUT</span>' : fat >= 61 ? '<span class="tag warn">TIRED</span>' : '<span class="tag good">FRESH</span>';
       const fatColor = fat >= 86 ? 'var(--red)' : fat >= 61 ? 'var(--amber)' : 'var(--green)';
+      const seatedShip = getParkedRocketForAstronaut(state, a.id);
       return `<div class="item-line" style="flex-direction:column;align-items:stretch;gap:4px;">
         <div class="row">
-          <span><strong>${esc(a.name)}</strong> <span class="tag">${role.icon} ${role.name}</span> <span class="tag good">${stars} Lv.${lv}</span></span>
-          <span class="sub">${WORLDS[worldIdFromLoc(a.location)].icon} ${locLabel(a.location)} · ${a.status.toUpperCase()}</span>
+          <span><strong>${esc(a.name)}</strong> <span class="tag">${role.icon} ${role.name}</span> <span class="tag good">${stars} Lv.${lv}</span>${seatedShip ? ` <span class="tag">🚀 ${esc(seatedShip.name)}</span>` : ''}</span>
+          <span class="sub">${WORLDS[worldIdFromLoc(a.location)].icon} ${locLabel(a.location)} · ${seatedShip ? 'ABOARD SHIP' : a.status.toUpperCase()}</span>
         </div>
         <div class="sub">${tr.icon} <strong>${tr.name}</strong> · ${role.unlocks ? role.unlocks[lv - 1] : role.bonus} · XP ${xp}${lv < 5 ? `/${nextXp}` : ' (MAX)'}</div>
         <div class="row" style="gap:6px;align-items:center;">
           <span class="sub" style="white-space:nowrap;">Fatigue ${fat}% ${fatTag}</span>
           <div class="bar" style="flex:1;min-width:60px;"><span style="width:${fat}%;background:${fatColor};"></span></div>
           ${a.location === 'earth' && a.status === 'idle' && fat > 0 ? '<span class="sub good">R&R</span>' : ''}
+          ${seatedShip ? `<button class="btn sm" data-action="ship-crew-toggle" data-rocket="${esc(seatedShip.id)}" data-id="${esc(a.id)}">Step Out</button>` : ''}
         </div>
         <div class="row" style="justify-content:space-between;gap:6px;">
           ${a.location !== 'earth' && !isStationLoc(a.location) && a.status === 'idle' ? `
             <div style="display:flex;gap:4px;flex-wrap:wrap;">
               ${Object.values(ASTRONAUT_JOBS).map((j) => `
-                <button class="btn sm ${a.job === j.id ? 'primary' : ''}" data-action="set-job" data-id="${a.id}" data-job="${j.id}">${j.icon} ${j.name}</button>
+                <button class="btn sm ${!seatedShip && a.job === j.id ? 'primary' : ''}" data-action="set-job" data-id="${a.id}" data-job="${j.id}">${j.icon} ${j.name}</button>
               `).join('')}
             </div>
           ` : '<span class="sub"></span>'}
@@ -1385,6 +1764,9 @@ export function renderTechTab(state, ui) {
       : `<button class="btn sm" data-action="tutorial-skip">⏭️ Skip Guided Tutorial</button>`}
     <label class="sub" style="display:flex;align-items:center;gap:6px;">
       <input type="checkbox" data-action="toggle-unlock-presets" ${state.tutorial && state.tutorial.unlockAllPresets ? 'checked' : ''}> Sandbox: unlock all VAB presets without missions
+    </label>
+    <label class="sub" style="display:flex;align-items:center;gap:6px;">
+      <input type="checkbox" data-action="toggle-autounload" ${state.autoUnloadOnArrival !== false ? 'checked' : ''}> Auto-unpack cargo &amp; disembark crew on arrival
     </label>
     <label class="sub" style="display:flex;align-items:center;gap:6px;">
       <input type="checkbox" data-action="toggle-offline" ${state.offlineEnabled ? 'checked' : ''}> Enable gentle offline idle progress
