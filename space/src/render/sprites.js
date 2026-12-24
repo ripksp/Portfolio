@@ -1,6 +1,14 @@
-// Crisp procedural pixel-art sprite generator (offscreen canvases, zero broken external images)
+// High-Craft OLED Rim-Lit 3/4 Isometric Pixel-Art Sprite Generator (Artemis Edition)
 
 const spriteCache = new Map();
+
+const ROLE_TRIM = {
+  pilot: '#38bdf8',
+  engineer: '#fb7185',
+  scientist: '#34d399',
+  commander: '#fbbf24',
+  medic: '#fbbf24',
+};
 
 function makeCanvas(w, h, drawFn) {
   const c = document.createElement('canvas');
@@ -17,247 +25,526 @@ function px(ctx, x, y, w, h, color) {
   ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(w), Math.floor(h));
 }
 
+function ell(ctx, cx, cy, rx, ry, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function poly(ctx, pts, fill, stroke = null, lw = 1) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  }
+}
+
+function drawShadedCylinder(ctx, x, y, w, h, palette = {}) {
+  const out = palette.out || '#0b1120';
+  const hi = palette.hi || '#ffffff';
+  const light = palette.light || '#eef4fb';
+  const mid = palette.mid || '#cbd5e1';
+  const dark = palette.dark || '#64748b';
+  const deep = palette.deep || '#334155';
+
+  px(ctx, x - 1, y, w + 2, h, out);
+  px(ctx, x, y, w, h, mid);
+  const wHi = Math.max(1, Math.round(w * 0.2));
+  const wLt = Math.max(1, Math.round(w * 0.26));
+  const wDk = Math.max(1, Math.round(w * 0.22));
+  const wDp = Math.max(1, Math.round(w * 0.14));
+  px(ctx, x, y, wHi, h, hi);
+  px(ctx, x + wHi, y, wLt, h, light);
+  px(ctx, x + w - wDk - wDp, y, wDk, h, dark);
+  px(ctx, x + w - wDp, y, wDp, h, deep);
+}
+
+function drawArtemisHlsHiRes(ctx) {
+  const out = '#0b1120';
+  // Soft ground shadow ellipse
+  ell(ctx, 24, 66, 18, 4, 'rgba(9, 14, 23, 0.42)');
+
+  // Back landing legs (recessed behind hull)
+  poly(ctx, [[15, 45], [8, 56], [10, 57], [17, 47]], '#334155', out, 1);
+  poly(ctx, [[33, 45], [40, 56], [38, 57], [31, 47]], '#1e293b', out, 1);
+  ell(ctx, 9, 57, 3.5, 1.5, '#475569');
+  ell(ctx, 39, 57, 3.5, 1.5, '#334155');
+
+  // Upper circular docking collar & RCS ring
+  px(ctx, 18, 4, 12, 5, out);
+  drawShadedCylinder(ctx, 19, 5, 10, 3, { hi: '#ffffff', light: '#e2e8f0', mid: '#94a3b8', dark: '#475569', deep: '#1e293b' });
+  ell(ctx, 24, 5, 5, 1.8, '#e2e8f0');
+  ell(ctx, 24, 5, 3, 1, '#0f172a');
+
+  // Tapered ceramic-white nose cap
+  poly(ctx, [[18, 9], [30, 9], [34, 18], [14, 18]], '#e2e8f0', out, 1.5);
+  poly(ctx, [[18, 9], [22, 9], [19, 18], [15, 18]], '#ffffff');
+  poly(ctx, [[27, 9], [30, 9], [33, 18], [29, 18]], '#64748b');
+  px(ctx, 21, 10, 2, 2, '#94a3b8');
+
+  // Recessed wrap-around cockpit visor with cyan specular reflection
+  poly(ctx, [[15, 18], [33, 18], [34, 24], [14, 24]], '#0f172a', out, 1.5);
+  px(ctx, 17, 19, 14, 4, '#0c4a6e');
+  px(ctx, 18, 19, 8, 2, '#0284c7');
+  px(ctx, 19, 19, 5, 1, '#22d3ee');
+  px(ctx, 27, 21, 3, 1, '#38bdf8');
+  // Window mullions
+  px(ctx, 22, 18, 1, 6, '#1e293b');
+  px(ctx, 28, 18, 1, 6, '#1e293b');
+
+  // Main ceramic titanium-white cylindrical fuselage (4-tone)
+  drawShadedCylinder(ctx, 14, 24, 20, 27);
+  // Horizontal seam bands & avionics rings
+  px(ctx, 14, 30, 20, 1, '#64748b');
+  px(ctx, 14, 43, 20, 2, '#334155');
+  px(ctx, 15, 43, 4, 2, '#94a3b8');
+  // Vertical RCS thruster quads
+  px(ctx, 12, 28, 2, 4, '#334155');
+  px(ctx, 34, 28, 2, 4, '#1e293b');
+  px(ctx, 13, 29, 1, 2, '#22d3ee');
+  px(ctx, 34, 29, 1, 2, '#fb7185');
+
+  // Crisp cobalt/coral Artemis A-chevron insignia
+  px(ctx, 22, 32, 3, 2, '#2563eb');
+  px(ctx, 21, 34, 2, 3, '#2563eb');
+  px(ctx, 24, 34, 2, 3, '#1d4ed8');
+  px(ctx, 20, 37, 2, 3, '#3b82f6');
+  px(ctx, 25, 37, 2, 3, '#fb7185');
+  px(ctx, 21, 38, 6, 1, '#fb7185');
+  px(ctx, 22, 36, 4, 1, '#f8fafc');
+
+  // Lower dark steel thrust skirt & bell
+  drawShadedCylinder(ctx, 15, 49, 18, 4, { hi: '#94a3b8', light: '#64748b', mid: '#475569', dark: '#334155', deep: '#0f172a' });
+  poly(ctx, [[19, 53], [29, 53], [31, 59], [17, 59]], '#334155', out, 1.2);
+  px(ctx, 19, 54, 3, 4, '#64748b');
+
+  // Front-left & front-right splayed landing legs + diagonal struts + circular footpads
+  poly(ctx, [[15, 44], [6, 61], [9, 62], [18, 47]], '#cbd5e1', out, 1.2);
+  poly(ctx, [[15, 51], [10, 58], [12, 59], [17, 52]], '#94a3b8', out, 0.8);
+  ell(ctx, 7, 62, 5, 2.2, '#475569');
+  ell(ctx, 7, 61.5, 4, 1.5, '#cbd5e1');
+
+  poly(ctx, [[33, 44], [42, 61], [39, 62], [30, 47]], '#64748b', out, 1.2);
+  poly(ctx, [[33, 51], [38, 58], [36, 59], [31, 52]], '#475569', out, 0.8);
+  ell(ctx, 41, 62, 5, 2.2, '#334155');
+  ell(ctx, 41, 61.5, 4, 1.5, '#94a3b8');
+
+  // Lowered crew boarding ladder / ramp with rungs
+  poly(ctx, [[22, 46], [26, 46], [24, 65], [17, 65]], '#1e293b', out, 1);
+  for (let i = 0; i < 6; i++) {
+    const t = i / 5;
+    const lx = 22 - t * 4.5;
+    const ly = 48 + t * 15;
+    px(ctx, lx, ly, 5, 1.5, i % 2 === 0 ? '#e2e8f0' : '#94a3b8');
+  }
+  // Airlock door highlight at top of ramp
+  px(ctx, 21, 41, 6, 5, '#0f172a');
+  px(ctx, 22, 42, 4, 3, '#334155');
+  px(ctx, 23, 42, 2, 1, '#22d3ee');
+}
+
 export function getRocketSprite(typeId) {
-  const key = `rocket_${typeId}`;
+  const key = `rocket_hi_${typeId}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
 
-  const sprite = makeCanvas(24, 42, (ctx) => {
+  const sprite = makeCanvas(48, 72, (ctx) => {
+    const out = '#0b1120';
+    if (typeId === 'hls_lander' || typeId === 'selene_lander' || typeId === 'valkyrie_lander') {
+      drawArtemisHlsHiRes(ctx);
+      return;
+    }
+
     if (typeId === 'scout_1') {
-      // Slender white/orange expendable probe rocket
-      px(ctx, 11, 4, 2, 4, '#ef4444');
-      px(ctx, 10, 8, 4, 6, '#f8fafc');
-      px(ctx, 9, 14, 6, 18, '#e2e8f0');
-      px(ctx, 9, 18, 6, 3, '#f97316');
-      px(ctx, 10, 14, 2, 16, '#ffffff');
-      px(ctx, 13, 14, 2, 18, '#94a3b8');
-      px(ctx, 6, 26, 3, 7, '#ef4444');
-      px(ctx, 15, 26, 3, 7, '#ef4444');
-      px(ctx, 10, 32, 4, 3, '#475569');
-      px(ctx, 9, 35, 6, 2, '#334155');
-    } else if (typeId === 'falcon_r') {
-      // Tall white/black reusable booster with grid fins & landing legs
-      px(ctx, 11, 2, 2, 3, '#f8fafc');
-      px(ctx, 10, 5, 4, 4, '#e2e8f0');
-      px(ctx, 9, 9, 6, 23, '#f1f5f9');
-      px(ctx, 9, 15, 6, 2, '#0f172a'); // interstage
-      px(ctx, 10, 20, 4, 11, '#cbd5e1'); // soot tint
-      px(ctx, 7, 15, 2, 2, '#475569'); // grid fins
-      px(ctx, 15, 15, 2, 2, '#475569');
-      px(ctx, 10, 9, 2, 6, '#38bdf8'); // agency stripe
-      px(ctx, 6, 28, 3, 8, '#1e293b'); // landing legs
-      px(ctx, 15, 28, 3, 8, '#1e293b');
-      px(ctx, 9, 32, 6, 3, '#334155');
-      px(ctx, 10, 35, 4, 2, '#64748b');
-    } else if (typeId === 'selene_lander') {
-      // Gold foil crew lander with cockpit & wide legs
-      px(ctx, 8, 6, 8, 10, '#f8fafc');
-      px(ctx, 9, 4, 6, 3, '#cbd5e1');
-      px(ctx, 10, 8, 4, 3, '#0ea5e9'); // cockpit window
-      px(ctx, 7, 16, 10, 8, '#eab308'); // gold kapton foil
-      px(ctx, 9, 17, 6, 6, '#facc15');
-      px(ctx, 5, 24, 3, 10, '#94a3b8'); // left leg
-      px(ctx, 3, 33, 5, 2, '#64748b');
-      px(ctx, 16, 24, 3, 10, '#94a3b8'); // right leg
-      px(ctx, 16, 33, 5, 2, '#64748b');
-      px(ctx, 10, 24, 4, 6, '#475569'); // descent nozzle
-      px(ctx, 9, 29, 6, 2, '#1e293b');
-    } else if (typeId === 'ares_heavy') {
-      // Stainless steel Starship with forward & aft flaps
-      px(ctx, 11, 2, 2, 2, '#e2e8f0');
-      px(ctx, 9, 4, 6, 5, '#cbd5e1');
-      px(ctx, 7, 9, 10, 24, '#94a3b8');
-      px(ctx, 8, 6, 3, 27, '#f1f5f9'); // steel highlight
-      px(ctx, 14, 9, 3, 24, '#475569'); // heatshield edge
-      px(ctx, 10, 10, 3, 3, '#38bdf8'); // cabin window
-      px(ctx, 4, 8, 3, 5, '#1e293b'); // fwd flaps
-      px(ctx, 17, 8, 3, 5, '#1e293b');
-      px(ctx, 3, 25, 4, 8, '#1e293b'); // aft flaps
-      px(ctx, 17, 25, 4, 8, '#1e293b');
-      px(ctx, 8, 33, 8, 3, '#334155');
-    } else if (typeId === 'gemini_pod' || typeId === 'orion_pod') {
-      // Conical Crew Capsule + European Service Module solar X-wings
-      px(ctx, 11, 5, 2, 3, '#cbd5e1');
-      px(ctx, 8, 8, 8, 6, '#f8fafc');
-      px(ctx, 7, 14, 10, 3, '#1e293b'); // heatshield rim
-      px(ctx, 10, 10, 4, 2, '#0ea5e9'); // cockpit window
-      px(ctx, 9, 17, 6, 8, '#e2e8f0'); // service module
-      px(ctx, 2, 18, 7, 4, '#2563eb'); // solar wings
-      px(ctx, 15, 18, 7, 4, '#2563eb');
-      px(ctx, 10, 25, 4, 4, '#475569');
-    } else if (typeId === 'hls_lander' || typeId === 'valkyrie_lander') {
-      // Wide 4-legged vacuum surface shuttle
-      px(ctx, 9, 4, 6, 3, '#94a3b8'); // docking collar
-      px(ctx, 7, 7, 10, 10, '#f8fafc');
-      px(ctx, 9, 9, 6, 3, '#38bdf8');
-      px(ctx, 6, 17, 12, 8, typeId === 'valkyrie_lander' ? '#cbd5e1' : '#eab308');
-      px(ctx, 4, 24, 3, 10, '#94a3b8');
-      px(ctx, 2, 33, 5, 2, '#64748b');
-      px(ctx, 17, 24, 3, 10, '#94a3b8');
-      px(ctx, 17, 33, 5, 2, '#64748b');
-      px(ctx, 9, 25, 6, 5, '#334155');
-    } else if (typeId === 'hermes_cruiser') {
-      // Long open-truss nuclear interplanetary cruiser
-      px(ctx, 10, 2, 4, 5, '#f8fafc'); // forward dock + hab
-      px(ctx, 6, 7, 12, 3, '#cbd5e1'); // mini centrifuge ring
-      px(ctx, 7, 8, 10, 1, '#facc15');
-      px(ctx, 11, 10, 2, 16, '#94a3b8'); // open spine truss
-      px(ctx, 6, 13, 4, 6, '#e2e8f0'); // cryo sphere L
-      px(ctx, 14, 13, 4, 6, '#e2e8f0'); // cryo sphere R
-      px(ctx, 3, 19, 5, 5, '#1d4ed8'); // radiators
-      px(ctx, 16, 19, 5, 5, '#1d4ed8');
-      px(ctx, 9, 26, 6, 4, '#f59e0b'); // NERVA radiation shield
-      px(ctx, 10, 30, 4, 6, '#38bdf8'); // nuclear bell glow
-    } else if (typeId === 'clydesdale_freighter') {
-      // Heavy skeletal 4-tank orbital bulk hauler
-      px(ctx, 9, 3, 6, 4, '#cbd5e1');
-      px(ctx, 4, 8, 7, 8, '#f59e0b');
-      px(ctx, 13, 8, 7, 8, '#38bdf8');
-      px(ctx, 4, 18, 7, 8, '#38bdf8');
-      px(ctx, 13, 18, 7, 8, '#f59e0b');
-      px(ctx, 11, 7, 2, 22, '#e2e8f0');
-      px(ctx, 8, 28, 8, 5, '#334155');
-      px(ctx, 9, 33, 6, 2, '#38bdf8');
-    } else {
-      // Titan Bulk Freighter
-      px(ctx, 7, 5, 10, 5, '#e2e8f0');
-      px(ctx, 5, 10, 14, 22, '#f8fafc');
-      px(ctx, 6, 12, 3, 18, '#ffffff');
-      px(ctx, 15, 12, 4, 20, '#94a3b8');
-      px(ctx, 5, 14, 14, 3, '#38bdf8');
-      px(ctx, 5, 22, 14, 3, '#f59e0b');
-      px(ctx, 2, 24, 3, 9, '#334155');
-      px(ctx, 19, 24, 3, 9, '#334155');
-      px(ctx, 7, 32, 10, 4, '#1e293b');
+      ell(ctx, 24, 66, 11, 3, 'rgba(9,14,23,0.4)');
+      poly(ctx, [[24, 4], [28, 12], [20, 12]], '#fb7185', out, 1.2);
+      poly(ctx, [[24, 5], [22, 12], [24, 12]], '#fda4af');
+      poly(ctx, [[20, 12], [28, 12], [30, 22], [18, 22]], '#f8fafc', out, 1.2);
+      px(ctx, 19, 13, 3, 9, '#ffffff');
+      drawShadedCylinder(ctx, 18, 22, 12, 37);
+      px(ctx, 18, 28, 12, 5, '#fb7185');
+      px(ctx, 18, 34, 12, 2, '#2563eb');
+      px(ctx, 18, 46, 12, 1, '#334155');
+      // Delta fins
+      poly(ctx, [[18, 48], [10, 62], [18, 59]], '#fb7185', out, 1.2);
+      poly(ctx, [[30, 48], [38, 62], [30, 59]], '#e11d48', out, 1.2);
+      // Engine bell
+      poly(ctx, [[20, 59], [28, 59], [30, 65], [18, 65]], '#334155', out, 1.2);
+      px(ctx, 21, 63, 6, 2, '#22d3ee');
+      return;
     }
+
+    if (typeId === 'falcon_r') {
+      ell(ctx, 24, 66, 14, 3, 'rgba(9,14,23,0.4)');
+      poly(ctx, [[24, 2], [30, 11], [18, 11]], '#f8fafc', out, 1.2);
+      drawShadedCylinder(ctx, 18, 11, 12, 48);
+      px(ctx, 18, 23, 12, 5, '#0f172a'); // interstage
+      px(ctx, 19, 14, 3, 8, '#22d3ee');
+      px(ctx, 14, 24, 4, 3, '#475569'); // grid fins
+      px(ctx, 30, 24, 4, 3, '#475569');
+      px(ctx, 19, 44, 10, 13, '#cbd5e1'); // reentry soot
+      // Folded landing legs
+      poly(ctx, [[18, 48], [12, 65], [15, 65], [19, 55]], '#334155', out, 1);
+      poly(ctx, [[30, 48], [36, 65], [33, 65], [29, 55]], '#1e293b', out, 1);
+      px(ctx, 19, 59, 10, 4, '#334155');
+      return;
+    }
+
+    if (typeId === 'ares_heavy') {
+      ell(ctx, 24, 66, 16, 3.5, 'rgba(9,14,23,0.45)');
+      poly(ctx, [[24, 3], [32, 16], [16, 16]], '#cbd5e1', out, 1.4);
+      poly(ctx, [[24, 4], [19, 16], [23, 16]], '#ffffff');
+      drawShadedCylinder(ctx, 16, 16, 16, 44, { hi: '#ffffff', light: '#e2e8f0', mid: '#94a3b8', dark: '#475569', deep: '#1e293b' });
+      // Dark ceramic heatshield edge on right flank
+      px(ctx, 29, 16, 3, 44, '#1e293b');
+      // Cabin window + Artemis chevron
+      px(ctx, 19, 19, 8, 5, '#0f172a');
+      px(ctx, 20, 20, 6, 3, '#0284c7');
+      px(ctx, 20, 20, 3, 1, '#22d3ee');
+      px(ctx, 20, 28, 6, 2, '#3b82f6');
+      px(ctx, 20, 31, 6, 2, '#fb7185');
+      // Forward & aft aero flaps
+      poly(ctx, [[16, 14], [9, 20], [16, 24]], '#1e293b', out, 1);
+      poly(ctx, [[32, 14], [39, 20], [32, 24]], '#0f172a', out, 1);
+      poly(ctx, [[16, 44], [6, 56], [16, 60]], '#1e293b', out, 1);
+      poly(ctx, [[32, 44], [42, 56], [32, 60]], '#0f172a', out, 1);
+      px(ctx, 17, 60, 14, 4, '#334155');
+      return;
+    }
+
+    if (typeId === 'gemini_pod' || typeId === 'orion_pod') {
+      // Orion crew capsule + European Service Module with glossy cobalt solar wings
+      px(ctx, 22, 6, 4, 6, '#cbd5e1');
+      poly(ctx, [[21, 12], [27, 12], [33, 27], [15, 27]], '#eef4fb', out, 1.4);
+      poly(ctx, [[21, 12], [23, 12], [19, 27], [16, 27]], '#ffffff');
+      poly(ctx, [[26, 12], [27, 12], [32, 27], [28, 27]], '#64748b');
+      px(ctx, 14, 27, 20, 4, '#1e293b'); // heatshield rim
+      px(ctx, 21, 17, 6, 4, '#0f172a');
+      px(ctx, 22, 18, 4, 2, '#22d3ee');
+      // Service Module + X-wings
+      drawShadedCylinder(ctx, 17, 31, 14, 17);
+      px(ctx, 17, 36, 14, 3, '#fb7185');
+      poly(ctx, [[2, 33], [16, 33], [16, 44], [2, 44]], '#1d4ed8', out, 1.2);
+      poly(ctx, [[32, 33], [46, 33], [46, 44], [32, 44]], '#1d4ed8', out, 1.2);
+      for (let sx = 5; sx <= 13; sx += 4) px(ctx, sx, 33, 1, 11, '#22d3ee');
+      for (let sx = 35; sx <= 43; sx += 4) px(ctx, sx, 33, 1, 11, '#22d3ee');
+      poly(ctx, [[20, 48], [28, 48], [30, 56], [18, 56]], '#334155', out, 1.2);
+      return;
+    }
+
+    if (typeId === 'hermes_cruiser') {
+      drawShadedCylinder(ctx, 19, 6, 10, 9);
+      px(ctx, 10, 14, 28, 6, out);
+      px(ctx, 11, 15, 26, 4, '#cbd5e1');
+      px(ctx, 12, 16, 24, 2, '#22d3ee');
+      px(ctx, 22, 20, 4, 26, '#94a3b8');
+      drawShadedCylinder(ctx, 12, 25, 8, 12);
+      drawShadedCylinder(ctx, 28, 25, 8, 12);
+      poly(ctx, [[3, 35], [13, 35], [13, 45], [3, 45]], '#1d4ed8', out, 1);
+      poly(ctx, [[35, 35], [45, 35], [45, 45], [35, 45]], '#1d4ed8', out, 1);
+      drawShadedCylinder(ctx, 18, 46, 12, 7, { hi: '#fde047', light: '#fbbf24', mid: '#d97706', dark: '#92400e', deep: '#451a03' });
+      poly(ctx, [[20, 53], [28, 53], [31, 64], [17, 64]], '#334155', out, 1.2);
+      px(ctx, 20, 62, 8, 3, '#22d3ee');
+      return;
+    }
+
+    if (typeId === 'clydesdale_freighter') {
+      drawShadedCylinder(ctx, 18, 6, 12, 8);
+      drawShadedCylinder(ctx, 8, 16, 13, 15, { hi: '#fde047', light: '#fbbf24', mid: '#f59e0b', dark: '#b45309', deep: '#78350f' });
+      drawShadedCylinder(ctx, 27, 16, 13, 15, { hi: '#a5f3fc', light: '#22d3ee', mid: '#0284c7', dark: '#0369a1', deep: '#0c4a6e' });
+      drawShadedCylinder(ctx, 8, 34, 13, 15, { hi: '#a5f3fc', light: '#22d3ee', mid: '#0284c7', dark: '#0369a1', deep: '#0c4a6e' });
+      drawShadedCylinder(ctx, 27, 34, 13, 15, { hi: '#fde047', light: '#fbbf24', mid: '#f59e0b', dark: '#b45309', deep: '#78350f' });
+      px(ctx, 22, 13, 4, 42, '#f8fafc');
+      px(ctx, 17, 52, 14, 7, '#334155');
+      px(ctx, 19, 59, 10, 3, '#22d3ee');
+      return;
+    }
+
+    // Titan Bulk Freighter
+    drawShadedCylinder(ctx, 16, 8, 16, 10);
+    drawShadedCylinder(ctx, 11, 18, 26, 38);
+    px(ctx, 11, 25, 26, 5, '#22d3ee');
+    px(ctx, 11, 39, 26, 5, '#fb7185');
+    poly(ctx, [[11, 44], [5, 58], [11, 56]], '#334155', out, 1.2);
+    poly(ctx, [[37, 44], [43, 58], [37, 56]], '#1e293b', out, 1.2);
+    px(ctx, 14, 56, 20, 6, '#334155');
   });
 
   spriteCache.set(key, sprite);
   return sprite;
 }
 
-export function getBuildingSprite(id, frame = 0) {
-  const key = `bldg_${id}_${frame}`;
+// High-detail 64x54 3/4 Isometric Pixel-Art Colony & Earth HQ Buildings
+export function getIsoBuildingSprite(id, frame = 0, level = 1) {
+  const lvl = Math.max(1, Math.min(5, Math.floor(Number(level) || 1)));
+  const key = `isobldg_${id}_${frame}_${lvl}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
 
-  const sprite = makeCanvas(32, 26, (ctx) => {
+  const sprite = makeCanvas(64, 54, (ctx) => {
+    const out = '#0b1120';
     switch (id) {
-      case 'launch_pad':
-      case 'landing_pad':
-        px(ctx, 2, 22, 28, 4, '#475569');
-        px(ctx, 4, 21, 24, 2, '#94a3b8');
-        px(ctx, 6, 22, 4, 2, '#facc15');
-        px(ctx, 14, 22, 4, 2, '#facc15');
-        px(ctx, 22, 22, 4, 2, '#facc15');
-        // lattice tower
-        px(ctx, 24, 4, 2, 17, '#ef4444');
-        px(ctx, 28, 4, 2, 17, '#ef4444');
-        px(ctx, 24, 7, 6, 1, '#f8fafc');
-        px(ctx, 24, 12, 6, 1, '#f8fafc');
-        px(ctx, 24, 17, 6, 1, '#f8fafc');
-        px(ctx, 19, 8, 5, 1, '#cbd5e1');
-        break;
-      case 'hangar':
-        px(ctx, 3, 9, 26, 17, '#cbd5e1');
-        px(ctx, 5, 7, 22, 3, '#94a3b8');
-        px(ctx, 3, 12, 26, 2, '#38bdf8');
-        px(ctx, 9, 15, 14, 11, '#1e293b');
-        px(ctx, 10, 16, 12, 2, '#334155');
-        px(ctx, 4, 16, 3, 3, '#facc15');
-        px(ctx, 25, 16, 3, 3, '#facc15');
-        break;
-      case 'astronaut_center':
-        px(ctx, 4, 10, 24, 16, '#e2e8f0');
-        px(ctx, 6, 7, 20, 4, '#38bdf8');
-        px(ctx, 7, 13, 4, 4, '#0ea5e9');
-        px(ctx, 14, 13, 4, 4, '#0ea5e9');
-        px(ctx, 21, 13, 4, 4, '#0ea5e9');
-        px(ctx, 13, 20, 6, 6, '#334155');
-        break;
-      case 'research_lab':
-        px(ctx, 4, 12, 24, 14, '#e2e8f0');
-        px(ctx, 10, 5, 12, 8, '#f8fafc'); // observatory dome
-        px(ctx, 11, 3, 10, 3, '#cbd5e1');
-        px(ctx, 14, 6, 4, 4, '#38bdf8');
-        px(ctx, 6, 16, 5, 4, frame === 0 ? '#34d399' : '#38bdf8');
-        px(ctx, 21, 16, 5, 4, '#38bdf8');
-        px(ctx, 14, 19, 4, 7, '#475569');
-        break;
-      case 'fuel_depot':
-      case 'sabatier_plant':
-        px(ctx, 4, 10, 9, 14, '#f8fafc');
-        px(ctx, 5, 8, 7, 3, '#cbd5e1');
-        px(ctx, 4, 15, 9, 2, '#f97316');
-        px(ctx, 15, 10, 9, 14, '#f8fafc');
-        px(ctx, 16, 8, 7, 3, '#cbd5e1');
-        px(ctx, 15, 15, 9, 2, '#38bdf8');
-        px(ctx, 25, 14, 4, 10, '#64748b');
-        px(ctx, 2, 24, 28, 2, '#334155');
-        if (frame === 1) px(ctx, 26, 10, 2, 3, '#cbd5e1');
-        break;
-      case 'habitat':
-        px(ctx, 4, 14, 24, 10, '#e2e8f0');
-        px(ctx, 7, 9, 18, 6, '#f8fafc');
-        px(ctx, 10, 6, 12, 4, '#cbd5e1');
-        px(ctx, 8, 16, 4, 3, '#facc15');
-        px(ctx, 14, 16, 4, 3, '#facc15');
-        px(ctx, 20, 16, 4, 3, '#facc15');
-        px(ctx, 2, 24, 28, 2, '#475569');
-        px(ctx, 15, 2, 2, 4, '#94a3b8'); // antenna
-        px(ctx, 15, 1, 2, 2, frame === 0 ? '#ef4444' : '#38bdf8');
-        break;
-      case 'solar_array':
-        px(ctx, 14, 16, 4, 8, '#64748b');
-        px(ctx, 2, 10, 28, 8, '#0284c7');
-        px(ctx, 3, 11, 26, 6, '#1d4ed8');
-        for (let x = 6; x < 28; x += 5) {
-          px(ctx, x, 11, 1, 6, '#38bdf8');
+      case 'greenhouse': {
+        // Soft ground shadow
+        ell(ctx, 32, 42, 24, 10, 'rgba(6, 78, 59, 0.35)');
+        // Metallic white/slate circular foundation collar
+        ell(ctx, 32, 40, 22, 9, '#334155');
+        ell(ctx, 32, 38, 22, 9, '#cbd5e1');
+        // Translucent emerald glass dome
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(32, 37, 20, Math.PI, 0);
+        ctx.quadraticCurveTo(52, 45, 32, 45);
+        ctx.quadraticCurveTo(12, 45, 12, 37);
+        ctx.closePath();
+        const g = ctx.createRadialGradient(25, 24, 2, 32, 34, 22);
+        g.addColorStop(0, '#6ee7b7');
+        g.addColorStop(0.5, '#10b981');
+        g.addColorStop(1, '#065f46');
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.strokeStyle = out;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Lush interior hydroponics beds & miniature pixel trees
+        ctx.clip();
+        ell(ctx, 24, 38, 8, 4, '#15803d');
+        ell(ctx, 40, 38, 8, 4, '#166534');
+        px(ctx, 21, 29, 2, 8, '#78350f');
+        ell(ctx, 22, 28, 5, 4.5, '#22c55e');
+        ell(ctx, 21, 26, 3, 2.5, '#86efac');
+        px(ctx, 31, 26, 2, 10, '#78350f');
+        ell(ctx, 32, 24, 6, 5.5, '#4ade80');
+        ell(ctx, 30, 22, 3.5, 3, '#bbf7d0');
+        if (lvl >= 2) {
+          px(ctx, 41, 30, 2, 7, '#78350f');
+          ell(ctx, 42, 29, 5, 4, '#34d399');
         }
-        px(ctx, 3, 14, 26, 1, '#38bdf8');
-        px(ctx, 10, 24, 12, 2, '#334155');
+        // Dark geodesic dome ribs
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(32, 37, 10, 20, 0, Math.PI, 0); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(32, 17); ctx.lineTo(32, 45); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(14, 32); ctx.quadraticCurveTo(32, 37, 50, 32); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(18, 25); ctx.quadraticCurveTo(32, 29, 46, 25); ctx.stroke();
+        // Specular curved glass highlight streak
+        ctx.strokeStyle = 'rgba(236, 253, 245, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(32, 37, 16, Math.PI * 1.12, Math.PI * 1.42); ctx.stroke();
+        ctx.restore();
+
+        // Cyan airlock collar
+        poly(ctx, [[43, 36], [52, 33], [52, 42], [43, 45]], '#e2e8f0', out, 1.2);
+        px(ctx, 46, 38, 3, 4, '#22d3ee');
         break;
-      case 'fission_reactor':
-        px(ctx, 6, 9, 12, 15, '#94a3b8');
-        px(ctx, 8, 6, 8, 4, '#cbd5e1');
-        px(ctx, 9, 13, 6, 6, frame === 0 ? '#34d399' : '#6ee7b7');
-        px(ctx, 20, 11, 8, 13, '#64748b');
-        px(ctx, 19, 9, 10, 3, '#475569');
-        px(ctx, 2, 24, 28, 2, '#334155');
+      }
+      case 'habitat': {
+        ell(ctx, 31, 44, 25, 9, 'rgba(9, 14, 23, 0.42)');
+        // Right airlock attachment box
+        poly(ctx, [[39, 28], [56, 32], [56, 42], [39, 40]], '#cbd5e1', out, 1.4);
+        poly(ctx, [[39, 28], [50, 24], [56, 32]], '#f8fafc', out, 1.2);
+        px(ctx, 45, 33, 6, 5, '#0f172a');
+        px(ctx, 46, 34, 4, 3, '#22d3ee');
+
+        // Ceramic-white geodesic pressurized dome
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(28, 38, 20, Math.PI, 0);
+        ctx.quadraticCurveTo(48, 46, 28, 46);
+        ctx.quadraticCurveTo(8, 46, 8, 38);
+        ctx.closePath();
+        const hg = ctx.createRadialGradient(20, 23, 2, 28, 34, 24);
+        hg.addColorStop(0, '#ffffff');
+        hg.addColorStop(0.55, '#e2e8f0');
+        hg.addColorStop(1, '#64748b');
+        ctx.fillStyle = hg;
+        ctx.fill();
+        ctx.strokeStyle = out;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.clip();
+        // Subtle vertical geodesic panel seams
+        ctx.strokeStyle = 'rgba(100, 116, 139, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.ellipse(28, 38, 9, 20, 0, Math.PI, 0); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(28, 18); ctx.lineTo(28, 46); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(9, 31); ctx.quadraticCurveTo(28, 36, 47, 31); ctx.stroke();
+        ctx.restore();
+
+        // Warm lit recessed habitat portholes
+        for (const [wx, wy, col] of [[16, 34, '#fbbf24'], [26, 35, '#fbbf24'], [35, 34, lvl >= 2 ? '#22d3ee' : '#fbbf24']]) {
+          px(ctx, wx - 1, wy - 1, 6, 5, out);
+          px(ctx, wx, wy, 4, 3, col);
+        }
+        // Roof comms mast & blinking coral beacon
+        px(ctx, 27, 9, 2, 10, '#64748b');
+        px(ctx, 24, 12, 8, 1.5, '#cbd5e1');
+        ell(ctx, 28, 8, 2.2, 2.2, frame === 0 ? '#fb7185' : '#22d3ee');
         break;
-      case 'mine_rig':
-        px(ctx, 8, 6, 16, 4, '#f59e0b');
-        px(ctx, 10, 10, 3, 14, '#64748b');
-        px(ctx, 19, 10, 3, 14, '#64748b');
-        px(ctx, 14, frame === 0 ? 10 : 14, 4, 10, '#cbd5e1'); // animated drill
-        px(ctx, 15, frame === 0 ? 20 : 23, 2, 3, '#facc15');
-        px(ctx, 3, 23, 26, 3, '#334155');
+      }
+      case 'solar_array': {
+        ell(ctx, 32, 43, 24, 8, 'rgba(9, 14, 23, 0.36)');
+        // Elevated 3/4 isometric solar farm (2 rows of angled cobalt panels)
+        const panels = lvl >= 2
+          ? [[4, 24], [22, 18], [40, 12], [12, 34], [30, 28]]
+          : [[8, 24], [28, 17], [18, 34]];
+        for (const [px0, py0] of panels) {
+          // Support legs
+          px(ctx, px0 + 8, py0 + 8, 2, 8, '#64748b');
+          px(ctx, px0 + 13, py0 + 6, 2, 8, '#334155');
+          // Tilted metallic frame & glossy cobalt cells
+          poly(ctx, [[px0, py0 + 4], [px0 + 16, py0 - 3], [px0 + 22, py0 + 4], [px0 + 6, py0 + 11]], '#172554', out, 1.2);
+          poly(ctx, [[px0 + 2, py0 + 4], [px0 + 15, py0 - 1.5], [px0 + 20, py0 + 4], [px0 + 7, py0 + 9.5]], '#1d4ed8');
+          // Cyan cell grid & diagonal reflection streak
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(px0 + 9, py0 + 1); ctx.lineTo(px0 + 13, py0 + 7);
+          ctx.moveTo(px0 + 4, py0 + 6.5); ctx.lineTo(px0 + 17, py0 + 1.2);
+          ctx.stroke();
+          px(ctx, px0 + 10, py0 + 1, 3, 1.5, '#e0f2fe');
+        }
         break;
+      }
+      case 'mine_rig': {
+        // Tracked white & slate ISRU lunar regolith excavator reaching down-left
+        ell(ctx, 35, 44, 18, 6, 'rgba(9, 14, 23, 0.4)');
+        // Articulated boom & dipper arm reaching into crater pit on left
+        const dipY = frame === 0 ? 39 : 43;
+        poly(ctx, [[32, 23], [19, 14], [16, 17], [29, 26]], '#cbd5e1', out, 1.3);
+        poly(ctx, [[19, 14], [11, 31], [14, 33], [22, 16]], '#94a3b8', out, 1.3);
+        // Amber hydraulic piston accents
+        px(ctx, 18, 22, 2, 7, '#fbbf24');
+        // Excavation bucket dipping at pit edge
+        poly(ctx, [[7, dipY - 6], [15, dipY - 5], [14, dipY], [5, dipY - 1]], '#475569', out, 1.2);
+        px(ctx, 7, dipY - 3, 6, 2, '#fbbf24');
+
+        // Caterpillar tracks
+        poly(ctx, [[24, 39], [48, 35], [52, 41], [28, 46]], '#0f172a', out, 1.3);
+        for (let tx = 28; tx <= 46; tx += 5) {
+          ell(ctx, tx, 41, 2.2, 2.2, '#475569');
+        }
+        // Ceramic-white & slate excavator cab
+        poly(ctx, [[27, 25], [47, 22], [50, 35], [29, 39]], '#e2e8f0', out, 1.4);
+        poly(ctx, [[27, 25], [38, 20], [51, 22], [47, 25]], '#ffffff', out, 1.1);
+        poly(ctx, [[47, 22], [51, 22], [54, 34], [50, 35]], '#64748b', out, 1.2);
+        // Tinted cyan cab glass + amber safety stripe
+        poly(ctx, [[30, 27], [39, 26], [40, 32], [31, 33]], '#0284c7', out, 1);
+        px(ctx, 32, 27, 4, 2, '#22d3ee');
+        px(ctx, 31, 35, 16, 2, '#fbbf24');
+        ell(ctx, 43, 19, 1.8, 1.8, frame === 0 ? '#fbbf24' : '#fb7185');
+        break;
+      }
+      case 'storage_depot': {
+        ell(ctx, 32, 44, 24, 8, 'rgba(9,14,23,0.4)');
+        // Ribbed white pressurized tank on left
+        drawShadedCylinder(ctx, 10, 20, 18, 22);
+        ell(ctx, 19, 20, 9, 4, '#f8fafc');
+        px(ctx, 10, 29, 18, 3, '#22d3ee');
+        // Stacked beveled amber/tan supply crates on right
+        poly(ctx, [[30, 32], [46, 28], [54, 34], [38, 39]], '#fbbf24', out, 1.2);
+        poly(ctx, [[30, 32], [38, 39], [38, 46], [30, 40]], '#d97706', out, 1.2);
+        poly(ctx, [[38, 39], [54, 34], [54, 41], [38, 46]], '#b45309', out, 1.2);
+        poly(ctx, [[34, 24], [45, 21], [50, 26], [39, 29]], '#f8fafc', out, 1.1);
+        poly(ctx, [[34, 24], [39, 29], [39, 34], [34, 30]], '#cbd5e1', out, 1.1);
+        poly(ctx, [[39, 29], [50, 26], [50, 31], [39, 34]], '#64748b', out, 1.1);
+        px(ctx, 40, 29, 4, 2, '#22d3ee');
+        break;
+      }
+      case 'fission_reactor': {
+        ell(ctx, 32, 45, 18, 7, 'rgba(9,14,23,0.42)');
+        // Shielded core + glowing emerald Cherenkov viewport
+        drawShadedCylinder(ctx, 21, 24, 22, 20, { hi: '#e2e8f0', light: '#cbd5e1', mid: '#64748b', dark: '#334155', deep: '#1e293b' });
+        px(ctx, 27, 29, 10, 9, '#064e3b');
+        px(ctx, 28, 30, 8, 7, frame === 0 ? '#34d399' : '#6ee7b7');
+        // Kilopower white umbrella radiator canopy
+        poly(ctx, [[32, 7], [56, 17], [32, 25], [8, 17]], '#f8fafc', out, 1.4);
+        poly(ctx, [[32, 7], [56, 17], [32, 25]], '#cbd5e1');
+        px(ctx, 31, 7, 2, 18, '#64748b');
+        break;
+      }
       case 'refinery':
-        px(ctx, 4, 12, 18, 12, '#64748b');
-        px(ctx, 20, 4, 5, 20, '#475569');
-        px(ctx, 6, 15, 6, 5, frame === 0 ? '#f97316' : '#facc15'); // furnace glow
-        px(ctx, 14, 15, 4, 3, '#fbbf24');
-        px(ctx, 2, 24, 28, 2, '#334155');
-        if (frame === 1) {
-          px(ctx, 21, 1, 3, 2, '#cbd5e1');
+      case 'sabatier_plant': {
+        ell(ctx, 32, 45, 22, 7, 'rgba(9,14,23,0.4)');
+        drawShadedCylinder(ctx, 13, 18, 14, 25);
+        px(ctx, 13, 24, 14, 3, id === 'refinery' ? '#f97316' : '#22d3ee');
+        drawShadedCylinder(ctx, 32, 12, 11, 31, { hi: '#cbd5e1', light: '#94a3b8', mid: '#64748b', dark: '#475569', deep: '#1e293b' });
+        px(ctx, 27, 28, 5, 4, '#475569');
+        px(ctx, 17, 34, 6, 5, frame === 0 ? '#fbbf24' : '#f97316');
+        ell(ctx, 38, 10, 3, 2, '#cbd5e1');
+        break;
+      }
+      case 'hangar': {
+        // Iconic NASA VAB-style tall ceramic-white & slate Vehicle Assembly Building
+        ell(ctx, 32, 46, 26, 8, 'rgba(9,14,23,0.42)');
+        poly(ctx, [[10, 14], [36, 8], [54, 14], [28, 21]], '#f8fafc', out, 1.4); // roof
+        poly(ctx, [[10, 14], [28, 21], [28, 46], [10, 38]], '#e2e8f0', out, 1.4); // left wall
+        poly(ctx, [[28, 21], [54, 14], [54, 40], [28, 46]], '#94a3b8', out, 1.4); // right shaded wall
+        // Vertical dark-slate high-bay door
+        poly(ctx, [[34, 22], [47, 19], [47, 42], [34, 44]], '#0f172a', out, 1.2);
+        px(ctx, 36, 24, 9, 17, '#1e293b');
+        px(ctx, 36, 24, 9, 2, '#334155');
+        // Cobalt/coral stripe on left wall
+        poly(ctx, [[14, 19], [24, 23], [24, 26], [14, 22]], '#2563eb');
+        poly(ctx, [[14, 24], [24, 28], [24, 30], [14, 26]], '#fb7185');
+        // Roof lights
+        px(ctx, 13, 35, 3, 3, '#fbbf24');
+        ell(ctx, 34, 9, 2, 2, '#fb7185');
+        break;
+      }
+      case 'research_lab': {
+        ell(ctx, 32, 45, 25, 8, 'rgba(9,14,23,0.4)');
+        poly(ctx, [[10, 26], [34, 20], [54, 26], [30, 33]], '#f8fafc', out, 1.3);
+        poly(ctx, [[10, 26], [30, 33], [30, 44], [10, 38]], '#e2e8f0', out, 1.3);
+        poly(ctx, [[30, 33], [54, 26], [54, 38], [30, 44]], '#64748b', out, 1.3);
+        // White observatory dome on top
+        ctx.beginPath(); ctx.arc(28, 22, 12, Math.PI, 0); ctx.closePath();
+        ctx.fillStyle = '#f8fafc'; ctx.fill(); ctx.strokeStyle = out; ctx.lineWidth = 1.4; ctx.stroke();
+        px(ctx, 27, 13, 4, 9, '#0f172a');
+        px(ctx, 28, 14, 2, 5, '#22d3ee');
+        px(ctx, 36, 34, 12, 4, frame === 0 ? '#34d399' : '#22d3ee');
+        px(ctx, 15, 32, 8, 4, '#22d3ee');
+        break;
+      }
+      case 'astronaut_center': {
+        ell(ctx, 32, 45, 24, 8, 'rgba(9,14,23,0.4)');
+        poly(ctx, [[12, 22], [36, 16], [52, 22], [28, 29]], '#e2e8f0', out, 1.3);
+        poly(ctx, [[12, 22], [28, 29], [28, 44], [12, 37]], '#f8fafc', out, 1.3);
+        poly(ctx, [[28, 29], [52, 22], [52, 38], [28, 44]], '#475569', out, 1.3);
+        // Sleek cyan glass ribbon windows
+        poly(ctx, [[15, 27], [25, 31], [25, 36], [15, 32]], '#0284c7');
+        poly(ctx, [[31, 31], [49, 26], [49, 32], [31, 37]], '#0284c7');
+        poly(ctx, [[31, 31], [49, 26], [49, 28], [31, 33]], '#22d3ee');
+        break;
+      }
+      case 'fuel_depot': {
+        // Twin shaded LOX/LH2 cryo storage spheres with connecting pipe rack
+        ell(ctx, 32, 45, 24, 8, 'rgba(9,14,23,0.4)');
+        px(ctx, 14, 34, 36, 4, '#475569');
+        for (const [scx, band] of [[20, '#fb7185'], [42, '#22d3ee']]) {
+          // Strut legs
+          px(ctx, scx - 8, 34, 2, 10, '#334155');
+          px(ctx, scx + 6, 34, 2, 10, '#1e293b');
+          const sg = ctx.createRadialGradient(scx - 5, 20, 2, scx, 26, 15);
+          sg.addColorStop(0, '#ffffff');
+          sg.addColorStop(0.55, '#e2e8f0');
+          sg.addColorStop(1, '#475569');
+          ctx.beginPath(); ctx.arc(scx, 26, 13, 0, Math.PI * 2);
+          ctx.fillStyle = sg; ctx.fill(); ctx.strokeStyle = out; ctx.lineWidth = 1.4; ctx.stroke();
+          px(ctx, scx - 12, 25, 24, 2.5, band);
         }
         break;
-      case 'greenhouse':
-        px(ctx, 4, 12, 24, 12, '#a7f3d0');
-        px(ctx, 7, 8, 18, 5, '#6ee7b7');
-        px(ctx, 6, 16, 5, 6, '#16a34a');
-        px(ctx, 13, 14, 6, 8, '#22c55e');
-        px(ctx, 21, 16, 5, 6, '#15803d');
-        px(ctx, 4, 12, 24, 1, '#e2e8f0');
-        px(ctx, 15, 8, 2, 16, '#e2e8f0');
-        px(ctx, 2, 24, 28, 2, '#475569');
-        break;
-      case 'storage_depot':
+      }
       default:
-        px(ctx, 3, 14, 12, 10, '#f59e0b');
-        px(ctx, 4, 15, 10, 2, '#fbbf24');
-        px(ctx, 17, 12, 12, 12, '#38bdf8');
-        px(ctx, 18, 13, 10, 2, '#7dd3fc');
-        px(ctx, 2, 24, 28, 2, '#334155');
+        drawShadedCylinder(ctx, 18, 22, 28, 20);
         break;
     }
   });
@@ -266,21 +553,118 @@ export function getBuildingSprite(id, frame = 0) {
   return sprite;
 }
 
-export function getAstronautSprite(frame = 0, tint = '#f8fafc') {
-  const key = `astro_${frame}_${tint}`;
+export function getPlanetSprite(kind = 'earth') {
+  const key = `planet_${kind}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
-  const sprite = makeCanvas(10, 14, (ctx) => {
-    px(ctx, 3, 1, 4, 4, tint); // helmet
-    px(ctx, 5, 2, 2, 2, '#0ea5e9'); // visor
-    px(ctx, 2, 5, 6, 5, tint); // torso
-    px(ctx, 1, 5, 1, 4, '#cbd5e1'); // backpack
-    px(ctx, 3, 6, 4, 1, '#f97316'); // mission stripe
-    if (frame === 0) {
-      px(ctx, 3, 10, 2, 4, tint);
-      px(ctx, 6, 10, 2, 3, '#cbd5e1');
+
+  const sprite = makeCanvas(64, 64, (ctx) => {
+    const cx = 32, cy = 32, r = 24;
+    if (kind === 'earth') {
+      // Atmospheric cyan halo
+      const halo = ctx.createRadialGradient(cx, cy, r - 2, cx, cy, r + 8);
+      halo.addColorStop(0, 'rgba(56, 189, 248, 0.55)');
+      halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(cx, cy, r + 8, 0, Math.PI * 2); ctx.fill();
+
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+      const og = ctx.createRadialGradient(cx - 8, cy - 8, 2, cx, cy, r + 4);
+      og.addColorStop(0, '#38bdf8');
+      og.addColorStop(0.55, '#1d4ed8');
+      og.addColorStop(1, '#1e3a8a');
+      ctx.fillStyle = og; ctx.fillRect(0, 0, 64, 64);
+
+      // Organic pixel continents
+      const land = [
+        [18, 16, 12, 8], [22, 24, 9, 10], [24, 34, 6, 9],
+        [36, 18, 13, 7], [38, 25, 11, 12], [41, 37, 8, 6],
+        [12, 28, 6, 6],
+      ];
+      for (const [lx, ly, lw, lh] of land) {
+        px(ctx, lx, ly, lw, lh, '#15803d');
+        px(ctx, lx + 1, ly + 1, Math.max(1, lw - 3), Math.max(1, lh - 3), '#22c55e');
+        px(ctx, lx + 2, ly + 1, Math.max(1, lw - 6), 2, '#86efac');
+      }
+      // Swirling white pixel cloud bands
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.72)';
+      px(ctx, 14, 20, 14, 2, 'rgba(255,255,255,0.75)');
+      px(ctx, 30, 14, 16, 2, 'rgba(255,255,255,0.65)');
+      px(ctx, 18, 32, 18, 2.5, 'rgba(255,255,255,0.68)');
+      px(ctx, 34, 42, 12, 2, 'rgba(255,255,255,0.6)');
+      // Crescent terminator shadow
+      const sh = ctx.createRadialGradient(cx - 10, cy - 10, r * 0.5, cx + 10, cy + 10, r * 1.15);
+      sh.addColorStop(0, 'rgba(0,0,0,0)');
+      sh.addColorStop(0.65, 'rgba(9,14,23,0.12)');
+      sh.addColorStop(1, 'rgba(4,7,18,0.54)');
+      ctx.fillStyle = sh; ctx.fillRect(0, 0, 64, 64);
+      ctx.restore();
     } else {
-      px(ctx, 2, 10, 2, 3, '#cbd5e1');
-      px(ctx, 6, 10, 2, 4, tint);
+      // Mars rusty pixel orb
+      const halo = ctx.createRadialGradient(cx, cy, r - 2, cx, cy, r + 7);
+      halo.addColorStop(0, 'rgba(251, 146, 60, 0.4)');
+      halo.addColorStop(1, 'rgba(251, 146, 60, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(cx, cy, r + 7, 0, Math.PI * 2); ctx.fill();
+
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+      const mg = ctx.createRadialGradient(cx - 8, cy - 8, 2, cx, cy, r + 4);
+      mg.addColorStop(0, '#fb923c');
+      mg.addColorStop(0.55, '#c2410c');
+      mg.addColorStop(1, '#7c2d12');
+      ctx.fillStyle = mg; ctx.fillRect(0, 0, 64, 64);
+      px(ctx, 18, 26, 16, 6, '#7c2d12');
+      px(ctx, 30, 32, 14, 7, '#9a3412');
+      px(ctx, 20, 18, 12, 4, '#fdba74');
+      px(ctx, 26, 9, 12, 4, '#f8fafc'); // polar ice cap
+      const sh = ctx.createRadialGradient(cx - 10, cy - 10, r * 0.5, cx + 10, cy + 10, r * 1.15);
+      sh.addColorStop(0, 'rgba(0,0,0,0)');
+      sh.addColorStop(1, 'rgba(15,6,4,0.84)');
+      ctx.fillStyle = sh; ctx.fillRect(0, 0, 64, 64);
+      ctx.restore();
+    }
+  });
+
+  spriteCache.set(key, sprite);
+  return sprite;
+}
+
+// Keep legacy getBuildingSprite for any other callers (delegates to isometric art)
+export function getBuildingSprite(id, frame = 0, level = 1) {
+  return getIsoBuildingSprite(id, frame, level);
+}
+
+export function getAstronautSprite(frame = 0, roleOrTint = 'pilot') {
+  const trim = (typeof roleOrTint === 'string' && roleOrTint.startsWith('#'))
+    ? roleOrTint
+    : (ROLE_TRIM[roleOrTint] || '#38bdf8');
+  const key = `astro_hi_${frame}_${trim}`;
+  if (spriteCache.has(key)) return spriteCache.get(key);
+  const sprite = makeCanvas(14, 20, (ctx) => {
+    const out = '#0b1120';
+    ell(ctx, 7, 18, 4.5, 1.5, 'rgba(9,14,23,0.42)');
+    // PLSS backpack
+    px(ctx, 2, 7, 3, 6, out);
+    px(ctx, 2, 8, 2, 4, '#94a3b8');
+    // xEMU helmet & curved cyan visor
+    px(ctx, 4, 1, 7, 6, out);
+    px(ctx, 5, 2, 5, 4, '#f8fafc');
+    px(ctx, 7, 3, 3, 2, '#0284c7');
+    px(ctx, 7, 3, 2, 1, '#22d3ee');
+    // Torso & role-coded chevron
+    px(ctx, 4, 7, 7, 6, out);
+    px(ctx, 5, 7, 5, 5, '#eef4fb');
+    px(ctx, 5, 8, 5, 1.5, trim);
+    // Stride arms & boots
+    if (frame === 0) {
+      px(ctx, 5, 13, 2, 5, '#f8fafc');
+      px(ctx, 5, 17, 2.5, 1.5, '#334155');
+      px(ctx, 8, 13, 2, 4, '#cbd5e1');
+    } else {
+      px(ctx, 4, 13, 2, 4, '#cbd5e1');
+      px(ctx, 8, 13, 2, 5, '#f8fafc');
+      px(ctx, 8, 17, 2.5, 1.5, '#334155');
     }
   });
   spriteCache.set(key, sprite);
@@ -288,17 +672,29 @@ export function getAstronautSprite(frame = 0, tint = '#f8fafc') {
 }
 
 export function getRoverSprite(frame = 0) {
-  const key = `rover_${frame}`;
+  const key = `rover_hi_${frame}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
-  const sprite = makeCanvas(20, 12, (ctx) => {
-    px(ctx, 4, 4, 12, 4, '#f1f5f9');
-    px(ctx, 6, 5, 8, 2, '#38bdf8');
-    px(ctx, 13, 1, 2, 3, '#94a3b8'); // mast cam
-    px(ctx, 14, 1, 2, 1, '#facc15');
-    const wColor = frame === 0 ? '#1e293b' : '#334155';
-    px(ctx, 3, 8, 3, 3, wColor);
-    px(ctx, 8, 8, 3, 3, wColor);
-    px(ctx, 14, 8, 3, 3, wColor);
+  const sprite = makeCanvas(32, 20, (ctx) => {
+    const out = '#0b1120';
+    ell(ctx, 16, 17, 13, 2.5, 'rgba(9,14,23,0.42)');
+    // Open-frame white/slate Artemis LTV rover
+    poly(ctx, [[5, 9], [22, 6], [27, 11], [10, 14]], '#e2e8f0', out, 1.2);
+    poly(ctx, [[10, 14], [27, 11], [27, 14], [10, 16]], '#94a3b8', out, 1);
+    px(ctx, 11, 10, 8, 2, '#22d3ee'); // battery telemetry tray
+    // Tubular roll bar & comms mast dish
+    px(ctx, 10, 5, 1.5, 6, '#64748b');
+    px(ctx, 18, 4, 1.5, 6, '#64748b');
+    px(ctx, 10, 4, 9.5, 1.5, '#cbd5e1');
+    px(ctx, 21, 2, 1.5, 6, '#94a3b8');
+    ell(ctx, 22, 2, 3, 1.5, '#f8fafc');
+    px(ctx, 26, 11, 2, 1.5, '#fef08a'); // headlight
+    // 4 dark treaded wheels
+    const wCol = frame === 0 ? '#0f172a' : '#1e293b';
+    for (const [wx, wy] of [[7, 13], [14, 14], [22, 12], [26, 13]]) {
+      ell(ctx, wx, wy, 2.6, 2.6, out);
+      ell(ctx, wx, wy, 1.8, 1.8, wCol);
+      px(ctx, wx - 0.5, wy - 0.5, 1, 1, '#94a3b8');
+    }
   });
   spriteCache.set(key, sprite);
   return sprite;
@@ -308,13 +704,13 @@ export function getSatelliteSprite(typeId) {
   const key = `sat_${typeId}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
   const sprite = makeCanvas(20, 10, (ctx) => {
-    const bodyColor = typeId === 'orbital_telescope' ? '#e2e8f0' : '#facc15';
-    const wingColor = typeId === 'deepspace_relay' ? '#38bdf8' : '#2563eb';
+    const bodyColor = typeId === 'orbital_telescope' ? '#f8fafc' : '#fbbf24';
+    const wingColor = typeId === 'deepspace_relay' ? '#22d3ee' : '#1d4ed8';
     px(ctx, 0, 3, 6, 4, wingColor);
     px(ctx, 14, 3, 6, 4, wingColor);
-    px(ctx, 6, 4, 8, 2, '#94a3b8');
+    px(ctx, 6, 4, 8, 2, '#cbd5e1');
     px(ctx, 8, 2, 4, 6, bodyColor);
-    px(ctx, 9, 4, 2, 2, '#ef4444');
+    px(ctx, 9, 4, 2, 2, '#fb7185');
   });
   spriteCache.set(key, sprite);
   return sprite;
@@ -325,28 +721,27 @@ export function getStationSprite(modules = {}) {
   const dock = modules.docking_hub || 1;
   const lab = modules.zero_g_lab || 0;
   const hab = modules.hab_ring || 0;
+  const cent = modules.centrifuge || 0;
   const ppe = modules.ppe_solar || 0;
   const drydock = modules.drydock || 0;
-  const key = `station_${cryo}_${dock}_${lab}_${hab}_${ppe}_${drydock}`;
+  const key = `station_${cryo}_${dock}_${lab}_${hab}_${cent}_${ppe}_${drydock}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
 
   const sprite = makeCanvas(64, 34, (ctx) => {
-    // Solar wing arrays (enhanced when PPE Solar & Ion Truss berthed!)
     const wingW = ppe >= 1 ? 18 : 14;
     px(ctx, 1, 10, wingW, 13, '#1d4ed8');
     px(ctx, 63 - wingW, 10, wingW, 13, '#1d4ed8');
-    px(ctx, 1, 15, wingW, 2, ppe >= 1 ? '#facc15' : '#38bdf8');
-    px(ctx, 63 - wingW, 15, wingW, 2, ppe >= 1 ? '#facc15' : '#38bdf8');
-    for (let x = 5; x < wingW; x += 4) px(ctx, x, 10, 1, 13, '#60a5fa');
-    for (let x = 65 - wingW; x < 63; x += 4) px(ctx, x, 10, 1, 13, '#60a5fa');
+    px(ctx, 1, 15, wingW, 2, ppe >= 1 ? '#fbbf24' : '#22d3ee');
+    px(ctx, 63 - wingW, 15, wingW, 2, ppe >= 1 ? '#fbbf24' : '#22d3ee');
+    for (let x = 5; x < wingW; x += 4) px(ctx, x, 10, 1, 13, '#38bdf8');
+    for (let x = 65 - wingW; x < 63; x += 4) px(ctx, x, 10, 1, 13, '#38bdf8');
 
-    // Main horizontal truss spine
     px(ctx, 15, 16, 34, 2, '#94a3b8');
-    px(ctx, 15, 15, 34, 1, '#e2e8f0');
+    px(ctx, 15, 15, 34, 1, '#f8fafc');
 
-    // Central Docking Hub node
+    px(ctx, 27, 11, 10, 12, '#0b1120');
     px(ctx, 28, 12, 8, 10, '#f8fafc');
-    px(ctx, 30, 14, 4, 3, '#0ea5e9');
+    px(ctx, 30, 14, 4, 3, '#22d3ee');
     if (dock >= 2) {
       px(ctx, 25, 22, 4, 4, '#cbd5e1');
       px(ctx, 35, 22, 4, 4, '#cbd5e1');
@@ -354,43 +749,39 @@ export function getStationSprite(modules = {}) {
       px(ctx, 30, 22, 4, 3, '#cbd5e1');
     }
 
-    // Cryo Fuel Depot tanks
     px(ctx, 20, 10, 6, 6, '#f8fafc');
-    px(ctx, 20, 12, 6, 2, '#f97316');
+    px(ctx, 20, 12, 6, 2, '#fb7185');
     if (cryo >= 2) {
       px(ctx, 20, 18, 6, 6, '#f8fafc');
-      px(ctx, 20, 20, 6, 2, '#38bdf8');
+      px(ctx, 20, 20, 6, 2, '#22d3ee');
     }
     if (cryo >= 3) {
       px(ctx, 38, 18, 6, 6, '#f8fafc');
-      px(ctx, 38, 20, 6, 2, '#f97316');
+      px(ctx, 38, 20, 6, 2, '#fb7185');
     }
 
-    // Zero-G Lab cylinder
     if (lab >= 1) {
       px(ctx, 38, 10, 6, 6, '#e2e8f0');
       px(ctx, 40, 12, 2, 2, '#34d399');
     }
 
-    // Centrifuge Hab Ring wheel (top)
-    if (hab >= 1) {
+    if (hab >= 1 || cent >= 1) {
       px(ctx, 27, 2, 10, 2, '#f8fafc');
       px(ctx, 25, 4, 2, 6, '#cbd5e1');
       px(ctx, 37, 4, 2, 6, '#cbd5e1');
       px(ctx, 27, 10, 10, 2, '#e2e8f0');
       px(ctx, 31, 4, 2, 8, '#94a3b8');
-      px(ctx, 28, 3, 2, 1, '#facc15');
-      px(ctx, 34, 3, 2, 1, '#facc15');
+      px(ctx, 28, 3, 2, 1, cent >= 1 ? '#34d399' : '#fbbf24');
+      px(ctx, 34, 3, 2, 1, cent >= 1 ? '#22d3ee' : '#fbbf24');
     }
 
-    // Overhead Orbital Spacedock Gantry Truss (unlocks Vacuum Shipyard!)
     if (drydock >= 1) {
-      px(ctx, 18, 25, 28, 2, '#ef4444');
-      px(ctx, 18, 27, 2, 6, '#ef4444');
-      px(ctx, 44, 27, 2, 6, '#ef4444');
+      px(ctx, 18, 25, 28, 2, '#fb7185');
+      px(ctx, 18, 27, 2, 6, '#fb7185');
+      px(ctx, 44, 27, 2, 6, '#fb7185');
       px(ctx, 18, 32, 28, 1, '#94a3b8');
-      px(ctx, 20, 26, 2, 1, '#facc15');
-      px(ctx, 42, 26, 2, 1, '#facc15');
+      px(ctx, 20, 26, 2, 1, '#fbbf24');
+      px(ctx, 42, 26, 2, 1, '#fbbf24');
     }
   });
 
@@ -402,18 +793,17 @@ export function getTugSprite(frame = 0) {
   const key = `tug_${frame}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
   const sprite = makeCanvas(16, 12, (ctx) => {
-    px(ctx, 4, 3, 8, 6, '#facc15'); // yellow industrial hull
-    px(ctx, 6, 4, 4, 2, '#0ea5e9'); // sensor eye
-    px(ctx, 1, 5, 3, 2, '#cbd5e1'); // grapple arm L
-    px(ctx, 12, 5, 3, 2, '#cbd5e1'); // grapple arm R
-    px(ctx, 6, 9, 4, 2, '#475569'); // thruster pod
-    px(ctx, 7, 1, 2, 2, frame === 0 ? '#ef4444' : '#38bdf8'); // strobe LED
+    px(ctx, 4, 3, 8, 6, '#fbbf24');
+    px(ctx, 6, 4, 4, 2, '#22d3ee');
+    px(ctx, 1, 5, 3, 2, '#cbd5e1');
+    px(ctx, 12, 5, 3, 2, '#cbd5e1');
+    px(ctx, 6, 9, 4, 2, '#475569');
+    px(ctx, 7, 1, 2, 2, frame === 0 ? '#fb7185' : '#22d3ee');
   });
   spriteCache.set(key, sprite);
   return sprite;
 }
 
-// Composite pixel-art preview for any modular VAB stack (supports staging flags!)
 export function getModularStackSprite(stack, opts = {}) {
   const showSrb = opts.showSrb !== false;
   const showStage1 = opts.showStage1 !== false;
@@ -422,30 +812,32 @@ export function getModularStackSprite(stack, opts = {}) {
   if (spriteCache.has(key)) return spriteCache.get(key);
 
   const sprite = makeCanvas(36, 72, (ctx) => {
+    const out = '#0b1120';
     const cx = 18;
     let y = 66;
 
-    // Stage 1 Core
     if (showStage1) {
       const cH = stack.coreId === 'core_superheavy' ? 28 : stack.coreId === 'core_artemis' ? 26 : stack.coreId === 'core_kestrel' ? 24 : 20;
       const cW = stack.coreId === 'core_superheavy' ? 10 : stack.coreId === 'core_artemis' ? 8 : 6;
-      const cColor = stack.coreId === 'core_artemis' ? '#ea580c' : stack.coreId === 'core_superheavy' ? '#94a3b8' : '#f1f5f9';
+      const cColor = stack.coreId === 'core_artemis' ? '#ea580c' : stack.coreId === 'core_superheavy' ? '#94a3b8' : '#e2e8f0';
       const cHi = stack.coreId === 'core_artemis' ? '#fb923c' : '#ffffff';
+      px(ctx, cx - cW / 2 - 1, y - cH, cW + 2, cH + 1, out);
       px(ctx, cx - cW / 2, y - cH, cW, cH, cColor);
       px(ctx, cx - cW / 2 + 1, y - cH, Math.max(1, Math.floor(cW / 3)), cH, cHi);
-      px(ctx, cx - cW / 2, y, cW, 3, '#334155'); // engine bell
+      px(ctx, cx + cW / 2 - 1, y - cH, 1, cH, '#475569');
+      px(ctx, cx - cW / 2, y, cW, 3, '#334155');
       if (stack.coreId === 'core_kestrel' || stack.coreId === 'core_superheavy') {
-        px(ctx, cx - cW / 2 - 2, y - 5, 2, 6, '#1e293b'); // landing legs
+        px(ctx, cx - cW / 2 - 2, y - 5, 2, 6, '#1e293b');
         px(ctx, cx + cW / 2, y - 5, 2, 6, '#1e293b');
       }
 
-      // Strap-on Side Boosters
       if (showSrb && stack.sideId && stack.sideId !== 'side_none') {
         const sH = stack.sideId === 'side_liquid' ? 22 : 20;
         const sColor = stack.sideId === 'side_liquid' ? '#e2e8f0' : '#f8fafc';
-        const stripe = stack.sideId === 'side_liquid' ? '#38bdf8' : '#ef4444';
+        const stripe = stack.sideId === 'side_liquid' ? '#22d3ee' : '#fb7185';
         for (const dir of [-1, 1]) {
           const sx = cx + dir * (cW / 2 + 3) - 2;
+          px(ctx, sx - 1, y - sH, 6, sH, out);
           px(ctx, sx, y - sH, 4, sH, sColor);
           px(ctx, sx + 1, y - sH - 2, 2, 2, stripe);
           px(ctx, sx, y - 8, 4, 2, stripe);
@@ -457,45 +849,51 @@ export function getModularStackSprite(stack, opts = {}) {
       y -= 14;
     }
 
-    // Interstage + Upper Stage
     if (stack.upperId && stack.upperId !== 'upper_none') {
       const uH = stack.upperId === 'upper_nerva' ? 14 : stack.upperId === 'upper_eus' ? 13 : 11;
       const uW = stack.upperId === 'upper_centaur' ? 6 : 8;
-      const uColor = stack.upperId === 'upper_eus' ? '#f8fafc' : stack.upperId === 'upper_nerva' ? '#f59e0b' : '#cbd5e1';
-      px(ctx, cx - uW / 2, y - 2, uW, 2, '#0f172a'); // interstage ring
+      const uColor = stack.upperId === 'upper_eus' ? '#f8fafc' : stack.upperId === 'upper_nerva' ? '#fbbf24' : '#cbd5e1';
+      px(ctx, cx - uW / 2 - 1, y - 2, uW + 2, 2, out);
       y -= 2;
+      px(ctx, cx - uW / 2 - 1, y - uH, uW + 2, uH, out);
       px(ctx, cx - uW / 2, y - uH, uW, uH, uColor);
       if (stack.upperId === 'upper_eus') px(ctx, cx - uW / 2, y - uH + 3, uW, 3, '#ea580c');
       if (stack.upperId === 'upper_nerva') px(ctx, cx - uW / 2, y - 4, uW, 2, '#1e293b');
       y -= uH;
     }
 
-    // Top / Nose (Fairing S/M/L or Orion / Gemini / HLS)
     if (stack.topId && stack.topId.startsWith('fairing_')) {
       if (showFairing) {
         const fW = stack.topId === 'fairing_l' ? 12 : stack.topId === 'fairing_m' ? 10 : 7;
         const fH = stack.topId === 'fairing_l' ? 16 : stack.topId === 'fairing_m' ? 13 : 10;
-        px(ctx, cx - fW / 2, y - fH, fW, fH, '#f8fafc');
+        px(ctx, cx - fW / 2 - 1, y - fH, fW + 2, fH, out);
+        px(ctx, cx - fW / 2, y - fH, fW, fH, '#e2e8f0');
         px(ctx, cx - fW / 2 + 1, y - fH + 1, 2, fH - 2, '#ffffff');
-        px(ctx, cx - fW / 2 + 2, y - fH - 3, fW - 4, 3, '#e2e8f0');
-        px(ctx, cx - 1, y - fH - 5, 2, 2, '#ef4444');
+        px(ctx, cx - fW / 2 + 2, y - fH - 3, fW - 4, 3, '#f8fafc');
+        px(ctx, cx - 1, y - fH - 5, 2, 2, '#fb7185');
       } else {
-        // Revealed satellite / station module payload after fairing jettison!
-        px(ctx, cx - 3, y - 9, 6, 7, '#facc15');
-        px(ctx, cx - 8, y - 7, 5, 3, '#2563eb');
-        px(ctx, cx + 3, y - 7, 5, 3, '#2563eb');
+        px(ctx, cx - 3, y - 9, 6, 7, '#fbbf24');
+        px(ctx, cx - 8, y - 7, 5, 3, '#1d4ed8');
+        px(ctx, cx + 3, y - 7, 5, 3, '#1d4ed8');
       }
     } else if (stack.topId === 'pod_orion' || stack.topId === 'pod_gemini') {
-      px(ctx, cx - 3, y - 5, 6, 5, '#e2e8f0'); // service module
-      px(ctx, cx - 4, y - 10, 8, 5, '#f8fafc'); // capsule
-      px(ctx, cx - 2, y - 8, 4, 2, '#0ea5e9');
-      if (showFairing) {
-        px(ctx, cx - 1, y - 16, 2, 6, '#f8fafc'); // launch abort tower
-      }
+      px(ctx, cx - 4, y - 5, 8, 5, out);
+      px(ctx, cx - 3, y - 5, 6, 5, '#e2e8f0');
+      px(ctx, cx - 5, y - 10, 10, 5, out);
+      px(ctx, cx - 4, y - 10, 8, 5, '#f8fafc');
+      px(ctx, cx - 2, y - 8, 4, 2, '#22d3ee');
+      if (showFairing) px(ctx, cx - 1, y - 16, 2, 6, '#f8fafc');
     } else if (stack.topId === 'pod_hls') {
-      px(ctx, cx - 5, y - 8, 10, 8, '#eab308');
-      px(ctx, cx - 4, y - 13, 8, 5, '#f8fafc');
-      px(ctx, cx - 2, y - 11, 4, 2, '#38bdf8');
+      px(ctx, cx - 6, y - 14, 12, 14, out);
+      px(ctx, cx - 5, y - 9, 10, 9, '#e2e8f0');
+      px(ctx, cx - 5, y - 9, 3, 9, '#ffffff');
+      px(ctx, cx + 3, y - 9, 2, 9, '#64748b');
+      px(ctx, cx - 2, y - 7, 2, 2, '#2563eb');
+      px(ctx, cx, y - 7, 2, 2, '#fb7185');
+      px(ctx, cx - 4, y - 13, 8, 4, '#f8fafc');
+      px(ctx, cx - 3, y - 12, 6, 2, '#0f172a');
+      px(ctx, cx - 2, y - 12, 3, 1, '#22d3ee');
+      px(ctx, cx - 2, y - 16, 4, 2, '#94a3b8');
     }
   });
 

@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0b1021">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#090e17">
   <meta name="description" content="Pocket Space Program — 2D pixel-art space agency and interplanetary colony management game.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,34 +14,59 @@
   <link rel="stylesheet" href="./styles/main.css">
 </head>
 <body>
-  <div id="app">
-    <!-- Sticky Top HUD Bar -->
+  <div id="app" class="is-title">
+    <!-- Title Screen (3 Save Slots, Continue, Legacy v1 Import) -->
+    <section id="title-screen" class="title-screen" aria-label="Pocket Space Program Title Screen"></section>
+
+    <!-- Sticky Top HUD Bar (NASA Mission Control #3) -->
     <header class="top-hud">
       <div class="hud-stats">
-        <div class="hud-pill" id="hud-pill-credits" style="cursor:pointer;" title="Agency Credits (click for budget breakdown)">
-          <span class="hud-label">$</span>
-          <span id="hud-credits" class="hud-val cyan">120,000</span>
+        <div class="hud-pill hud-pill-main" id="hud-pill-credits" title="Agency Credits (click for budget breakdown)">
+          <span class="hud-ico green" aria-hidden="true">$</span>
+          <span id="hud-credits" class="hud-val green">120K</span>
         </div>
-        <div class="hud-pill" id="hud-pill-science" style="cursor:pointer;" title="Science Points (click for breakdown)">
-          <span class="hud-label">⚗️</span>
-          <span id="hud-science" class="hud-val green">15.0</span>
-        </div>
-        <div class="hud-pill" title="Mission Day & Time">
-          <span class="hud-label">SOL</span>
-          <span id="hud-day" class="hud-val">1 · 08:00</span>
+        <div class="hud-stats-sub">
+          <div class="hud-pill" id="hud-pill-science" title="Science Points (click for breakdown)">
+            <svg class="hud-svg cyan" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="2.2" fill="currentColor"></circle>
+              <ellipse cx="12" cy="12" rx="9" ry="4.1"></ellipse>
+              <ellipse cx="12" cy="12" rx="9" ry="4.1" transform="rotate(60 12 12)"></ellipse>
+              <ellipse cx="12" cy="12" rx="9" ry="4.1" transform="rotate(120 12 12)"></ellipse>
+            </svg>
+            <span id="hud-science" class="hud-val cyan">15.0</span>
+            <span class="hud-unit">SCI</span>
+          </div>
+          <div class="hud-pill" title="Mission Day & Time">
+            <svg class="hud-svg coral" viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <line x1="12" y1="2.5" x2="12" y2="5"></line>
+              <line x1="12" y1="19" x2="12" y2="21.5"></line>
+              <line x1="2.5" y1="12" x2="5" y2="12"></line>
+              <line x1="19" y1="12" x2="21.5" y2="12"></line>
+            </svg>
+            <span class="hud-label coral">S</span>
+            <span id="hud-day" class="hud-val coral">1</span>
+          </div>
         </div>
       </div>
 
       <div class="hud-controls">
         <div class="warp-group" role="group" aria-label="Time Warp">
-          <button class="warp-btn" data-warp="0" title="Pause (Space)">⏸</button>
+          <button class="warp-btn" data-warp="0" title="Pause (Space)" aria-label="Pause"><svg viewBox="0 0 16 16" width="10" height="10" fill="currentColor" aria-hidden="true"><rect x="3" y="2.5" width="3.5" height="11" rx="0.8"></rect><rect x="9.5" y="2.5" width="3.5" height="11" rx="0.8"></rect></svg></button>
           <button class="warp-btn" data-warp="1" title="Real-time 1x (1)">1x</button>
           <button class="warp-btn active" data-warp="60" title="1 min / sec (2)">1m</button>
           <button class="warp-btn" data-warp="3600" title="1 hour / sec (3)">1h</button>
           <button class="warp-btn" data-warp="86400" title="1 day / sec (4)">1d</button>
           <button class="warp-btn" data-warp="864000" title="10 days / sec (5)">10d</button>
         </div>
-        <button id="btn-mute" class="icon-btn" title="Toggle Sound">🔊</button>
+        <button id="btn-mute" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+        </button>
+        <button id="btn-menu" class="icon-btn" title="Agency Menu & Save Slots" aria-label="Agency Menu & Save Slots">☰</button>
       </div>
     </header>
 
@@ -51,43 +76,126 @@
         <nav class="world-strip" id="world-strip" aria-label="Celestial Bodies"></nav>
         <div class="canvas-wrap">
           <canvas id="game-canvas"></canvas>
-          <button id="btn-collapse-canvas" class="collapse-btn" title="Toggle Viewport Size">▾</button>
+          <div class="canvas-controls" id="canvas-controls">
+            <button id="btn-zoom-in" class="vp-btn" title="Zoom In" aria-label="Zoom In">+</button>
+            <button id="btn-zoom-out" class="vp-btn" title="Zoom Out" aria-label="Zoom Out">−</button>
+            <button id="btn-recenter" class="vp-btn" title="Recenter View" aria-label="Recenter View">⌖</button>
+            <button id="btn-collapse-canvas" class="vp-btn collapse-btn" title="Toggle Viewport Size" aria-label="Toggle Viewport Size">▾</button>
+          </div>
         </div>
         <div class="active-flights-bar" id="active-flights-bar" hidden></div>
         <div class="telemetry-bar" id="telemetry-bar">
-          <span id="tel-income">Net -$30/d · +0.5 ⚗️/d</span>
+          <span id="tel-income">Net -$30/d · +0.5 SCI/d</span>
           <span id="tel-flights">0 active flights</span>
-          <span id="tel-fleet" class="tel-fleet">🚀 1 · 🛰️ 0 · 👩‍🚀 1</span>
+          <span id="tel-fleet" class="tel-fleet">1 SHIP · 0 SAT · 1 CREW</span>
         </div>
       </section>
 
       <section class="console-pane">
         <nav class="desktop-tabs" id="desktop-tabs" aria-label="Mission Control Tabs">
-          <button class="tab-btn active" data-tab="launch">🚀 Launch <span class="tab-scope-badge" data-scope-badge>🌍</span></button>
-          <button class="tab-btn" data-tab="base">🏗️ Base <span class="tab-scope-badge" data-scope-badge>🌍</span></button>
-          <span class="tab-group-sep" aria-hidden="true"></span>
-          <button class="tab-btn" data-tab="crew">👩‍🚀 Crew</button>
-          <button class="tab-btn" data-tab="missions">📜 Missions <span class="tab-badge" id="badge-missions" hidden>0</span></button>
-          <button class="tab-btn" data-tab="tech">🔬 Tech</button>
+          <button class="tab-btn active" data-tab="launch">
+            <svg class="nav-svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"></path>
+              <path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"></path>
+              <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"></path>
+              <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"></path>
+            </svg>
+            <span>Launch</span>
+            <span class="tab-scope-badge" data-scope-badge>🌍</span>
+          </button>
+          <button class="tab-btn" data-tab="base">
+            <svg class="nav-svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 10L12 4l9 6v10H3V10z"></path>
+              <path d="M8 20v-7h8v7"></path>
+              <line x1="8" y1="16" x2="16" y2="16"></line>
+            </svg>
+            <span>Base</span>
+            <span class="tab-scope-badge" data-scope-badge>🌍</span>
+          </button>
+          <span class="tab-group-sep" id="desktop-tab-sep" aria-hidden="true"></span>
+          <button class="tab-btn" data-tab="crew">
+            <svg class="nav-svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="9" r="5"></circle>
+              <rect x="8.5" y="7" width="7" height="4" rx="1.5"></rect>
+              <path d="M5 20a7 7 0 0 1 14 0"></path>
+            </svg>
+            <span>Crew</span>
+          </button>
+          <button class="tab-btn" data-tab="missions">
+            <svg class="nav-svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="5" y="4" width="14" height="17" rx="2"></rect>
+              <path d="M9 4V2h6v2"></path>
+              <polygon points="12 10 13.1 12.2 15.5 12.5 13.7 14.2 14.1 16.6 12 15.4 9.9 16.6 10.3 14.2 8.5 12.5 10.9 12.2 12 10"></polygon>
+            </svg>
+            <span>Missions</span>
+            <span class="tab-badge" id="badge-missions" hidden>0</span>
+          </button>
+          <button class="tab-btn" data-tab="tech">
+            <svg class="nav-svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="2" fill="currentColor"></circle>
+              <ellipse cx="12" cy="12" rx="9" ry="4"></ellipse>
+              <ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(60 12 12)"></ellipse>
+              <ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(120 12 12)"></ellipse>
+            </svg>
+            <span>Tech</span>
+          </button>
         </nav>
 
         <div class="tab-content" id="tab-content"></div>
       </section>
     </main>
 
-    <!-- Mobile Sticky Bottom Navigation -->
+    <!-- Mobile Sticky Bottom Navigation (flex-even for 3, 4, or 5 visible Era tabs) -->
     <nav class="mobile-tabs" id="mobile-tabs" aria-label="Mobile Navigation">
-      <button class="tab-btn active" data-tab="launch"><span class="ico">🚀</span><span>Launch</span></button>
-      <button class="tab-btn" data-tab="base"><span class="ico">🏗️</span><span>Base</span></button>
-      <button class="tab-btn" data-tab="crew"><span class="ico">👩‍🚀</span><span>Crew</span></button>
-      <button class="tab-btn" data-tab="missions"><span class="ico">📜</span><span>Missions</span><span class="tab-badge" id="badge-missions-m" hidden>0</span></button>
-      <button class="tab-btn" data-tab="tech"><span class="ico">🔬</span><span>Tech</span></button>
+      <button class="tab-btn active" data-tab="launch">
+        <svg class="nav-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"></path>
+          <path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"></path>
+          <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"></path>
+          <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"></path>
+        </svg>
+        <span>Launch</span>
+      </button>
+      <button class="tab-btn" data-tab="base">
+        <svg class="nav-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 10L12 4l9 6v10H3V10z"></path>
+          <path d="M8 20v-7h8v7"></path>
+          <line x1="8" y1="16" x2="16" y2="16"></line>
+        </svg>
+        <span>Base</span>
+      </button>
+      <button class="tab-btn" data-tab="crew">
+        <svg class="nav-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="9" r="5"></circle>
+          <rect x="8.5" y="7" width="7" height="4" rx="1.5"></rect>
+          <path d="M5 20a7 7 0 0 1 14 0"></path>
+        </svg>
+        <span>Crew</span>
+      </button>
+      <button class="tab-btn" data-tab="missions">
+        <svg class="nav-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="5" y="4" width="14" height="17" rx="2"></rect>
+          <path d="M9 4V2h6v2"></path>
+          <polygon points="12 10 13.1 12.2 15.5 12.5 13.7 14.2 14.1 16.6 12 15.4 9.9 16.6 10.3 14.2 8.5 12.5 10.9 12.2 12 10"></polygon>
+        </svg>
+        <span>Missions</span>
+        <span class="tab-badge" id="badge-missions-m" hidden>0</span>
+      </button>
+      <button class="tab-btn" data-tab="tech">
+        <svg class="nav-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="2" fill="currentColor"></circle>
+          <ellipse cx="12" cy="12" rx="9" ry="4"></ellipse>
+          <ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(60 12 12)"></ellipse>
+          <ellipse cx="12" cy="12" rx="9" ry="4" transform="rotate(120 12 12)"></ellipse>
+        </svg>
+        <span>Tech</span>
+      </button>
     </nav>
 
     <!-- Toast Notifications -->
     <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-    <!-- Modal for Welcome Back / Save Import -->
+    <!-- Modal for Welcome Back / Menu / Save Import -->
     <div id="modal-backdrop" class="modal-backdrop" hidden>
       <div class="modal-card" id="modal-card"></div>
     </div>

@@ -1,4 +1,4 @@
-// Main application controller, realistic time-warp heartbeat & event delegation
+// Main application controller: Title Screen lifecycle, Era gating, Mission Control HUD & event delegation
 import { ROCKETS } from '../data/catalog.js';
 import { VAB_PRESETS } from '../data/parts.js';
 import {
@@ -14,6 +14,7 @@ import {
   assembleModularRocket,
   assignAstronautJob,
   batchRocketCargo,
+  buildOrUpgradeOutpostModule,
   buildOrUpgradeSlotModule,
   buildShipyardVessel,
   buyMarketItem,
@@ -22,11 +23,14 @@ import {
   claimEmergencyGrant,
   configureAutoRoute,
   deleteCustomBlueprint,
+  demolishOutpostModule,
   demolishSlotModule,
   fieldRefuelRocket,
   hireAstronaut,
+  isEmergencyGrantEligible,
   launchRocket,
   queueCraft,
+  refitStationModule,
   refuelRocketAtPad,
   refuelRocketForTrip,
   refreshRecruitPoolAction,
@@ -35,6 +39,7 @@ import {
   saveCustomBlueprint,
   sellAllExports,
   sellMarketItem,
+  setOutpostMineResource,
   setSlotMineResource,
   startExpedition,
   startOrbitalScan,
@@ -49,12 +54,20 @@ import {
 } from '../engine/actions.js';
 import { evaluateModularStack, formatDuration, getStackCoManifestSize } from '../engine/physics.js';
 import {
+  getAgencyEra,
+  getEraMeta,
+  isSolarMapVisible,
+  isTabVisible,
+  isWorldVisible,
+} from '../engine/progression.js';
+import {
   applyOfflineProgress,
   getDailyIncomeSummary,
   getOutpostLsDays,
   stepSimulation,
 } from '../engine/simulation.js';
 import {
+  createInitialState,
   exportSaveJson,
   getTechSet,
   importSaveJson,
@@ -62,9 +75,16 @@ import {
   resetGame,
   saveGame,
 } from '../engine/state.js';
+import {
+  deleteSlot,
+  exportLegacySaveJson,
+  exportSlotJson,
+  importSlotJson,
+  listSlots,
+} from '../engine/storage.js';
 import { audio } from '../render/audio.js';
 import { CanvasView } from '../render/canvasView.js';
-import { getModularStackSprite } from '../render/sprites.js';
+import { getModularStackSprite, getPlanetSprite, getRocketSprite } from '../render/sprites.js';
 import {
   loadRocketPlanSnapshot,
   renderBaseTab,
@@ -74,22 +94,39 @@ import {
   renderTechTab,
   saveRocketPlanSnapshot,
 } from './tabs.js';
+import { renderTitleScreen } from './titleScreen.js';
 
-const { state, isNew } = loadGame();
-audio.setMuted(state.muted);
+function esc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+const SVG_SOUND_ON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>`;
+const SVG_SOUND_OFF = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="22" y1="9" x2="16" y2="15"></line><line x1="16" y1="9" x2="22" y2="15"></line></svg>`;
+
+let state = createInitialState({ slotId: 1 });
+let lastEra = 0;
 
 const ui = {
+  screen: 'title', // 'title' | 'playing'
   activeTab: 'launch',
   selectedWorld: 'earth', // worldId | 'flight' | 'map'
   baseSubView: 'surface', // 'surface' | 'station'
   launchScope: 'earth',   // 'earth' | worldId | 'station:<worldId>' | 'all'
   shipBayCollapsed: false,
+  shipBayTab: 'launch',   // 'launch' | 'cargo' | 'crew'
   shipPlans: {},
   selectedSlot: 3,
+  selectedBuildingId: null,
   focusedFacility: null,
   lastWorldBeforeFlight: 'earth',
   vabTab: 'presets',
   showLockedPresets: false,
+  title: {
+    creatingSlotId: null,
+    newMode: 'campaign',
+    draftName: 'Artemis Program',
+    confirmDeleteSlotId: null,
+  },
   vab: {
     name: '',
     targetKey: 'moon_orbit',
@@ -100,7 +137,7 @@ const ui = {
     sideId: 'side_none',
   },
   planner: {
-    rocketId: state.rockets[0] ? state.rockets[0].id : null,
+    rocketId: null,
     missionType: 'orbit',
     targetWorldId: 'earth',
     satelliteId: 'commsat_1',
@@ -115,6 +152,8 @@ const ui = {
   },
 };
 
+const elApp = document.getElementById('app');
+const elTitleScreen = document.getElementById('title-screen');
 const elCredits = document.getElementById('hud-credits');
 const elScience = document.getElementById('hud-science');
 const elDay = document.getElementById('hud-day');
@@ -131,6 +170,8 @@ const elModalBackdrop = document.getElementById('modal-backdrop');
 const elModalCard = document.getElementById('modal-card');
 const elViewportPane = document.getElementById('viewport-pane');
 const elBtnMute = document.getElementById('btn-mute');
+const elBtnMenu = document.getElementById('btn-menu');
+const elDesktopTabSep = document.getElementById('desktop-tab-sep');
 
 function selectShipInUi(rocketId) {
   const r = state.rockets.find((x) => x.id === rocketId);
@@ -185,6 +226,15 @@ const canvasView = new CanvasView(document.getElementById('game-canvas'), (meta)
         state.uiDirty = true;
       }
     }, 2800);
+  } else if (meta.buildingId) {
+    ui.baseSubView = 'surface';
+    ui.selectedBuildingId = meta.buildingId;
+    canvasView.setSelectedBuilding(meta.buildingId);
+    selectTab('base');
+    setTimeout(() => {
+      const card = document.getElementById(`colony-mod-${meta.buildingId}`);
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 30);
   } else if (meta.stationWorldId) {
     ui.baseSubView = 'station';
     selectWorld(meta.stationWorldId);
@@ -208,7 +258,7 @@ function syncAppViewportHeight() {
   if (h > 200) {
     document.documentElement.style.setProperty('--app-h', `${Math.floor(h)}px`);
   }
-  canvasView.resize();
+  if (ui.screen === 'playing') canvasView.resize();
 }
 
 syncAppViewportHeight();
@@ -218,40 +268,28 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', syncAppViewportHeight);
 }
 
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+// Guard Service Worker registration so Capacitor native builds never register SW
+if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.Capacitor) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
-}
-
-if (!isNew && state.lastRealTime) {
-  const elapsedSec = (Date.now() - state.lastRealTime) / 1000;
-  const summary = applyOfflineProgress(state, elapsedSec);
-  if (summary && summary.daysElapsed >= 0.2) {
-    saveGame(state);
-    showModal(
-      `<h3>Welcome Back, Director!</h3>
-      <div class="sub">Your agency ran smoothly for <strong>${summary.daysElapsed}</strong> Sols while you were away.</div>
-      <div class="item-line"><span>Credits Earned</span><strong class="cyan">+$${summary.creditsEarned.toLocaleString()}</strong></div>
-      <div class="item-line"><span>Science Gained</span><strong class="green">+${summary.scienceEarned} ⚗️</strong></div>
-      ${summary.stoppedForSafety ? `<div class="sub amber">Offline simulation paused safely before an outpost ran low on life support.</div>` : ''}
-      <button class="btn primary block" id="modal-close-btn">Continue Mission</button>`
-    );
-  }
 }
 
 function showModal(html) {
   elModalCard.innerHTML = html;
   elModalBackdrop.hidden = false;
   const closeBtn = document.getElementById('modal-close-btn');
-  if (closeBtn) closeBtn.onclick = () => { elModalBackdrop.hidden = true; };
+  if (closeBtn) closeBtn.addEventListener('click', () => { elModalBackdrop.hidden = true; });
 }
 
 function showToast(message, level = 'info') {
   const div = document.createElement('div');
   div.className = `toast ${level}`;
   div.textContent = message;
+  div.title = 'Tap to dismiss';
+  div.addEventListener('click', () => div.remove());
   elToastStack.appendChild(div);
-  setTimeout(() => div.remove(), 4200);
-  while (elToastStack.children.length > 4) elToastStack.firstChild.remove();
+  setTimeout(() => div.remove(), 2800);
+  const maxToasts = window.innerWidth < 600 ? 1 : 2;
+  while (elToastStack.children.length > maxToasts) elToastStack.firstChild.remove();
 }
 
 function consumeEvents() {
@@ -259,9 +297,331 @@ function consumeEvents() {
     const evt = state.pendingEvents.shift();
     if (evt.type === 'toast') showToast(evt.message, evt.level);
     else if (evt.type === 'sfx') audio.play(evt.sfx);
-    else if (evt.type === 'launchAnim') canvasView.triggerAnim('launch', evt.worldId, evt.rocketTypeId);
-    else if (evt.type === 'landAnim') canvasView.triggerAnim('land', evt.worldId, evt.rocketTypeId);
+    else if (evt.type === 'launchAnim') {
+      canvasView.triggerAnim('launch', evt.worldId, evt.rocketTypeId, evt.stack || null, {
+        reusableStage1: evt.reusableStage1,
+        reusableSides: evt.reusableSides,
+      });
+    } else if (evt.type === 'landAnim') {
+      canvasView.triggerAnim('land', evt.worldId, evt.rocketTypeId, evt.stack || null);
+    }
   }
+}
+
+function syncEraVisibility() {
+  const tabs = document.querySelectorAll('.tab-btn[data-tab]');
+  tabs.forEach((btn) => {
+    btn.hidden = !isTabVisible(state, btn.dataset.tab);
+  });
+  if (elDesktopTabSep) {
+    const rightVisible = isTabVisible(state, 'crew') || isTabVisible(state, 'missions') || isTabVisible(state, 'tech');
+    elDesktopTabSep.hidden = !rightVisible;
+  }
+  if (!isTabVisible(state, ui.activeTab)) {
+    ui.activeTab = 'launch';
+  }
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === ui.activeTab);
+  });
+  if (ui.selectedWorld !== 'flight') {
+    if (ui.selectedWorld === 'map' && !isSolarMapVisible(state)) {
+      ui.selectedWorld = 'earth';
+    } else if (ui.selectedWorld !== 'map' && !isWorldVisible(state, ui.selectedWorld)) {
+      ui.selectedWorld = 'earth';
+    }
+  }
+}
+
+function checkEraAdvancement() {
+  const curEra = getAgencyEra(state);
+  if (curEra > lastEra) {
+    lastEra = curEra;
+    const meta = getEraMeta(curEra);
+    syncEraVisibility();
+    renderWorldStrip();
+    state.uiDirty = true;
+    showToast(`★ ${meta.name} — ${meta.summary}`, 'good');
+  }
+}
+
+function enterGame(nextState, { checkOffline = false } = {}) {
+  state = nextState;
+  audio.setMuted(Boolean(state.muted));
+  ui.shipPlans = {};
+  ui.shipBayTab = 'launch';
+  ui.shipBayCollapsed = false;
+  ui.selectedWorld = 'earth';
+  ui.launchScope = 'earth';
+  ui.baseSubView = 'surface';
+  ui.selectedBuildingId = null;
+  ui.focusedFacility = null;
+  ui.showLockedPresets = false;
+  ui.vabTab = 'presets';
+  ui.planner.rocketId = state.rockets[0]?.id || null;
+  ui.planner.cargo = {};
+  ui.planner.crewIds = [];
+  ui.planner.stationModuleId = '';
+  ui.planner.staticFire = false;
+  ui.planner.autoFuel = true;
+  ui.planner.packReturn = false;
+  ui.planner.leoPitstop = false;
+  lastEra = getAgencyEra(state);
+  lastWallMs = Date.now();
+  hudAccum = 0;
+  saveAccum = 0;
+
+  ui.screen = 'playing';
+  elApp.classList.remove('is-title');
+  if (elTitleScreen) elTitleScreen.hidden = true;
+  elModalBackdrop.hidden = true;
+
+  syncEraVisibility();
+  syncCanvasView();
+  canvasView.setSelectedBuilding(null);
+  canvasView.resize();
+  renderWorldStrip();
+  renderActiveTab(false);
+  updateHud();
+  state.uiDirty = false;
+
+  if (checkOffline && state.lastRealTime) {
+    const elapsedSec = (Date.now() - state.lastRealTime) / 1000;
+    const summary = applyOfflineProgress(state, elapsedSec);
+    if (summary && summary.daysElapsed >= 0.2) {
+      saveGame(state);
+      showModal(
+        `<h3>Welcome Back, Director</h3>
+        <div class="sub">${esc(state.agencyName || 'Agency')} operated for <strong>${summary.daysElapsed}</strong> Sols while you were away.</div>
+        <div class="item-line"><span>Credits Earned</span><strong class="green">+$${summary.creditsEarned.toLocaleString()}</strong></div>
+        <div class="item-line"><span>Science Gained</span><strong class="cyan">+${summary.scienceEarned} SCI</strong></div>
+        ${summary.stoppedForSafety ? `<div class="sub amber">Offline simulation paused safely before an outpost ran low on life support.</div>` : ''}
+        <button class="btn primary block" id="modal-close-btn">Continue Mission</button>`
+      );
+    }
+  }
+}
+
+function openTitleScreen() {
+  if (ui.screen === 'playing') {
+    saveGame(state);
+  }
+  ui.screen = 'title';
+  ui.title.confirmDeleteSlotId = null;
+  elApp.classList.add('is-title');
+  elModalBackdrop.hidden = true;
+  if (elTitleScreen) {
+    elTitleScreen.hidden = false;
+    renderTitleScreen(elTitleScreen, ui.title);
+  }
+}
+
+function openImportModal(defaultSlotId = null) {
+  const showSlotPicker = defaultSlotId !== null;
+  const targetDefault = defaultSlotId || state.slotId || 1;
+  showModal(`<h3>Import Save JSON</h3>
+    ${showSlotPicker ? `<label class="sub">Destination Slot
+      <select id="import-slot-select" style="width:100%;margin-top:3px;">
+        <option value="1" ${targetDefault === 1 ? 'selected' : ''}>Slot 1</option>
+        <option value="2" ${targetDefault === 2 ? 'selected' : ''}>Slot 2</option>
+        <option value="3" ${targetDefault === 3 ? 'selected' : ''}>Slot 3</option>
+      </select>
+    </label>` : ''}
+    <textarea id="import-json-input" rows="8" placeholder="Paste save JSON here..." style="width:100%;"></textarea>
+    <div class="row">
+      <button class="btn" id="modal-close-btn">Cancel</button>
+      <button class="btn good" id="modal-import-confirm">Load Save</button>
+    </div>`);
+  document.getElementById('modal-import-confirm').addEventListener('click', () => {
+    try {
+      const selEl = document.getElementById('import-slot-select');
+      const slot = selEl ? Number(selEl.value) : (state.slotId || 1);
+      const imported = importSaveJson(document.getElementById('import-json-input').value, slot);
+      enterGame(imported, { checkOffline: false });
+      showToast(`Save imported into Slot ${slot}!`, 'good');
+    } catch (err) {
+      showToast(err.message || 'Invalid JSON save.', 'alert');
+    }
+  });
+}
+
+function openMenuModal() {
+  const era = getAgencyEra(state);
+  const eraMeta = getEraMeta(era);
+  const grantEligible = isEmergencyGrantEligible(state);
+  const guideDoneOrSkipped = Boolean(state.tutorial && (state.tutorial.dismissed || state.tutorial.completed));
+  showModal(`<h3>Mission Control Menu</h3>
+    <div class="row">
+      <span class="sub"><strong>${esc(state.agencyName || 'Pocket Space Program')}</strong> · Slot ${state.slotId || 1}</span>
+      <span class="tag ${state.mode === 'sandbox' ? 'warn' : 'good'}">${state.mode === 'sandbox' ? 'SANDBOX' : 'CAMPAIGN'}</span>
+    </div>
+    <div class="sub">${esc(eraMeta.name)}</div>
+    <div class="grid-2">
+      <button class="btn sm primary" id="menu-save-now">Save Now</button>
+      <button class="btn sm" id="menu-open-title">Save Slots / Title</button>
+      <button class="btn sm" id="menu-export">Export JSON</button>
+      <button class="btn sm" id="menu-import">Import JSON</button>
+    </div>
+    <button class="btn sm" id="menu-tutorial-toggle">${guideDoneOrSkipped ? 'Replay Guided Tutorial' : 'Skip Guided Tutorial'}</button>
+    <label class="sub" style="display:flex;align-items:center;gap:6px;">
+      <input type="checkbox" id="menu-opt-autounload" ${state.autoUnloadOnArrival !== false ? 'checked' : ''}> Auto-unpack cargo &amp; crew on arrival
+    </label>
+    <label class="sub" style="display:flex;align-items:center;gap:6px;">
+      <input type="checkbox" id="menu-opt-offline" ${state.offlineEnabled ? 'checked' : ''}> Enable gentle offline idle progress
+    </label>
+    <label class="sub" style="display:flex;align-items:center;gap:6px;">
+      <input type="checkbox" id="menu-opt-autoslow" ${state.autoSlowArrival ? 'checked' : ''}> Auto-slow Time Warp on final approach
+    </label>
+    <label class="sub" style="display:flex;align-items:center;gap:6px;">
+      <input type="checkbox" id="menu-opt-autopause" ${state.autoPauseEvents ? 'checked' : ''}> Auto-pause Time Warp on major events
+    </label>
+    ${grantEligible ? `<button class="btn good block" id="menu-grant">Claim Emergency Grant (+$45,000)</button>` : ''}
+    <button class="btn primary block" id="modal-close-btn">Close</button>`);
+
+  document.getElementById('menu-save-now').addEventListener('click', () => {
+    saveGame(state);
+    showToast(`Saved to Slot ${state.slotId || 1}!`, 'good');
+  });
+  document.getElementById('menu-open-title').addEventListener('click', () => openTitleScreen());
+  document.getElementById('menu-export').addEventListener('click', () => {
+    const json = exportSaveJson(state);
+    showModal(`<h3>Export Save JSON (Slot ${state.slotId || 1})</h3>
+      <div class="sub">Copy this text to back up or transfer your save.</div>
+      <textarea rows="8" readonly style="width:100%;">${esc(json)}</textarea>
+      <button class="btn primary block" id="modal-close-btn">Close</button>`);
+  });
+  document.getElementById('menu-import').addEventListener('click', () => openImportModal(state.slotId || 1));
+  document.getElementById('menu-tutorial-toggle').addEventListener('click', () => {
+    if (!state.tutorial) state.tutorial = { dismissed: false, minimized: false, completed: false, unlockAllPresets: false };
+    if (guideDoneOrSkipped) {
+      state.tutorial.dismissed = false;
+      state.tutorial.minimized = false;
+      state.tutorial.completed = false;
+      showToast('Mission Director Guide enabled!', 'good');
+    } else {
+      state.tutorial.dismissed = true;
+      showToast('Guide hidden. Replay anytime in Menu.', 'info');
+    }
+    saveGame(state);
+    elModalBackdrop.hidden = true;
+    renderActiveTab(true);
+  });
+  document.getElementById('menu-opt-autounload').addEventListener('change', (e) => { state.autoUnloadOnArrival = Boolean(e.target.checked); saveGame(state); state.uiDirty = true; });
+  document.getElementById('menu-opt-offline').addEventListener('change', (e) => { state.offlineEnabled = Boolean(e.target.checked); saveGame(state); });
+  document.getElementById('menu-opt-autoslow').addEventListener('change', (e) => { state.autoSlowArrival = Boolean(e.target.checked); saveGame(state); });
+  document.getElementById('menu-opt-autopause').addEventListener('change', (e) => { state.autoPauseEvents = Boolean(e.target.checked); saveGame(state); });
+  const grantBtn = document.getElementById('menu-grant');
+  if (grantBtn) {
+    grantBtn.addEventListener('click', () => {
+      claimEmergencyGrant(state);
+      consumeEvents();
+      elModalBackdrop.hidden = true;
+      updateHud();
+      renderActiveTab(true);
+    });
+  }
+}
+
+// Title Screen event delegation
+if (elTitleScreen) {
+  elTitleScreen.addEventListener('input', (e) => {
+    if (e.target && e.target.id === 'new-agency-name') {
+      ui.title.draftName = e.target.value;
+    }
+  });
+  elTitleScreen.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-title-action]');
+    if (!btn) return;
+    const action = btn.dataset.titleAction;
+    const slotId = Number(btn.dataset.slot) || 1;
+    audio.play('click');
+
+    switch (action) {
+      case 'play-slot': {
+        const loaded = loadGame(slotId);
+        enterGame(loaded.state, { checkOffline: !loaded.isNew });
+        break;
+      }
+      case 'open-new-slot':
+        ui.title.creatingSlotId = slotId;
+        ui.title.newMode = 'campaign';
+        ui.title.draftName = 'Artemis Program';
+        ui.title.confirmDeleteSlotId = null;
+        renderTitleScreen(elTitleScreen, ui.title);
+        break;
+      case 'pick-new-mode': {
+        const nameEl = document.getElementById('new-agency-name');
+        if (nameEl) ui.title.draftName = nameEl.value;
+        ui.title.newMode = btn.dataset.mode === 'sandbox' ? 'sandbox' : 'campaign';
+        renderTitleScreen(elTitleScreen, ui.title);
+        break;
+      }
+      case 'cancel-new-slot':
+        ui.title.creatingSlotId = null;
+        renderTitleScreen(elTitleScreen, ui.title);
+        break;
+      case 'create-slot': {
+        const nameEl = document.getElementById('new-agency-name');
+        const name = (nameEl ? nameEl.value : ui.title.draftName).trim() || 'Artemis Program';
+        const mode = ui.title.newMode === 'sandbox' ? 'sandbox' : 'campaign';
+        const fresh = resetGame({ slotId, agencyName: name, mode });
+        ui.title.creatingSlotId = null;
+        enterGame(fresh, { checkOffline: false });
+        showToast(`${name} (${mode === 'sandbox' ? 'Sandbox' : 'Campaign'}) ready for liftoff!`, 'good');
+        break;
+      }
+      case 'export-slot': {
+        const json = exportSlotJson(slotId);
+        if (!json) { showToast('Slot is empty.', 'warn'); break; }
+        showModal(`<h3>Export Slot ${slotId} Save JSON</h3>
+          <div class="sub">Copy this text to back up or transfer your save.</div>
+          <textarea rows="8" readonly style="width:100%;">${esc(json)}</textarea>
+          <button class="btn primary block" id="modal-close-btn">Close</button>`);
+        break;
+      }
+      case 'delete-slot':
+        ui.title.confirmDeleteSlotId = slotId;
+        renderTitleScreen(elTitleScreen, ui.title);
+        break;
+      case 'cancel-delete':
+        ui.title.confirmDeleteSlotId = null;
+        renderTitleScreen(elTitleScreen, ui.title);
+        break;
+      case 'confirm-delete-slot':
+        deleteSlot(slotId);
+        ui.title.confirmDeleteSlotId = null;
+        renderTitleScreen(elTitleScreen, ui.title);
+        showToast(`Deleted Slot ${slotId}.`, 'info');
+        break;
+      case 'import-legacy': {
+        const legacyRaw = exportLegacySaveJson();
+        if (!legacyRaw) { showToast('No legacy save found.', 'warn'); break; }
+        const slots = listSlots();
+        const emptySlot = slots.find((s) => s.empty);
+        const target = emptySlot ? emptySlot.slotId : 1;
+        const res = importSlotJson(target, legacyRaw);
+        if (!res.ok) { showToast(res.error || 'Legacy import failed.', 'alert'); break; }
+        const loaded = loadGame(target);
+        enterGame(loaded.state, { checkOffline: false });
+        showToast(`Legacy v1 save imported into Slot ${target}! Original backup preserved.`, 'good');
+        break;
+      }
+      case 'export-legacy': {
+        const legacyRaw = exportLegacySaveJson();
+        if (!legacyRaw) { showToast('No legacy save found.', 'warn'); break; }
+        showModal(`<h3>Legacy v1 Save Backup</h3>
+          <div class="sub">Copy this JSON to archive your original v1 save.</div>
+          <textarea rows="8" readonly style="width:100%;">${esc(legacyRaw)}</textarea>
+          <button class="btn primary block" id="modal-close-btn">Close</button>`);
+        break;
+      }
+      case 'import-json-title': {
+        const slots = listSlots();
+        const emptySlot = slots.find((s) => s.empty);
+        openImportModal(emptySlot ? emptySlot.slotId : 1);
+        break;
+      }
+    }
+  });
 }
 
 function syncCanvasView() {
@@ -273,6 +633,7 @@ function syncCanvasView() {
     canvasView.setView(ui.selectedWorld);
   }
   canvasView.setSelectedSlot(ui.selectedSlot);
+  canvasView.setSelectedBuilding(ui.selectedBuildingId);
   canvasView.setSelectedRocket(ui.planner.rocketId);
 }
 
@@ -280,11 +641,10 @@ function selectWorld(worldId) {
   if (worldId !== 'flight' && worldId !== 'map') {
     ui.lastWorldBeforeFlight = worldId;
     ui.focusedFacility = null;
+    ui.selectedBuildingId = null;
   }
   ui.selectedWorld = worldId;
-  if (worldId === 'map' || worldId === 'flight') {
-    // preserve baseSubView & launchScope for next world tap
-  } else {
+  if (worldId !== 'map' && worldId !== 'flight') {
     if (!state.stations || !state.stations[worldId]) {
       ui.baseSubView = 'surface';
     }
@@ -308,7 +668,10 @@ function selectWorld(worldId) {
 }
 
 function selectTab(tabId) {
-  if (tabId !== 'base') ui.focusedFacility = null;
+  if (!isTabVisible(state, tabId)) tabId = 'launch';
+  if (tabId !== 'base') {
+    ui.focusedFacility = null;
+  }
   ui.activeTab = tabId;
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === tabId);
@@ -335,7 +698,7 @@ function renderActiveFlightsBar() {
     const chips = [];
     if (ui.selectedWorld === 'flight') {
       const backW = WORLDS[ui.lastWorldBeforeFlight] || WORLDS.earth;
-      chips.push(`<button class="flight-chip back-chip" data-flight-back="1">← ${backW.icon} ${backW.shortName}</button>`);
+      chips.push(`<button class="flight-chip back-chip" data-flight-back="1">← ${backW.shortName}</button>`);
     }
     for (const f of state.flights) {
       const oW = WORLDS[worldIdFromLoc(f.originLoc || 'earth')] || WORLDS.earth;
@@ -344,7 +707,7 @@ function renderActiveFlightsBar() {
       const eta = formatDuration(Math.max(0, (1 - (f.progress || 0)) * (f.durationDays || 1)));
       const isTracked = ui.selectedWorld === 'flight' && state.trackedFlightId === f.id;
       const fid = String(f.id || '').replace(/[^a-zA-Z0-9_\-:]/g, '');
-      chips.push(`<button class="flight-chip ${isTracked ? 'active' : ''}" data-flight-pick="${fid}">🚀 ${oW.icon}→${tW.icon} <span class="flight-chip-bar"><span data-chip-bar="${fid}" style="width:${pct}%"></span></span> <span data-chip-eta="${fid}">${eta}</span></button>`);
+      chips.push(`<button class="flight-chip ${isTracked ? 'active' : ''}" data-flight-pick="${fid}">${oW.shortName}→${tW.shortName} <span class="flight-chip-bar"><span data-chip-bar="${fid}" style="width:${pct}%"></span></span> <span data-chip-eta="${fid}">${eta}</span></button>`);
     }
     elActiveFlightsBar.innerHTML = chips.join('');
     lastFlightsSig = sig;
@@ -362,7 +725,8 @@ function renderActiveFlightsBar() {
 
 function renderWorldStrip() {
   const techSet = getTechSet(state);
-  const pills = WORLD_ORDER.map((id) => {
+  const visible = WORLD_ORDER.filter((id) => isWorldVisible(state, id));
+  const pills = visible.map((id) => {
     const w = WORLDS[id];
     const unlocked = isWorldUnlocked(id, techSet);
     const hasOutpost = Boolean(state.outposts[id]);
@@ -370,7 +734,9 @@ function renderWorldStrip() {
     const dot = hasOutpost ? `<span class="dot ${warn ? 'warn' : ''}"></span>` : '';
     return `<button class="world-pill ${ui.selectedWorld === id ? 'active' : ''} ${unlocked ? '' : 'locked'}" data-world-pick="${id}">${w.icon} ${w.shortName}${dot}</button>`;
   });
-  pills.push(`<button class="world-pill ${ui.selectedWorld === 'map' ? 'active' : ''}" data-world-pick="map">🪐 Map</button>`);
+  if (isSolarMapVisible(state)) {
+    pills.push(`<button class="world-pill ${ui.selectedWorld === 'map' ? 'active' : ''}" data-world-pick="map">🪐 Map</button>`);
+  }
   elWorldStrip.innerHTML = pills.join('');
   renderActiveFlightsBar();
 }
@@ -380,10 +746,9 @@ function renderVabPreview() {
   if (!c) return;
   const ctx = c.getContext('2d');
   ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = '#070b18';
+  ctx.fillStyle = '#060a14';
   ctx.fillRect(0, 0, c.width, c.height);
-  // Subtle blueprint grid
-  ctx.strokeStyle = 'rgba(56,189,248,0.12)';
+  ctx.strokeStyle = 'rgba(34,211,238,0.12)';
   for (let x = 0; x < c.width; x += 15) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, c.height); ctx.stroke(); }
   for (let y = 0; y < c.height; y += 15) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(c.width, y); ctx.stroke(); }
   const sp = getModularStackSprite(ui.vab);
@@ -395,7 +760,7 @@ function syncTutorialTabHighlight() {
   if (!guide && state.tutorial && !state.tutorial.dismissed && !state.tutorial.completed) {
     state.tutorial.completed = true;
     saveGame(state);
-    showToast('🎓 Flight Director Program Complete! You mastered LEO, Lunar Ops, Gateway, Artemis & Deep Space!', 'good');
+    showToast('Flight Director Program Complete! You mastered LEO, Lunar Ops, Gateway & Deep Space.', 'good');
   }
   const showDot = Boolean(guide && (!state.tutorial || !state.tutorial.minimized) && ui.activeTab !== guide.targetTab);
   document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -422,13 +787,17 @@ function renderActiveTab(preserveScroll = true) {
 }
 
 function fmtCreditsCompact(n) {
-  const v = Math.floor(n);
-  if (v >= 1000000) return `${(v / 1000000).toFixed(2)}M`;
+  const v = Math.floor(Number(n) || 0);
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`;
+  if (v >= 10_000) return `${Math.round(v / 1000)}K`;
   return v.toLocaleString();
 }
 
 function fmtSolClock(gameDay, warp) {
   const sol = Math.floor(gameDay);
+  if (window.innerWidth < 460) {
+    return `${sol}`;
+  }
   const frac = Math.max(0, gameDay - sol);
   const totalSec = Math.floor(frac * 86400);
   const hh = String(Math.floor(totalSec / 3600)).padStart(2, '0');
@@ -447,20 +816,20 @@ function updateHud() {
 
   const inc = getDailyIncomeSummary(state);
   const netSign = inc.netCredits >= 0 ? '+' : '-';
-  elTelIncome.textContent = `Net ${netSign}$${Math.abs(inc.netCredits).toLocaleString()}/d · +${inc.science}⚗️/d`;
+  elTelIncome.textContent = `${netSign}$${Math.abs(inc.netCredits).toLocaleString()}/d · +${inc.science} SCI`;
   elTelIncome.style.color = inc.netCredits < 0 ? 'var(--amber)' : '';
   const pillCredits = document.getElementById('hud-pill-credits');
   if (pillCredits) {
     pillCredits.title = `Gross +$${inc.grossCredits}/d · Upkeep -$${inc.upkeep}/d · Net ${netSign}$${Math.abs(inc.netCredits)}/d (click for details)`;
   }
-  elTelFlights.textContent = `${state.flights.length} active flight${state.flights.length === 1 ? '' : 's'}`;
+  elTelFlights.textContent = `${state.flights.length} flt`;
   const activeSats = state.satellites.filter((s) => s.lifeRemaining > 0).length;
-  if (elTelFleet) elTelFleet.textContent = `🚀 ${state.rockets.length} · 🛰️ ${activeSats} · 👩‍🚀 ${state.astronauts.length}`;
+  if (elTelFleet) elTelFleet.textContent = `${state.rockets.length}S · ${activeSats}T · ${state.astronauts.length}C`;
 
   document.querySelectorAll('.warp-btn').forEach((btn) => {
     btn.classList.toggle('active', Number(btn.dataset.warp) === state.timeWarp);
   });
-  elBtnMute.textContent = state.muted ? '🔇' : '🔊';
+  elBtnMute.innerHTML = state.muted ? SVG_SOUND_OFF : SVG_SOUND_ON;
 
   const readyContracts = state.activeContracts.filter((c) => c.ready).length;
   for (const el of [elBadgeMissions, elBadgeMissionsM]) {
@@ -498,13 +867,28 @@ elBtnMute.addEventListener('click', () => {
   saveGame(state);
 });
 
+if (elBtnMenu) {
+  elBtnMenu.addEventListener('click', () => {
+    audio.play('click');
+    openMenuModal();
+  });
+}
+
+// Viewport Margin Camera Controls (#10)
+const elZoomIn = document.getElementById('btn-zoom-in');
+const elZoomOut = document.getElementById('btn-zoom-out');
+const elRecenter = document.getElementById('btn-recenter');
+if (elZoomIn) elZoomIn.addEventListener('click', () => { audio.play('click'); canvasView.zoomIn(); });
+if (elZoomOut) elZoomOut.addEventListener('click', () => { audio.play('click'); canvasView.zoomOut(); });
+if (elRecenter) elRecenter.addEventListener('click', () => { audio.play('click'); canvasView.recenter(); });
+
 const elPillCredits = document.getElementById('hud-pill-credits');
 if (elPillCredits) {
   elPillCredits.addEventListener('click', () => {
     const inc = getDailyIncomeSummary(state);
     const u = inc.upkeepBreakdown;
     const netSign = inc.netCredits >= 0 ? '+' : '-';
-    showModal(`<h3>💰 Agency Daily Budget</h3>
+    showModal(`<h3>Agency Daily Budget</h3>
       <div class="sub">Running at high time warp applies daily upkeep. If funds hit $0, non-essential systems enter Low-Power Standby (no debt/softlock).</div>
       <div class="item-line"><span>Passive Satellite Income</span><strong class="green">+$${inc.grossCredits.toLocaleString()}/d</strong></div>
       <div class="item-line"><span>Earth HQ Overhead</span><strong class="amber">-$${u.hq.toLocaleString()}/d</strong></div>
@@ -512,7 +896,7 @@ if (elPillCredits) {
       <div class="item-line"><span>Orbital Stations</span><strong class="amber">-$${u.stations.toLocaleString()}/d</strong></div>
       <div class="item-line"><span>Staff Salaries</span><strong class="amber">-$${u.crew.toLocaleString()}/d</strong></div>
       <div class="item-line"><span><strong>Net Daily Cashflow</strong></span><strong class="${inc.netCredits >= 0 ? 'cyan' : 'red'}">${netSign}$${Math.abs(inc.netCredits).toLocaleString()}/d</strong></div>
-      <div class="item-line"><span>Daily Science Output</span><strong class="green">+${inc.science} ⚗️/d</strong></div>
+      <div class="item-line"><span>Daily Science Output</span><strong class="cyan">+${inc.science} SCI/d</strong></div>
       <button class="btn primary block" id="modal-close-btn">Close</button>`);
   });
 }
@@ -521,10 +905,10 @@ const elPillScience = document.getElementById('hud-pill-science');
 if (elPillScience) {
   elPillScience.addEventListener('click', () => {
     const inc = getDailyIncomeSummary(state);
-    showModal(`<h3>⚗️ Daily Science Breakdown</h3>
+    showModal(`<h3>Daily Science Breakdown</h3>
       <div class="sub">Research is generated continuously by Earth HQ, satellites, orbital labs, and off-world scientists.</div>
-      <div class="item-line"><span>Total Daily Science</span><strong class="green">+${inc.science} ⚗️/d</strong></div>
-      <div class="item-line"><span>Current Stockpile</span><strong class="cyan">${state.science.toFixed(1)} ⚗️</strong></div>
+      <div class="item-line"><span>Total Daily Science</span><strong class="green">+${inc.science} SCI/d</strong></div>
+      <div class="item-line"><span>Current Stockpile</span><strong class="cyan">${state.science.toFixed(1)} SCI</strong></div>
       <div class="item-line"><span>Earth Lab Level</span><strong>Lv.${state.hq.research_lab || 1}</strong></div>
       <div class="item-line"><span>Active Orbital Stations</span><strong>${Object.keys(state.stations || {}).length}</strong></div>
       <button class="btn primary block" id="modal-close-btn">Close</button>`);
@@ -576,6 +960,13 @@ elTabContent.addEventListener('click', (e) => {
   const action = btn.dataset.action;
 
   switch (action) {
+    case 'ship-bay-tab':
+      ui.shipBayTab = btn.dataset.tab || 'launch';
+      state.uiDirty = true;
+      break;
+    case 'open-title':
+      openTitleScreen();
+      return;
     case 'track-flight':
       state.trackedFlightId = btn.dataset.id;
       selectWorld('flight');
@@ -752,6 +1143,7 @@ elTabContent.addEventListener('click', (e) => {
       } else {
         ui.launchScope = 'earth';
       }
+      ui.shipBayTab = 'launch';
       ui.planner.missionType = 'station_module';
       ui.planner.targetWorldId = btn.dataset.world;
       ui.planner.stationModuleId = state.stations[btn.dataset.world] ? 'st_ppe' : 'st_core';
@@ -768,6 +1160,7 @@ elTabContent.addEventListener('click', (e) => {
         ui.planner.cargo = {};
         ui.planner.crewIds = [];
         ui.planner.stationModuleId = '';
+        ui.shipBayTab = 'launch';
         renderWorldStrip();
       }
       break;
@@ -782,6 +1175,15 @@ elTabContent.addEventListener('click', (e) => {
       state.uiDirty = true;
       break;
     }
+    case 'build-outpost-mod':
+      buildOrUpgradeOutpostModule(state, btn.dataset.world, btn.dataset.id);
+      break;
+    case 'demolish-outpost-mod':
+      demolishOutpostModule(state, btn.dataset.world, btn.dataset.id);
+      break;
+    case 'set-outpost-mine':
+      setOutpostMineResource(state, btn.dataset.world, btn.dataset.res);
+      break;
     case 'select-slot':
       ui.selectedSlot = Number(btn.dataset.slot);
       canvasView.setSelectedSlot(ui.selectedSlot);
@@ -795,6 +1197,9 @@ elTabContent.addEventListener('click', (e) => {
       break;
     case 'set-slot-mine':
       setSlotMineResource(state, btn.dataset.world, Number(btn.dataset.slot), btn.dataset.res);
+      break;
+    case 'refit-station':
+      refitStationModule(state, btn.dataset.world, btn.dataset.id);
       break;
     case 'upgrade-station':
       upgradeStationModule(state, btn.dataset.world, btn.dataset.id);
@@ -810,6 +1215,7 @@ elTabContent.addEventListener('click', (e) => {
       } else {
         ui.launchScope = 'earth';
       }
+      ui.shipBayTab = 'launch';
       ui.planner.missionType = 'station_module';
       ui.planner.targetWorldId = btn.dataset.id;
       ui.planner.stationModuleId = 'st_core';
@@ -847,6 +1253,7 @@ elTabContent.addEventListener('click', (e) => {
       } else {
         ui.launchScope = 'earth';
       }
+      ui.shipBayTab = 'launch';
       ui.planner.missionType = 'land';
       ui.planner.targetWorldId = btn.dataset.id;
       saveRocketPlanSnapshot(ui);
@@ -886,46 +1293,18 @@ elTabContent.addEventListener('click', (e) => {
       break;
     case 'save-now':
       saveGame(state);
-      showToast('Game saved locally!', 'good');
+      showToast(`Saved locally to Slot ${state.slotId || 1}!`, 'good');
       break;
     case 'export-save': {
       const json = exportSaveJson(state);
-      showModal(`<h3>Export Save JSON</h3>
+      showModal(`<h3>Export Save JSON (Slot ${state.slotId || 1})</h3>
         <div class="sub">Copy this text to back up or transfer your save to another device.</div>
-        <textarea rows="8" readonly style="width:100%;">${json.replace(/</g, '&lt;')}</textarea>
+        <textarea rows="8" readonly style="width:100%;">${esc(json)}</textarea>
         <button class="btn primary block" id="modal-close-btn">Close</button>`);
       break;
     }
     case 'import-save':
-      showModal(`<h3>Import Save JSON</h3>
-        <textarea id="import-json-input" rows="8" placeholder="Paste save JSON here..." style="width:100%;"></textarea>
-        <div class="row">
-          <button class="btn" id="modal-close-btn">Cancel</button>
-          <button class="btn good" id="modal-import-confirm">Load Save</button>
-        </div>`);
-      document.getElementById('modal-import-confirm').onclick = () => {
-        try {
-          const imported = importSaveJson(document.getElementById('import-json-input').value);
-          Object.assign(state, imported);
-          audio.setMuted(state.muted);
-          ui.shipPlans = {};
-          ui.planner.rocketId = state.rockets[0]?.id || null;
-          ui.planner.cargo = {};
-          ui.planner.crewIds = [];
-          ui.planner.stationModuleId = '';
-          ui.selectedWorld = 'earth';
-          ui.launchScope = 'earth';
-          ui.baseSubView = 'surface';
-          syncCanvasView();
-          elModalBackdrop.hidden = true;
-          renderWorldStrip();
-          renderActiveTab(false);
-          updateHud();
-          showToast('Save imported successfully!', 'good');
-        } catch (err) {
-          showToast(err.message || 'Invalid JSON save.', 'alert');
-        }
-      };
+      openImportModal(state.slotId || 1);
       break;
     case 'toggle-locked-presets':
       ui.showLockedPresets = !ui.showLockedPresets;
@@ -948,7 +1327,7 @@ elTabContent.addEventListener('click', (e) => {
       state.tutorial.dismissed = true;
       saveGame(state);
       state.uiDirty = true;
-      showToast('Guide hidden. Replay anytime in Tech → Settings.', 'info');
+      showToast('Guide hidden. Replay anytime in Menu.', 'info');
       break;
     case 'tutorial-restart':
       if (!state.tutorial) state.tutorial = { dismissed: false, minimized: false, completed: false, unlockAllPresets: false };
@@ -973,12 +1352,10 @@ elTabContent.addEventListener('click', (e) => {
       break;
     case 'guide-plan-lunar-recon': {
       const r = findLunarReconRocket(state);
-      if (!r) {
-        showToast('Assemble Scout Lunar Probe (or Kestrel Lifter) in VAB Presets first.', 'warn');
-        break;
-      }
+      if (!r) { showToast('Assemble Scout Lunar Probe (or Kestrel Lifter) in VAB Presets first.', 'warn'); break; }
       selectShipInUi(r.id);
       ui.launchScope = r.location;
+      ui.shipBayTab = 'launch';
       ui.planner.missionType = 'orbit';
       ui.planner.targetWorldId = 'moon';
       ui.planner.satelliteId = 'recon_sat';
@@ -991,12 +1368,10 @@ elTabContent.addEventListener('click', (e) => {
     }
     case 'guide-plan-lunar-landing': {
       const r = findCrewedEarthRocket(state);
-      if (!r) {
-        showToast('Assemble Selene Crew Lander in VAB Presets first.', 'warn');
-        break;
-      }
+      if (!r) { showToast('Assemble Selene Crew Lander in VAB Presets first.', 'warn'); break; }
       selectShipInUi(r.id);
       ui.launchScope = r.location;
+      ui.shipBayTab = 'launch';
       ui.planner.missionType = 'land';
       ui.planner.targetWorldId = 'moon';
       ui.planner.stationModuleId = '';
@@ -1023,13 +1398,11 @@ elTabContent.addEventListener('click', (e) => {
     }
     case 'guide-plan-gateway-core': {
       const r = findGatewayLifterRocket(state, 2);
-      if (!r) {
-        showToast('Assemble Kestrel Gateway Lifter (Fairing M) in VAB Presets first.', 'warn');
-        break;
-      }
+      if (!r) { showToast('Assemble Kestrel Gateway Lifter (Fairing M) in VAB Presets first.', 'warn'); break; }
       const targetW = (!state.stations?.moon && state.outposts?.moon) ? 'moon' : (!state.stations?.earth ? 'earth' : 'moon');
       selectShipInUi(r.id);
       ui.launchScope = r.location;
+      ui.shipBayTab = 'launch';
       ui.planner.missionType = 'station_module';
       ui.planner.targetWorldId = targetW;
       ui.planner.stationModuleId = 'st_core';
@@ -1041,14 +1414,12 @@ elTabContent.addEventListener('click', (e) => {
     }
     case 'guide-plan-ppe': {
       const r = findGatewayLifterRocket(state, 2);
-      if (!r) {
-        showToast('Assemble Kestrel Gateway Lifter (Fairing M) in VAB Presets first.', 'warn');
-        break;
-      }
+      if (!r) { showToast('Assemble Kestrel Gateway Lifter (Fairing M) in VAB Presets first.', 'warn'); break; }
       const stIds = Object.keys(state.stations || {});
       const targetW = stIds.find((id) => !((state.stations[id].modules?.ppe_solar || 0) >= 1)) || stIds[0] || 'earth';
       selectShipInUi(r.id);
       ui.launchScope = r.location;
+      ui.shipBayTab = 'launch';
       ui.planner.missionType = 'station_module';
       ui.planner.targetWorldId = targetW;
       ui.planner.stationModuleId = 'st_ppe';
@@ -1060,16 +1431,14 @@ elTabContent.addEventListener('click', (e) => {
     }
     case 'guide-plan-artemis-dock': {
       const r = findArtemisDockRocket(state);
-      if (!r) {
-        showToast('Assemble Artemis SLS + Orion or HLS Lander Delivery in VAB Presets first.', 'warn');
-        break;
-      }
+      if (!r) { showToast('Assemble Artemis SLS + Orion or HLS Lander Delivery in VAB Presets first.', 'warn'); break; }
       const stIds = Object.keys(state.stations || {});
       const targetW = stIds[0] || 'earth';
       const coMax = r.stack ? getStackCoManifestSize(r.stack) : 0;
       const needsPpe = state.stations?.[targetW] && !((state.stations[targetW].modules?.ppe_solar || 0) >= 1);
       selectShipInUi(r.id);
       ui.launchScope = r.location;
+      ui.shipBayTab = 'launch';
       ui.planner.missionType = 'dock';
       ui.planner.targetWorldId = targetW;
       ui.planner.stationModuleId = (coMax >= 2 && needsPpe) ? 'st_ppe' : '';
@@ -1085,16 +1454,14 @@ elTabContent.addEventListener('click', (e) => {
     }
     case 'guide-plan-spacedock': {
       const r = findGatewayLifterRocket(state, 3);
-      if (!r) {
-        showToast('Assemble Super-Heavy Fairing L in VAB Presets first.', 'warn');
-        break;
-      }
+      if (!r) { showToast('Assemble Super-Heavy Fairing L in VAB Presets first.', 'warn'); break; }
       const stIds = Object.keys(state.stations || {});
       const targetW = stIds.find((id) => (state.stations[id].modules?.ppe_solar || 0) >= 1 && !((state.stations[id].modules?.drydock || 0) >= 1))
         || stIds[0]
         || 'earth';
       selectShipInUi(r.id);
       ui.launchScope = r.location;
+      ui.shipBayTab = 'launch';
       ui.planner.missionType = 'station_module';
       ui.planner.targetWorldId = targetW;
       ui.planner.stationModuleId = 'st_drydock';
@@ -1106,10 +1473,7 @@ elTabContent.addEventListener('click', (e) => {
     }
     case 'guide-plan-mars-recon': {
       const r = findMarsReconRocket(state);
-      if (!r) {
-        showToast('Assemble Kestrel Gateway Lifter or Scout Lunar Probe in VAB Presets first.', 'warn');
-        break;
-      }
+      if (!r) { showToast('Assemble Kestrel Gateway Lifter or Scout Lunar Probe in VAB Presets first.', 'warn'); break; }
       const techSet = getTechSet(state);
       const ev = r.stack ? evaluateModularStack(r.stack, 1.6, null, techSet, 1.0) : null;
       const canRelay = techSet.has('tech_tracking') && (
@@ -1118,6 +1482,7 @@ elTabContent.addEventListener('click', (e) => {
       );
       selectShipInUi(r.id);
       ui.launchScope = r.location;
+      ui.shipBayTab = 'launch';
       ui.planner.missionType = 'orbit';
       ui.planner.targetWorldId = 'mars';
       ui.planner.satelliteId = canRelay ? 'deepspace_relay' : 'recon_sat';
@@ -1129,39 +1494,26 @@ elTabContent.addEventListener('click', (e) => {
       break;
     }
     case 'reset-game':
-      showModal(`<h3>Start New Agency?</h3>
-        <div class="sub">This resets your current local save. Export JSON first if you want a backup.</div>
+      showModal(`<h3>Reset Slot ${state.slotId || 1}?</h3>
+        <div class="sub">This resets your current save slot. Export JSON first if you want a backup.</div>
         <div class="row">
           <button class="btn" id="modal-close-btn">Cancel</button>
-          <button class="btn danger" id="modal-reset-confirm">Reset Game</button>
+          <button class="btn danger" id="modal-reset-confirm">Reset Slot</button>
         </div>`);
-      document.getElementById('modal-reset-confirm').onclick = () => {
-        const fresh = resetGame();
-        Object.assign(state, fresh);
-        audio.setMuted(false);
-        ui.shipPlans = {};
-        ui.planner.rocketId = fresh.rockets[0]?.id || null;
-        ui.planner.cargo = {};
-        ui.planner.crewIds = [];
-        ui.planner.stationModuleId = '';
-        ui.planner.staticFire = false;
-        ui.focusedFacility = null;
-        ui.selectedWorld = 'earth';
-        ui.launchScope = 'earth';
-        ui.shipBayCollapsed = false;
-        ui.baseSubView = 'surface';
-        ui.showLockedPresets = false;
-        syncCanvasView();
-        elModalBackdrop.hidden = true;
-        renderWorldStrip();
-        renderActiveTab(false);
-        updateHud();
-        showToast('New space program initialized!', 'good');
-      };
+      document.getElementById('modal-reset-confirm').addEventListener('click', () => {
+        const fresh = resetGame({
+          slotId: state.slotId || 1,
+          agencyName: state.agencyName,
+          mode: state.mode,
+        });
+        enterGame(fresh, { checkOffline: false });
+        showToast('Save slot reset!', 'good');
+      });
       break;
   }
 
   consumeEvents();
+  checkEraAdvancement();
   if (state.uiDirty) {
     renderWorldStrip();
     renderActiveTab(true);
@@ -1170,7 +1522,6 @@ elTabContent.addEventListener('click', (e) => {
   updateHud();
 });
 
-// Sync VAB blueprint name on typing so background ticks never wipe user input
 elTabContent.addEventListener('input', (e) => {
   if (e.target && e.target.id === 'vab-bp-name') {
     ui.vab.name = e.target.value;
@@ -1198,9 +1549,7 @@ elTabContent.addEventListener('change', (e) => {
       else if (key === 'fuelUnits') ui.planner.fuelUnits = Number(el.value);
       else {
         ui.planner[key] = el.value;
-        if (key === 'missionType') {
-          ui.planner.stationModuleId = '';
-        }
+        if (key === 'missionType') ui.planner.stationModuleId = '';
         if (key === 'missionType' && el.value === 'land' && ui.planner.targetWorldId === 'earth') {
           ui.planner.targetWorldId = 'moon';
         } else if (key === 'missionType' && el.value === 'dock') {
@@ -1246,19 +1595,18 @@ elTabContent.addEventListener('change', (e) => {
   }
 });
 
-// Backdrop click closes modal
 if (elModalBackdrop) {
   elModalBackdrop.addEventListener('click', (e) => {
     if (e.target === elModalBackdrop) elModalBackdrop.hidden = true;
   });
 }
 
-// Keyboard shortcuts: Escape closes modal; Space pause, 1..5 time warp tiers
 window.addEventListener('keydown', (e) => {
   if (elModalBackdrop && !elModalBackdrop.hidden) {
     if (e.key === 'Escape') elModalBackdrop.hidden = true;
     return;
   }
+  if (ui.screen !== 'playing') return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
   if (e.code === 'Space') { e.preventDefault(); state.timeWarp = state.timeWarp === 0 ? 60 : 0; updateHud(); }
   else if (e.key === '1') { state.timeWarp = 1; updateHud(); }
@@ -1268,12 +1616,9 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === '5') { state.timeWarp = 864000; updateHud(); }
 });
 
-renderWorldStrip();
-renderActiveTab(false);
-updateHud();
-state.uiDirty = false;
+// Boot directly to the clean 3-slot Title Screen
+openTitleScreen();
 
-// Realistic Time Warp heartbeat: gameSecondsPerRealSecond = state.timeWarp (1, 60, 3600, 86400, 864000)
 let lastWallMs = Date.now();
 let hudAccum = 0;
 let saveAccum = 0;
@@ -1282,6 +1627,7 @@ function advanceSimulationAndHud() {
   const now = Date.now();
   const realDt = Math.max(0, Math.min(0.25, (now - lastWallMs) / 1000));
   lastWallMs = now;
+  if (ui.screen !== 'playing') return 0;
   if (realDt <= 0) return 0;
 
   if (state.timeWarp > 0) {
@@ -1290,6 +1636,7 @@ function advanceSimulationAndHud() {
   }
 
   consumeEvents();
+  checkEraAdvancement();
 
   hudAccum += realDt;
   if (hudAccum >= 0.2) {
@@ -1312,17 +1659,102 @@ function advanceSimulationAndHud() {
   return realDt;
 }
 
+const HERO_STARS = Array.from({ length: 46 }, (_, i) => ({
+  x: ((i * 73) % 316) + 2,
+  y: ((i * 41) % 92) + 2,
+  s: i % 6 === 0 ? 2 : 1,
+  p: i * 0.7,
+}));
+
+function renderTitleHeroCanvas(timeSec) {
+  const c = document.getElementById('title-hero-canvas');
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const w = c.width;
+  const h = c.height;
+
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#070918');
+  sky.addColorStop(0.68, '#0c1428');
+  sky.addColorStop(1, '#10203a');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle nebula & radar rings
+  const neb = ctx.createRadialGradient(84, 34, 4, 84, 34, 92);
+  neb.addColorStop(0, 'rgba(34, 211, 238, 0.18)');
+  neb.addColorStop(1, 'rgba(34, 211, 238, 0)');
+  ctx.fillStyle = neb;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(254, 42, 26, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(254, 42, 42, 0, Math.PI * 2); ctx.stroke();
+
+  for (const st of HERO_STARS) {
+    const a = 0.35 + 0.65 * Math.sin(timeSec * 1.8 + st.p);
+    ctx.fillStyle = st.p % 3 < 0.8 ? '#a5f3fc' : '#f8fafc';
+    ctx.globalAlpha = a;
+    ctx.fillRect(st.x, st.y, st.s, st.s);
+  }
+  ctx.globalAlpha = 1;
+
+  // Pixel-art Earth orb in upper left
+  const earth = getPlanetSprite('earth');
+  ctx.drawImage(earth, 42, 10, 56, 56);
+
+  // Subtle curved lunar horizon ridge at bottom
+  ctx.fillStyle = '#475569';
+  ctx.beginPath();
+  ctx.ellipse(w * 0.5, h + 116, 260, 148, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#64748b';
+  ctx.beginPath();
+  ctx.ellipse(w * 0.5, h + 122, 250, 146, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(w * 0.5, h + 122, 250, 146, 0, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.stroke();
+
+  // Gentle bobbing ceramic-white Artemis HLS hero lander
+  const hls = getRocketSprite('hls_lander');
+  const bob = Math.sin(timeSec * 1.6) * 2.5;
+  const glow = ctx.createRadialGradient(184, 58 + bob, 4, 184, 58 + bob, 36);
+  glow.addColorStop(0, 'rgba(34, 211, 238, 0.25)');
+  glow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(142, 18, 84, 84);
+  ctx.drawImage(hls, 154, Math.round(14 + bob), 60, 90);
+
+  // Cyan corner reticles inside hero frame
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.65)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(6, 18); ctx.lineTo(6, 6); ctx.lineTo(18, 6); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(w - 18, 6); ctx.lineTo(w - 6, 6); ctx.lineTo(w - 6, 18); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(6, h - 18); ctx.lineTo(6, h - 6); ctx.lineTo(18, h - 6); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(w - 18, h - 6); ctx.lineTo(w - 6, h - 6); ctx.lineTo(w - 6, h - 18); ctx.stroke();
+}
+
 function tick(ts) {
   const realDt = advanceSimulationAndHud();
-  canvasView.render(state, realDt || 0.016, ts / 1000);
+  if (ui.screen === 'playing') {
+    canvasView.render(state, realDt || 0.016, ts / 1000);
+  } else {
+    renderTitleHeroCanvas(ts / 1000);
+  }
   requestAnimationFrame(tick);
 }
 
-// Flush saves immediately when phone/desktop tab is backgrounded or closed
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') saveGame(state);
+  if (document.visibilityState === 'hidden' && ui.screen === 'playing') saveGame(state);
 });
-window.addEventListener('pagehide', () => saveGame(state));
+window.addEventListener('pagehide', () => {
+  if (ui.screen === 'playing') saveGame(state);
+});
 
 setInterval(advanceSimulationAndHud, 200);
 requestAnimationFrame(tick);
