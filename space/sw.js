@@ -1,5 +1,5 @@
 // Hardened Network-First Service Worker (atomic precache, same-origin, timeout & query-safe fallback)
-const CACHE_NAME = 'pocket-space-v14';
+const CACHE_NAME = 'pocket-space-v15';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -17,6 +17,9 @@ const PRECACHE_URLS = [
   './src/engine/state.js',
   './src/engine/simulation.js',
   './src/engine/actions.js',
+  './src/engine/progression.js',
+  './src/engine/storage.js',
+  './src/engine/trophies.js',
   './src/render/audio.js',
   './src/render/sprites.js',
   './src/render/canvasView.js',

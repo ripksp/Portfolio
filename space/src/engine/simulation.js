@@ -1,4 +1,4 @@
-// Deterministic simulation engine with 7-slot terrain modifiers, orbital stations & arrival auto-slow
+// Deterministic simulation engine with curated colonies, orbital stations, audit fixes & arrival auto-slow
 import {
   HQ_FACILITIES,
   METAL_RESOURCES,
@@ -7,8 +7,8 @@ import {
   RESOURCES,
   ROCKETS,
   SATELLITES,
-  STATION_MODULES,
   VOLATILE_RESOURCES,
+  evaluateSquadSynergies,
   getStaffLevel,
 } from '../data/catalog.js';
 import { STATION_PAYLOAD_MODULES, VAB_TOPS } from '../data/parts.js';
@@ -18,61 +18,141 @@ import {
   ensureOutpost,
   ensureStation,
   getAgencyStaffPerks,
+  getCuratedSiteBonuses,
   getOutpostBeds,
   getOutpostStorageCap,
   getOutpostStorageUsed,
   getParkedRocketForAstronaut,
   getStationBerths,
   getStationFuelCap,
+  getStationMetrics,
   getTechSet,
   hasCargoItems,
   pushEvent,
   refreshRecruitPool,
   syncOutpostModules,
 } from './state.js';
+import { evaluateTrophies } from './trophies.js';
 
 export const LS_PER_CREW_PER_DAY = 0.10;         // 1 unit (0.2t) = 10 crew-days
 export const STATION_LS_PER_CREW_PER_DAY = 0.02; // closed-loop centrifuge station
 
-export function getOutpostRadWarning(outpost) {
-  if (!outpost || !Array.isArray(outpost.slots)) return false;
-  for (let i = 0; i < outpost.slots.length; i++) {
-    const a = outpost.slots[i];
-    if (a.moduleId === 'fission_reactor' && a.level > 0) {
-      for (let j = 0; j < outpost.slots.length; j++) {
-        if (Math.abs(i - j) === 1 && outpost.slots[j].moduleId === 'habitat' && outpost.slots[j].level > 0) {
-          return true;
-        }
-      }
+const hasOwn = (obj, key) => typeof key === 'string' && obj != null && Object.prototype.hasOwnProperty.call(obj, key);
+const own = (obj, key) => (hasOwn(obj, key) ? obj[key] : undefined);
+
+export function addScience(state, amount) {
+  if (!state || !(amount > 0) || !Number.isFinite(amount)) return 0;
+  state.science = (Number.isFinite(state.science) ? state.science : 0) + amount;
+  if (!state.stats) state.stats = {};
+  state.stats.totalScienceEarned = (Number.isFinite(state.stats.totalScienceEarned) ? state.stats.totalScienceEarned : 0) + amount;
+  return amount;
+}
+
+// Audit #1: Shared Minimalist trait (-20% LS consumption) across all 3 LS loops
+export function getCrewLsBurnPerDay(crewList, baseRate) {
+  if (!Array.isArray(crewList) || crewList.length === 0 || !(baseRate > 0)) return 0;
+  let total = 0;
+  for (const a of crewList) {
+    if (!a) continue;
+    total += baseRate * (a.trait === 'minimalist' ? 0.8 : 1.0);
+  }
+  return total;
+}
+
+// Audit #2: Shared Veteran trait (+25% mission/expedition XP) across all 6 XP grants
+export function awardCrewXp(astro, baseXp) {
+  if (!astro || !(baseXp > 0)) return 0;
+  const gain = Math.round(baseXp * (astro.trait === 'veteran' ? 1.25 : 1.0));
+  astro.xp = (Number.isFinite(astro.xp) ? astro.xp : 0) + gain;
+  return gain;
+}
+
+// Audit #14: Shared world science multiplier (wires venus.scienceMult = 2.5)
+export function getWorldScienceMult(worldId) {
+  const w = own(WORLDS, worldId);
+  if (!w) return 1.0;
+  return w.scienceMult || w.worldBonus || 1.0;
+}
+
+// Audit #17: Flag-driven dust storm check (replaces hardcoded worldId === 'mars')
+export function isWorldInDustStorm(state, worldId) {
+  return Boolean(own(WORLDS, worldId)?.hasDustStorms) && (state.gameDay || 0) < (state.marsDustStormUntil || 0);
+}
+
+// Audit #13 + Curated colonies: Natural Lava Tube shelter check (strictly false on Venus Aerostats!)
+export function hasOutpostNaturalShelter(outpost, worldId = null) {
+  const wId = worldId || (outpost && outpost.worldId);
+  const w = own(WORLDS, wId);
+  if (!w || w.cloudStationOnly) return false;
+  return Boolean(w.hasLavaTubeShelter || (outpost && outpost.siteBonuses && outpost.siteBonuses.hasLavaTube));
+}
+
+// Audit #5: Flagship squad detection (active flights & deployed off-world crews; excludes Earth HQ)
+export function getFlagshipAstroIds(state) {
+  const ids = new Set();
+  if (!state || !Array.isArray(state.astronauts)) return ids;
+
+  // 1. Active in-flight squads (note: astronaut.location stays at originLoc while status === 'flying')
+  for (const f of state.flights || []) {
+    const fCrew = (f.crewIds || [])
+      .map((id) => state.astronauts.find((x) => x.id === id))
+      .filter(Boolean);
+    if (evaluateSquadSynergies(fCrew).some((s) => s.id === 'flagship')) {
+      for (const a of fCrew) ids.add(a.id);
     }
   }
+
+  // 2. Deployed off-world outposts & orbital stations (excludes Earth HQ a.location === 'earth')
+  const byLoc = new Map();
+  for (const a of state.astronauts) {
+    if (!a || a.status === 'flying' || a.location === 'earth') continue;
+    if (!byLoc.has(a.location)) byLoc.set(a.location, []);
+    byLoc.get(a.location).push(a);
+  }
+  for (const group of byLoc.values()) {
+    if (evaluateSquadSynergies(group).some((s) => s.id === 'flagship')) {
+      for (const a of group) ids.add(a.id);
+    }
+  }
+  return ids;
+}
+
+export function hasActiveFlagship(state) {
+  return getFlagshipAstroIds(state).size > 0;
+}
+
+export function getOutpostRadWarning(outpost) {
+  // Curated colony dioramas place the Fission Reactor on an isolated shielded perimeter anchor
+  if (!outpost) return false;
   return false;
 }
 
 export function getOutpostPower(state, worldId) {
-  const outpost = state.outposts[worldId];
-  const world = WORLDS[worldId];
+  const outpost = own(state && state.outposts, worldId);
+  const world = own(WORLDS, worldId);
   if (!outpost || !world) return { gen: 0, use: 0, efficiency: 1 };
+  const sb = outpost.siteBonuses || getCuratedSiteBonuses(worldId);
+  const b = outpost.buildings || outpost.modules || {};
   let gen = 0;
   let use = 0;
 
-  if (Array.isArray(outpost.slots)) {
-    for (const slot of outpost.slots) {
-      if (!slot.moduleId || slot.level <= 0) continue;
-      const def = OUTPOST_MODULES[slot.moduleId];
-      if (!def) continue;
-      if (slot.moduleId === 'solar_array') {
-        const terrainMult = slot.plotType === 'ridge' ? 1.5 : slot.plotType === 'crater' ? 0.5 : slot.plotType === 'lava_tube' ? 0.0 : 1.0;
-        const dustMult = (worldId === 'mars' && (state.gameDay || 0) < (state.marsDustStormUntil || 0)) ? 0.40 : 1.0;
-        gen += def.powerGen * slot.level * world.solarFactor * terrainMult * dustMult;
-      } else if (def.powerGen > 0) {
-        gen += def.powerGen * slot.level;
-      }
-      if (def.powerUse > 0) {
-        use += def.powerUse * slot.level;
-      }
+  for (const [modId, rawLvl] of Object.entries(b)) {
+    const lvl = Math.floor(Number(rawLvl) || 0);
+    if (lvl <= 0) continue;
+    const def = own(OUTPOST_MODULES, modId);
+    if (!def) continue;
+    if (modId === 'solar_array') {
+      const siteMult = (sb && sb.solarMult) || 1.0;
+      const dustMult = isWorldInDustStorm(state, worldId) ? 0.40 : 1.0;
+      gen += def.powerGen * lvl * world.solarFactor * siteMult * dustMult;
+    } else if (def.powerGen > 0) {
+      gen += def.powerGen * lvl;
+    }
+    if (def.powerUse > 0) {
+      use += def.powerUse * lvl;
     }
   }
+
   gen = Math.round(gen * 10) / 10;
   const efficiency = use <= 0 ? 1 : Math.min(1, gen / use);
   return { gen, use, efficiency };
@@ -88,31 +168,38 @@ export function getStationCrew(state, worldId) {
   return state.astronauts.filter((a) => a.location === `station:${worldId}` && a.status !== 'flying');
 }
 
-export function getEffectiveOutpostLsRate(outpost) {
+export function getEffectiveOutpostLsRate(outpost, worldId = null) {
   if (!outpost) return LS_PER_CREW_PER_DAY;
-  const ghLvl = (outpost.modules && outpost.modules.greenhouse) || 0;
+  const wId = worldId || outpost.worldId;
+  const ghLvl = (outpost.buildings?.greenhouse ?? outpost.modules?.greenhouse) || 0;
+  const habLvl = (outpost.buildings?.habitat ?? outpost.modules?.habitat) || 0;
   const closedLoopMult = Math.max(0.2, 1 - ghLvl * 0.2);
-  const hasTubeHab = Array.isArray(outpost.slots) && outpost.slots.some(
-    (s) => s.moduleId === 'habitat' && s.level > 0 && s.plotType === 'lava_tube'
-  );
-  return LS_PER_CREW_PER_DAY * closedLoopMult * (hasTubeHab ? 0.85 : 1.0);
+  const sb = outpost.siteBonuses || getCuratedSiteBonuses(wId);
+  const shelterMult = (habLvl > 0 && hasOutpostNaturalShelter(outpost, wId))
+    ? ((sb && sb.habitatLsMult) || 0.85)
+    : 1.0;
+  return LS_PER_CREW_PER_DAY * closedLoopMult * shelterMult;
 }
 
 export function getOutpostLsDays(state, worldId) {
-  const outpost = state.outposts[worldId];
+  const outpost = own(state && state.outposts, worldId);
   if (!outpost) return Infinity;
-  const crew = getWorldCrew(state, worldId, true).length;
-  if (crew <= 0) return Infinity;
+  const crew = getWorldCrew(state, worldId, true);
+  if (crew.length <= 0) return Infinity;
   const stock = outpost.inventory.life_support || 0;
   const perks = getAgencyStaffPerks(state);
-  const perCrew = getEffectiveOutpostLsRate(outpost) * perks.lifeSupportBurnMult;
-  return stock / (crew * perCrew);
+  const perCrew = getEffectiveOutpostLsRate(outpost, worldId) * perks.lifeSupportBurnMult;
+  const burnPerDay = getCrewLsBurnPerDay(crew, perCrew);
+  return burnPerDay > 0 ? stock / burnPerDay : Infinity;
 }
 
 export function getVeinMultiplier(state, worldId, resourceId) {
-  const w = WORLDS[worldId];
-  const base = (w && w.veinMultipliers && w.veinMultipliers[resourceId]) || 1.0;
-  const bonus = (state.veinBonuses && state.veinBonuses[worldId] && state.veinBonuses[worldId][resourceId]) || 0;
+  const w = own(WORLDS, worldId);
+  const rawBase = w && w.veinMultipliers ? own(w.veinMultipliers, resourceId) : undefined;
+  const base = (typeof rawBase === 'number' && Number.isFinite(rawBase) && rawBase > 0) ? rawBase : 1.0;
+  const worldBonuses = state && state.veinBonuses ? own(state.veinBonuses, worldId) : undefined;
+  const rawBonus = worldBonuses ? own(worldBonuses, resourceId) : undefined;
+  const bonus = (typeof rawBonus === 'number' && Number.isFinite(rawBonus) && rawBonus > 0) ? rawBonus : 0;
   return Math.round((base + bonus) * 100) / 100;
 }
 
@@ -123,15 +210,15 @@ function getCrewEffMult(state, astro) {
   return 1.0;
 }
 
-export function getSlotMineRatePerDay(state, worldId, slot) {
-  const outpost = state.outposts[worldId];
-  if (!outpost || !slot || slot.moduleId !== 'mine_rig' || slot.level <= 0) return 0;
-  const resId = slot.mineResource || outpost.mineResource;
+function calcCuratedMineRate(state, worldId, mineLvl, resId) {
+  const outpost = own(state && state.outposts, worldId);
+  if (!outpost || !(mineLvl > 0)) return 0;
   const techSet = getTechSet(state);
   const { efficiency } = getOutpostPower(state, worldId);
-  const workers = getWorldCrew(state, worldId, false).filter(
-    (a) => a.job === 'mine' && !getParkedRocketForAstronaut(state, a.id)
+  const activeOutpostCrew = getWorldCrew(state, worldId, false).filter(
+    (a) => !getParkedRocketForAstronaut(state, a.id)
   );
+  const workers = activeOutpostCrew.filter((a) => a.job === 'mine');
   let crewMult = 1;
   for (const w of workers) {
     const eff = getCrewEffMult(state, w);
@@ -143,65 +230,74 @@ export function getSlotMineRatePerDay(state, worldId, slot) {
       crewMult += 0.2 * eff;
     }
   }
+  // Audit #4: Ironclad synergy (+20% mining when Engineer + Geologist present at active outpost)
+  const ironcladMult = (!outpost.hibernating && evaluateSquadSynergies(activeOutpostCrew).some((s) => s.id === 'ironclad'))
+    ? 1.2
+    : 1.0;
+
   const techMult = techSet.has('tech_drills') ? 1.6 : 1.0;
   const veinMult = getVeinMultiplier(state, worldId, resId);
-  let terrainMult = 1.0;
-  if (slot.plotType === 'crater' && VOLATILE_RESOURCES.has(resId)) terrainMult = 1.6;
-  else if (slot.plotType === 'vein' && METAL_RESOURCES.has(resId)) terrainMult = 1.5;
-  else if (slot.plotType === 'ridge') terrainMult = 0.75;
+  const sb = outpost.siteBonuses || getCuratedSiteBonuses(worldId);
+  let siteMult = 1.0;
+  if (VOLATILE_RESOURCES.has(resId)) siteMult = (sb && sb.volatileMineMult) || 1.0;
+  else if (METAL_RESOURCES.has(resId)) siteMult = (sb && sb.metalMineMult) || 1.0;
 
-  const base = 0.45 * slot.level;
+  const base = 0.45 * mineLvl;
   const hibeMult = outpost.hibernating ? 0.25 : 1.0;
   const radMult = outpost.radWarning ? 0.85 : 1.0;
   const unboardedCount = getWorldCrew(state, worldId, true).filter(
     (a) => !getParkedRocketForAstronaut(state, a.id)
   ).length;
   const crowdMult = unboardedCount > getOutpostBeds(outpost) ? 0.5 : 1.0;
-  return Math.round(base * veinMult * terrainMult * crewMult * techMult * efficiency * hibeMult * radMult * crowdMult * 100) / 100;
+  return Math.round(base * veinMult * siteMult * crewMult * ironcladMult * techMult * efficiency * hibeMult * radMult * crowdMult * 100) / 100;
+}
+
+export function getSlotMineRatePerDay(state, worldId, slot) {
+  const outpost = own(state && state.outposts, worldId);
+  if (!outpost || !slot || slot.moduleId !== 'mine_rig' || slot.level <= 0) return 0;
+  const resId = slot.mineResource || outpost.mineResource || (own(WORLDS, worldId)?.resources?.[0]);
+  return calcCuratedMineRate(state, worldId, slot.level, resId);
 }
 
 export function getMineRatePerDay(state, worldId) {
-  const outpost = state.outposts[worldId];
-  if (!outpost || !Array.isArray(outpost.slots)) return 0;
-  let total = 0;
-  for (const slot of outpost.slots) {
-    if (slot.moduleId === 'mine_rig' && slot.level > 0) {
-      total += getSlotMineRatePerDay(state, worldId, slot);
-    }
-  }
-  return Math.round(total * 100) / 100;
+  const outpost = own(state && state.outposts, worldId);
+  if (!outpost) return 0;
+  const mineLvl = (outpost.buildings?.mine_rig ?? outpost.modules?.mine_rig) || 0;
+  if (mineLvl <= 0) return 0;
+  const resId = outpost.mineResource || (own(WORLDS, worldId)?.resources?.[0]);
+  return calcCuratedMineRate(state, worldId, mineLvl, resId);
 }
 
+// Audit #10 + #14 + Station Refits: Zero-G Lab + Centrifuge (+1.5/d even when zero_g_lab === 0)
 export function getStationSciencePerDay(state, worldId) {
-  const st = state.stations && state.stations[worldId];
+  const st = own(state && state.stations, worldId);
   if (!st) return 0;
-  const lvl = (st.modules && st.modules.zero_g_lab) || 0;
-  if (lvl <= 0) return 0;
-  const base = STATION_MODULES.zero_g_lab.sciPerDay[Math.min(lvl, 3)] || 0;
-  const worldBonus = (WORLDS[worldId] && WORLDS[worldId].worldBonus) || 1.0;
+  const metrics = getStationMetrics(st);
+  if (metrics.baseSciencePerDay <= 0) return 0;
+  const worldSciMult = getWorldScienceMult(worldId);
   const scientists = getStationCrew(state, worldId).filter(
     (a) => a.role === 'scientist' && !getParkedRocketForAstronaut(state, a.id)
   ).length;
-  return Math.round(base * worldBonus * (1 + scientists * 0.5) * 100) / 100;
+  return Math.round(metrics.baseSciencePerDay * worldSciMult * (1 + scientists * 0.5) * 100) / 100;
 }
 
 export function getSatelliteEffectiveIncome(sat, sameClassIndex) {
-  const def = SATELLITES[sat.typeId];
+  const def = sat ? own(SATELLITES, sat.typeId) : null;
   if (!def || sat.lifeRemaining <= 0) return { credits: 0, science: 0 };
   const softCapMult = sameClassIndex < 2 ? 1.0 : 0.25;
-  const worldBonus = (def.id === 'deepspace_relay' || def.id === 'orbital_telescope')
-    ? ((WORLDS[sat.worldId] && WORLDS[sat.worldId].worldBonus) || 1.0)
-    : 1.0;
+  const scaled = (def.id === 'deepspace_relay' || def.id === 'orbital_telescope');
+  const creditWorldBonus = scaled ? (own(WORLDS, sat.worldId)?.worldBonus || 1.0) : 1.0;
+  const sciWorldBonus = scaled ? getWorldScienceMult(sat.worldId) : 1.0;
   return {
-    credits: def.dailyCredits * softCapMult * worldBonus,
-    science: def.dailyScience * softCapMult * worldBonus,
+    credits: def.dailyCredits * softCapMult * creditWorldBonus,
+    science: def.dailyScience * softCapMult * sciWorldBonus,
   };
 }
 
 export function getEffectiveSellPrice(state, resId) {
-  const def = RESOURCES[resId];
+  const def = own(RESOURCES, resId);
   if (!def || !def.sellPrice) return 0;
-  const custom = state && state.marketPrices && state.marketPrices[resId];
+  const custom = state && state.marketPrices && own(state.marketPrices, resId);
   let price = (typeof custom === 'number' && Number.isFinite(custom) && custom > 0) ? custom : def.sellPrice;
   if (def.buyPrice) price = Math.min(price, Math.floor(def.buyPrice * 0.95));
   return Math.max(1, Math.round(price));
@@ -273,7 +369,7 @@ export function getDailyIncomeSummary(state) {
 
   for (const [worldId, outpost] of Object.entries(state.outposts)) {
     if (outpost.hibernating) continue;
-    const worldBonus = (WORLDS[worldId] && WORLDS[worldId].worldBonus) || 1.0;
+    const worldSciMult = getWorldScienceMult(worldId);
     const researchers = getWorldCrew(state, worldId, false).filter(
       (a) => a.job === 'research' && !getParkedRocketForAstronaut(state, a.id)
     );
@@ -285,7 +381,7 @@ export function getDailyIncomeSummary(state) {
       }
       if (r.trait === 'methodical') rate *= 1.15;
       rate *= getCrewEffMult(state, r);
-      science += rate * worldBonus;
+      science += rate * worldSciMult;
     }
   }
   const upkeep = getDailyUpkeepSummary(state);
@@ -318,6 +414,7 @@ export function stepSimulation(state, dtGameDays) {
     if (shouldStop) break;
   }
   evaluateContracts(state);
+  evaluateTrophies(state);
 }
 
 function stepChunk(state, dt) {
@@ -328,7 +425,7 @@ function stepChunk(state, dt) {
   // 1. Earth HQ passive Science & capped Propellant Plant
   const labLvl = (state.hq && state.hq.research_lab) || 1;
   const labSci = (HQ_FACILITIES.research_lab.sciencePerDay[labLvl - 1] || 0.5) * dt;
-  state.science += labSci;
+  addScience(state, labSci);
 
   const fuelLvl = (state.hq && state.hq.fuel_depot) || 1;
   const standbyMult = state.lowFundsStandby ? 0.5 : 1.0;
@@ -343,42 +440,77 @@ function stepChunk(state, dt) {
     updateMarketPrices(state);
   }
 
-  // 1c. Crew fatigue buildup off-world, Earth R&R recovery, & 15-SOL Recruit Pool rotation
+  // 1c. Crew fatigue buildup / Rest relief (Audit #5 Flagship + Audit #11 Rest) & 15-SOL Recruit Pool rotation
   const simPerks = getAgencyStaffPerks(state);
   if ((state.gameDay || 0) - (state.lastPoolRefreshDay || 0) >= 15) {
     refreshRecruitPool(state);
   }
   const acadLvl = (state.hq && state.hq.astronaut_center) || 1;
   const rnrRate = 12 + acadLvl * 5;
+  const flagshipIds = getFlagshipAstroIds(state);
   for (const a of state.astronauts || []) {
     if (typeof a.fatigue !== 'number' || !Number.isFinite(a.fatigue)) a.fatigue = 0;
+    const traitMult = a.trait === 'low_g' ? 0.75 : 1.0;
+    const flagshipMult = flagshipIds.has(a.id) ? 0.75 : 1.0;
+
     if (a.location === 'earth' && a.status === 'idle') {
       a.fatigue = Math.max(0, a.fatigue - rnrRate * dt);
+    } else if (a.status === 'flying') {
+      a.fatigue = Math.min(100, a.fatigue + 0.8 * traitMult * simPerks.fatigueBuildMult * flagshipMult * dt);
+    } else if (isStationLoc(a.location)) {
+      const st = own(state.stations, worldIdFromLoc(a.location));
+      const hasCent = (st?.modules?.centrifuge || 0) >= 1;
+      const hasHalo = (st?.modules?.hab_ring || 0) >= 1;
+      const isSeated = Boolean(getParkedRocketForAstronaut(state, a.id));
+      const isResting = a.status === 'idle' && a.job === 'rest' && !isSeated;
+      if (isResting) {
+        if (hasCent) {
+          const centRefitMult = 1 + Math.min(2, Math.max(0, st?.refits?.centrifuge || 0)) * 0.15;
+          a.fatigue = Math.max(0, a.fatigue - 5.5 * centRefitMult * dt);
+        } else if (hasHalo) {
+          a.fatigue = Math.max(0, a.fatigue - 2.5 * dt);
+        } else {
+          a.fatigue = Math.min(100, a.fatigue + 1.8 * 0.25 * traitMult * simPerks.fatigueBuildMult * flagshipMult * dt);
+        }
+      } else {
+        const baseBuild = (hasCent || hasHalo) ? 0.9 : 1.8;
+        a.fatigue = Math.min(100, a.fatigue + baseBuild * traitMult * simPerks.fatigueBuildMult * flagshipMult * dt);
+      }
     } else if (a.location !== 'earth') {
-      const onSt = isStationLoc(a.location);
-      const stHasRing = onSt && state.stations && state.stations[worldIdFromLoc(a.location)]?.modules?.hab_ring >= 1;
-      const baseBuild = onSt ? (stHasRing ? 0.9 : 1.8) : 3.2;
-      const traitMult = a.trait === 'low_g' ? 0.75 : 1.0;
-      a.fatigue = Math.min(100, a.fatigue + baseBuild * traitMult * simPerks.fatigueBuildMult * dt);
+      const op = own(state.outposts, a.location);
+      const hasHab = ((op?.buildings?.habitat ?? op?.modules?.habitat) || 0) >= 1;
+      const hasShelter = hasHab && hasOutpostNaturalShelter(op, a.location);
+      const isSeated = Boolean(getParkedRocketForAstronaut(state, a.id));
+      const isResting = a.status === 'idle' && a.job === 'rest' && !isSeated;
+      if (isResting && op && !op.hibernating && hasHab) {
+        const reliefRate = hasShelter ? 6.0 : 4.5;
+        a.fatigue = Math.max(0, a.fatigue - reliefRate * dt);
+      } else if (isResting) {
+        a.fatigue = Math.min(100, a.fatigue + 3.2 * 0.25 * traitMult * simPerks.fatigueBuildMult * flagshipMult * dt);
+      } else {
+        a.fatigue = Math.min(100, a.fatigue + 3.2 * traitMult * simPerks.fatigueBuildMult * flagshipMult * dt);
+      }
     }
   }
 
-  // 1d. Mars periodic dust storms (7 SOLs, >=45 SOL cooldown)
-  if (state.outposts && state.outposts.mars) {
+  // 1d. Flag-driven periodic dust storms (Audit #17: WORLDS[wId].hasDustStorms)
+  const dustWorldIds = Object.keys(state.outposts || {}).filter((wId) => Boolean(own(WORLDS, wId)?.hasDustStorms));
+  if (dustWorldIds.length > 0) {
+    const stormWorld = own(WORLDS, dustWorldIds[0]);
     const day = state.gameDay || 0;
-    if (day >= (state.marsNextStormDay || 45) && day >= (state.marsDustStormUntil || 0)) {
+    if (stormWorld && day >= (state.marsNextStormDay || 45) && day >= (state.marsDustStormUntil || 0)) {
       state.marsDustStormUntil = day + 7;
       state.marsNextStormDay = day + 52;
       state.marsDustWarned = true;
-      pushEvent(state, { type: 'toast', level: 'warn', message: 'Mars Dust Storm! Solar output reduced 60% for 7 SOLs.' });
+      pushEvent(state, { type: 'toast', level: 'warn', message: `${stormWorld.shortName} Dust Storm! Solar output reduced 60% for 7 SOLs.` });
       if (state.autoPauseEvents && state.timeWarp >= 3600) {
         state.timeWarp = 0;
         interruptWarp = true;
       }
       state.uiDirty = true;
-    } else if (state.marsDustWarned && day >= (state.marsDustStormUntil || 0)) {
+    } else if (stormWorld && state.marsDustWarned && day >= (state.marsDustStormUntil || 0)) {
       state.marsDustWarned = false;
-      pushEvent(state, { type: 'toast', level: 'good', message: 'Mars dust storm cleared — solar power restored!' });
+      pushEvent(state, { type: 'toast', level: 'good', message: `${stormWorld.shortName} dust storm cleared — solar power restored!` });
       state.uiDirty = true;
     }
   }
@@ -386,9 +518,10 @@ function stepChunk(state, dt) {
   // 2. Refurbishing rockets
   for (const rocket of state.rockets) {
     if (rocket.status === 'refurb') {
-      const def = ROCKETS[rocket.typeId];
+      const def = own(ROCKETS, rocket.typeId);
       const dur = (def && def.refurbDays) || 1.5;
-      rocket.refurbProgress = (rocket.refurbProgress || 0) + (dt * simPerks.refurbSpeedMult) / dur;
+      const curRefurb = (typeof rocket.refurbProgress === 'number' && Number.isFinite(rocket.refurbProgress)) ? rocket.refurbProgress : 0;
+      rocket.refurbProgress = curRefurb + (dt * simPerks.refurbSpeedMult) / dur;
       if (rocket.refurbProgress >= 1) {
         rocket.status = 'ready';
         rocket.refurbProgress = 0;
@@ -403,7 +536,7 @@ function stepChunk(state, dt) {
   const classCounters = {};
   for (const sat of state.satellites) {
     if (sat.lifeRemaining <= 0) continue;
-    const def = SATELLITES[sat.typeId];
+    const def = own(SATELLITES, sat.typeId);
     if (!def) continue;
     const key = `${sat.worldId}:${sat.typeId}`;
     const idx = classCounters[key] || 0;
@@ -414,12 +547,13 @@ function stepChunk(state, dt) {
     const earned = inc.credits * dt;
     state.credits += earned;
     state.stats.totalCreditsEarned += earned;
-    state.science += inc.science * dt;
-    if (def.scanPower > 0) {
-      scanPowerByWorld[sat.worldId] = (scanPowerByWorld[sat.worldId] || 0) + def.scanPower;
+    addScience(state, inc.science * dt);
+    if (def.scanPower > 0 && hasOwn(WORLDS, sat.worldId)) {
+      scanPowerByWorld[sat.worldId] = (own(scanPowerByWorld, sat.worldId) || 0) + def.scanPower;
     }
     if (sat.lifeRemaining === 0) {
-      pushEvent(state, { type: 'toast', level: 'warn', message: `${sat.name} orbiting ${WORLDS[sat.worldId].shortName} retired.` });
+      const wShort = own(WORLDS, sat.worldId)?.shortName || sat.worldId;
+      pushEvent(state, { type: 'toast', level: 'warn', message: `${sat.name} orbiting ${wShort} retired.` });
       state.uiDirty = true;
     }
   }
@@ -440,23 +574,34 @@ function stepChunk(state, dt) {
     }
   }
 
-  // 4. Orbital Stations (Zero-G Lab science & closed-loop LS)
+  // 4. Orbital Stations (Zero-G Lab + Centrifuge science & closed-loop LS with Minimalist trait)
   for (const wId of Object.keys(state.stations || {})) {
-    const st = state.stations[wId];
+    const st = own(state.stations, wId);
+    if (!st) continue;
     const sciRate = getStationSciencePerDay(state, wId);
-    if (sciRate > 0) state.science += sciRate * dt;
+    if (sciRate > 0) addScience(state, sciRate * dt);
     const stCrew = getStationCrew(state, wId);
     if (stCrew.length > 0 && (st.inventory.life_support || 0) > 0) {
-      st.inventory.life_support = Math.max(0, st.inventory.life_support - stCrew.length * STATION_LS_PER_CREW_PER_DAY * dt);
+      const stBurn = getCrewLsBurnPerDay(stCrew, STATION_LS_PER_CREW_PER_DAY);
+      st.inventory.life_support = Math.max(0, st.inventory.life_support - stBurn * dt);
     }
   }
 
   // 5. Active orbital surface scans
   const reconBonus = techSet.has('tech_recon') ? 1.5 : 1.0;
-  for (const [worldId, scan] of Object.entries(state.activeScans)) {
-    const power = scanPowerByWorld[worldId] || 0;
+  for (const [worldId, scan] of Object.entries(state.activeScans || {})) {
+    if (
+      !hasOwn(WORLDS, worldId) || worldId === 'earth' ||
+      !scan || typeof scan !== 'object' || Array.isArray(scan) ||
+      typeof scan.durationDays !== 'number' || !Number.isFinite(scan.durationDays) || scan.durationDays <= 0
+    ) {
+      delete state.activeScans[worldId];
+      continue;
+    }
+    const power = own(scanPowerByWorld, worldId) || 0;
     if (power <= 0) continue;
-    scan.progress += (dt * power * reconBonus) / scan.durationDays;
+    const curProg = (typeof scan.progress === 'number' && Number.isFinite(scan.progress)) ? scan.progress : 0;
+    scan.progress = curProg + (dt * power * reconBonus) / scan.durationDays;
     if (scan.progress >= 1) {
       completeOrbitalScan(state, worldId);
     }
@@ -464,10 +609,15 @@ function stepChunk(state, dt) {
 
   // 6. Active flights + Auto-Slow on Arrival
   const completedFlights = [];
-  for (const flight of state.flights) {
-    flight.progress += dt / Math.max(0.01, flight.durationDays);
-    const remainingDays = (1 - flight.progress) * flight.durationDays;
-    const threshold = flight.durationDays < 0.2 ? 0.008 : 0.021;
+  for (const flight of state.flights || []) {
+    if (!flight || typeof flight !== 'object') continue;
+    const dur = (typeof flight.durationDays === 'number' && Number.isFinite(flight.durationDays) && flight.durationDays > 0)
+      ? Math.max(0.01, flight.durationDays)
+      : 1;
+    const curProg = (typeof flight.progress === 'number' && Number.isFinite(flight.progress)) ? flight.progress : 0;
+    flight.progress = curProg + dt / dur;
+    const remainingDays = (1 - flight.progress) * dur;
+    const threshold = dur < 0.2 ? 0.008 : 0.021;
     if (state.autoSlowArrival && state.timeWarp > 60 && !flight.arrivalSlowed && remainingDays > 0 && remainingDays <= threshold) {
       flight.arrivalSlowed = true;
       state.timeWarp = 60;
@@ -494,7 +644,8 @@ function stepChunk(state, dt) {
   }
 
   // 7. Outposts (life support, power, terrain-modified mining, crafting, science)
-  for (const worldId of Object.keys(state.outposts)) {
+  for (const worldId of Object.keys(state.outposts || {})) {
+    if (!hasOwn(WORLDS, worldId) || worldId === 'earth') continue;
     if (stepOutpost(state, worldId, dt, techSet)) {
       interruptWarp = true;
     }
@@ -502,10 +653,23 @@ function stepChunk(state, dt) {
 
   // 8. Surface Expeditions
   const doneExp = [];
-  for (const exp of state.expeditions) {
-    exp.progress += dt / Math.max(0.2, exp.durationDays);
+  const validExp = [];
+  for (const exp of state.expeditions || []) {
+    if (
+      !exp || typeof exp !== 'object' ||
+      !hasOwn(WORLDS, exp.worldId) || exp.worldId === 'earth' ||
+      typeof exp.durationDays !== 'number' || !Number.isFinite(exp.durationDays) || exp.durationDays <= 0
+    ) {
+      const orphanAstro = exp && exp.astronautId ? (state.astronauts || []).find((a) => a.id === exp.astronautId) : null;
+      if (orphanAstro && orphanAstro.status === 'expedition') orphanAstro.status = 'idle';
+      continue;
+    }
+    validExp.push(exp);
+    const curProg = (typeof exp.progress === 'number' && Number.isFinite(exp.progress)) ? exp.progress : 0;
+    exp.progress = curProg + dt / Math.max(0.2, exp.durationDays);
     if (exp.progress >= 1) doneExp.push(exp);
   }
+  if (validExp.length !== (state.expeditions || []).length) state.expeditions = validExp;
   for (const exp of doneExp) completeExpedition(state, exp);
 
   // 9. Automated Logistics Routes (unlocked by tech OR Lv.1+ Commander)
@@ -518,10 +682,11 @@ function stepChunk(state, dt) {
 
 function completeOrbitalScan(state, worldId) {
   delete state.activeScans[worldId];
-  const world = WORLDS[worldId];
-  const discovered = state.discoveredSites[worldId] || [];
+  const world = own(WORLDS, worldId);
+  if (!world) return;
+  const discovered = own(state.discoveredSites, worldId) || [];
   state.discoveredSites[worldId] = discovered;
-  state.stats.scansByWorld[worldId] = (state.stats.scansByWorld[worldId] || 0) + 1;
+  state.stats.scansByWorld[worldId] = (own(state.stats.scansByWorld, worldId) || 0) + 1;
 
   const labLvl = (state.hq && state.hq.research_lab) || 1;
   const bonusMult = HQ_FACILITIES.research_lab.analysisBonus[labLvl - 1] || 1.0;
@@ -530,13 +695,14 @@ function completeOrbitalScan(state, worldId) {
   if (nextSite) {
     discovered.push(nextSite.id);
     if (nextSite.veinBonus) {
-      if (!state.veinBonuses[worldId]) state.veinBonuses[worldId] = {};
+      if (!hasOwn(state.veinBonuses, worldId) || !state.veinBonuses[worldId]) state.veinBonuses[worldId] = {};
       for (const [resId, bonus] of Object.entries(nextSite.veinBonus)) {
-        state.veinBonuses[worldId][resId] = (state.veinBonuses[worldId][resId] || 0) + bonus;
+        if (!hasOwn(RESOURCES, resId)) continue;
+        state.veinBonuses[worldId][resId] = (own(state.veinBonuses[worldId], resId) || 0) + bonus;
       }
     }
-    const sciGain = Math.round(8 * bonusMult);
-    state.science += sciGain;
+    const sciGain = Math.round(8 * bonusMult * getWorldScienceMult(worldId));
+    addScience(state, sciGain);
     pushEvent(state, { type: 'sfx', sfx: 'fanfare' });
     pushEvent(state, {
       type: 'toast',
@@ -544,8 +710,8 @@ function completeOrbitalScan(state, worldId) {
       message: `Scan complete on ${world.shortName}: discovered ${nextSite.name}! (+${sciGain} ⚗️)`,
     });
   } else {
-    const sciGain = Math.round(10 * bonusMult);
-    state.science += sciGain;
+    const sciGain = Math.round(10 * bonusMult * getWorldScienceMult(worldId));
+    addScience(state, sciGain);
     pushEvent(state, {
       type: 'toast',
       level: 'good',
@@ -556,17 +722,18 @@ function completeOrbitalScan(state, worldId) {
 }
 
 function installStationPayload(state, worldId, stationModuleId) {
-  const mod = STATION_PAYLOAD_MODULES[stationModuleId];
+  const mod = own(STATION_PAYLOAD_MODULES, stationModuleId);
   if (!mod) return null;
   const st = ensureStation(state, worldId);
+  if (!st) return null;
   if (!mod.isCore && mod.modKey) {
-    st.modules[mod.modKey] = Math.min(mod.maxLevel || 5, (st.modules[mod.modKey] || 0) + (mod.incBy || 1));
+    st.modules[mod.modKey] = Math.min(mod.maxLevel || 5, (own(st.modules, mod.modKey) || 0) + (mod.incBy || 1));
     if (mod.alsoInc) {
-      st.modules[mod.alsoInc] = Math.min(6, (st.modules[mod.alsoInc] || 0) + 1);
+      st.modules[mod.alsoInc] = Math.min(6, (own(st.modules, mod.alsoInc) || 0) + 1);
     }
   }
   st.assemblyUntil = Date.now() + 9000;
-  pushEvent(state, { type: 'stationAssemble', worldId });
+  pushEvent(state, { type: 'stationAssemble', worldId, moduleId: stationModuleId });
   return { st, mod };
 }
 
@@ -580,9 +747,22 @@ function releaseCrew(state, flight, loc) {
 function completeFlight(state, flight) {
   state.flights = state.flights.filter((f) => f.id !== flight.id);
   const rocket = state.rockets.find((r) => r.id === flight.rocketId);
-  const rocketDef = rocket ? ROCKETS[rocket.typeId] : null;
+  const rocketDef = rocket ? own(ROCKETS, rocket.typeId) : null;
   const targetWorldId = worldIdFromLoc(flight.targetLoc || flight.targetWorldId);
-  const targetWorld = WORLDS[targetWorldId] || WORLDS.earth;
+  if (!hasOwn(WORLDS, targetWorldId)) {
+    releaseCrew(state, flight, 'earth');
+    if (rocket) {
+      rocket.location = 'earth';
+      rocket.status = 'ready';
+      rocket.fuelLoaded = 0;
+    }
+    state.uiDirty = true;
+    return;
+  }
+  const targetWorld = WORLDS[targetWorldId];
+  const arrivalFuel = (typeof flight.fuelOnArrival === 'number' && Number.isFinite(flight.fuelOnArrival) && flight.fuelOnArrival > 0)
+    ? flight.fuelOnArrival
+    : 0;
 
   // Handle co-manifested OR primary physical Station Module payload!
   let installedMod = null;
@@ -593,21 +773,24 @@ function completeFlight(state, flight) {
   // Unload Orbital Station Core or standalone Station Module
   if (flight.missionType === 'station_core' || flight.missionType === 'station_module') {
     const st = ensureStation(state, targetWorldId);
+    if (!st) return;
+    if (flight.missionType === 'station_core' && !installedMod) {
+      pushEvent(state, { type: 'stationAssemble', worldId: targetWorldId, moduleId: 'st_core' });
+    }
     for (const [resId, qty] of Object.entries(flight.cargo || {})) {
-      if (qty > 0) {
-        if (resId === 'fuel') st.fuel = Math.min(getStationFuelCap(st), (st.fuel || 0) + qty);
-        else st.inventory[resId] = (st.inventory[resId] || 0) + qty;
-      }
+      if (typeof qty !== 'number' || !Number.isFinite(qty) || qty <= 0 || !hasOwn(RESOURCES, resId)) continue;
+      if (resId === 'fuel') st.fuel = Math.min(getStationFuelCap(st), (st.fuel || 0) + qty);
+      else st.inventory[resId] = (own(st.inventory, resId) || 0) + qty;
     }
     if (rocket) {
       if (rocket.stack) {
-        const top = VAB_TOPS[rocket.stack.topId];
+        const top = own(VAB_TOPS, rocket.stack.topId);
         if (top && top.kind === 'craft') {
           rocket.stack = null;
           rocket.typeId = top.craftTypeId;
           rocket.location = `station:${targetWorldId}`;
           rocket.status = 'ready';
-          rocket.fuelLoaded = flight.fuelOnArrival || 0;
+          rocket.fuelLoaded = arrivalFuel;
         } else {
           // Fairing upper stage expended after deploying module
           state.rockets = state.rockets.filter((r) => r.id !== rocket.id);
@@ -620,7 +803,7 @@ function completeFlight(state, flight) {
       } else if (rocketDef && rocketDef.reusable) {
         rocket.location = `station:${targetWorldId}`;
         rocket.status = 'ready';
-        rocket.fuelLoaded = flight.fuelOnArrival || 0;
+        rocket.fuelLoaded = arrivalFuel;
       } else {
         state.rockets = state.rockets.filter((r) => r.id !== rocket.id);
       }
@@ -632,6 +815,7 @@ function completeFlight(state, flight) {
       level: 'good',
       message: `${installedMod ? installedMod.mod.name : 'Station Core'} berthed at ${st.name}!`,
     });
+    evaluateTrophies(state);
     state.uiDirty = true;
     return;
   }
@@ -639,26 +823,29 @@ function completeFlight(state, flight) {
   // Dock at Orbital Station (converts modular stack capsule/lander into persistent spacecraft!)
   if (flight.missionType === 'dock') {
     const st = ensureStation(state, targetWorldId);
+    if (!st) return;
     if (rocket) {
       if (rocket.stack) {
-        const top = VAB_TOPS[rocket.stack.topId];
-        if (top && top.kind === 'craft') {
+        const top = own(VAB_TOPS, rocket.stack.topId);
+        const craftDef = top && top.kind === 'craft' ? own(ROCKETS, top.craftTypeId) : null;
+        if (top && top.kind === 'craft' && craftDef) {
           rocket.stack = null;
           rocket.typeId = top.craftTypeId;
-          rocket.name = `${ROCKETS[top.craftTypeId].name.split(' ')[0]}-${rocket.id.slice(-3)}`;
+          rocket.name = `${craftDef.name.split(' ')[0]}-${rocket.id.slice(-3)}`;
         }
       }
       rocket.location = `station:${targetWorldId}`;
       rocket.status = 'ready';
-      rocket.fuelLoaded = flight.fuelOnArrival || 0;
+      rocket.fuelLoaded = arrivalFuel;
     }
 
     const keepAboard = Boolean(rocket && state.autoUnloadOnArrival === false && !rocket.autoRoute);
     if (keepAboard) {
       const bayCargo = { ...(rocket.cargo || {}) };
       for (const [resId, qty] of Object.entries(flight.cargo || {})) {
-        const n = Math.floor(qty || 0);
-        if (n > 0) bayCargo[resId] = (bayCargo[resId] || 0) + n;
+        if (typeof qty !== 'number' || !Number.isFinite(qty) || qty <= 0 || !hasOwn(RESOURCES, resId)) continue;
+        const n = Math.floor(qty);
+        if (n > 0) bayCargo[resId] = (own(bayCargo, resId) || 0) + n;
       }
       rocket.cargo = bayCargo;
       const seated = [];
@@ -668,17 +855,16 @@ function completeFlight(state, flight) {
           a.location = `station:${targetWorldId}`;
           a.status = 'idle';
           a.job = 'rest';
-          a.xp += 15;
+          awardCrewXp(a, 15);
           seated.push(a.id);
         }
       }
       rocket.crewIds = seated;
     } else {
       for (const [resId, qty] of Object.entries(flight.cargo || {})) {
-        if (qty > 0) {
-          if (resId === 'fuel') st.fuel = Math.min(getStationFuelCap(st), (st.fuel || 0) + qty);
-          else st.inventory[resId] = (st.inventory[resId] || 0) + qty;
-        }
+        if (typeof qty !== 'number' || !Number.isFinite(qty) || qty <= 0 || !hasOwn(RESOURCES, resId)) continue;
+        if (resId === 'fuel') st.fuel = Math.min(getStationFuelCap(st), (st.fuel || 0) + qty);
+        else st.inventory[resId] = (own(st.inventory, resId) || 0) + qty;
       }
       for (const crewId of flight.crewIds || []) {
         const a = state.astronauts.find((x) => x.id === crewId);
@@ -686,7 +872,7 @@ function completeFlight(state, flight) {
           a.location = `station:${targetWorldId}`;
           a.status = 'idle';
           a.job = 'research';
-          a.xp += 15;
+          awardCrewXp(a, 15);
         }
       }
       if (rocket) {
@@ -702,13 +888,14 @@ function completeFlight(state, flight) {
       level: 'good',
       message: `${rocket ? rocket.name : 'Ship'} docked at ${st.name}${coMsg}`,
     });
+    evaluateTrophies(state);
     state.uiDirty = true;
     return;
   }
 
   // Deploy Satellite in orbit
   if (flight.missionType === 'orbit') {
-    const satDef = SATELLITES[flight.satelliteId];
+    const satDef = own(SATELLITES, flight.satelliteId);
     if (satDef) {
       state.satellites.push({
         id: `sat_${state.nextUid++}`,
@@ -721,7 +908,7 @@ function completeFlight(state, flight) {
       });
       state.stats.satellitesDeployed += 1;
       state.stats.satDeployedByWorld[targetWorldId] =
-        (state.stats.satDeployedByWorld[targetWorldId] || 0) + 1;
+        (own(state.stats.satDeployedByWorld, targetWorldId) || 0) + 1;
       pushEvent(state, {
         type: 'toast',
         level: 'good',
@@ -740,10 +927,10 @@ function completeFlight(state, flight) {
         rocket.status = 'refurb';
         rocket.refurbProgress = 0;
         rocket.fuelLoaded = 0;
-      } else if (rocketDef && rocketDef.reusable && state.stations[targetWorldId]) {
+      } else if (rocketDef && rocketDef.reusable && hasOwn(state.stations, targetWorldId)) {
         rocket.location = `station:${targetWorldId}`;
         rocket.status = 'ready';
-        rocket.fuelLoaded = flight.fuelOnArrival || 0;
+        rocket.fuelLoaded = arrivalFuel;
       } else if (rocketDef && rocketDef.reusable) {
         rocket.location = 'earth';
         rocket.status = 'refurb';
@@ -753,7 +940,8 @@ function completeFlight(state, flight) {
         state.rockets = state.rockets.filter((r) => r.id !== rocket.id);
       }
     }
-    releaseCrew(state, flight, state.stations[targetWorldId] ? `station:${targetWorldId}` : 'earth');
+    releaseCrew(state, flight, hasOwn(state.stations, targetWorldId) ? `station:${targetWorldId}` : 'earth');
+    evaluateTrophies(state);
     state.uiDirty = true;
     return;
   }
@@ -761,16 +949,33 @@ function completeFlight(state, flight) {
   // Landing on off-world surface
   if (flight.missionType === 'land') {
     const outpost = ensureOutpost(state, targetWorldId);
+    if (!outpost) {
+      releaseCrew(state, flight, 'earth');
+      if (rocket) {
+        rocket.location = 'earth';
+        rocket.status = 'ready';
+        rocket.fuelLoaded = 0;
+      }
+      state.uiDirty = true;
+      return;
+    }
+    if (!state.stats.landingsByWorld) state.stats.landingsByWorld = {};
+    state.stats.landingsByWorld[targetWorldId] = (own(state.stats.landingsByWorld, targetWorldId) || 0) + 1;
+    if (Array.isArray(flight.crewIds) && flight.crewIds.length > 0) {
+      if (!state.stats.crewedLandingsByWorld) state.stats.crewedLandingsByWorld = {};
+      state.stats.crewedLandingsByWorld[targetWorldId] = (own(state.stats.crewedLandingsByWorld, targetWorldId) || 0) + 1;
+    }
+
     let rocketPersists = false;
     if (rocket) {
       if (rocket.stack) {
-        const top = VAB_TOPS[rocket.stack.topId];
+        const top = own(VAB_TOPS, rocket.stack.topId);
         if (top && top.kind === 'craft') {
           rocket.stack = null;
           rocket.typeId = top.craftTypeId;
           rocket.location = targetWorldId;
           rocket.status = 'ready';
-          rocket.fuelLoaded = flight.fuelOnArrival || 0;
+          rocket.fuelLoaded = arrivalFuel;
           rocketPersists = true;
         } else {
           // Expendable fairing stack — discard booster after landing payload/crew
@@ -779,7 +984,7 @@ function completeFlight(state, flight) {
       } else {
         rocket.location = targetWorldId;
         rocket.status = 'ready';
-        rocket.fuelLoaded = flight.fuelOnArrival || 0;
+        rocket.fuelLoaded = arrivalFuel;
         rocketPersists = true;
       }
     }
@@ -788,8 +993,9 @@ function completeFlight(state, flight) {
     if (keepAboard) {
       const bayCargo = { ...(rocket.cargo || {}) };
       for (const [resId, qty] of Object.entries(flight.cargo || {})) {
-        const n = Math.floor(qty || 0);
-        if (n > 0) bayCargo[resId] = (bayCargo[resId] || 0) + n;
+        if (typeof qty !== 'number' || !Number.isFinite(qty) || qty <= 0 || !hasOwn(RESOURCES, resId)) continue;
+        const n = Math.floor(qty);
+        if (n > 0) bayCargo[resId] = (own(bayCargo, resId) || 0) + n;
       }
       // Prevent immediate 0.0d O2 alarm when landing crew on a dry outpost in manual-unload mode
       if ((flight.crewIds || []).length > 0 && (outpost.inventory.life_support || 0) < 0.5 && (bayCargo.life_support || 0) > 0) {
@@ -806,14 +1012,15 @@ function completeFlight(state, flight) {
           a.location = targetWorldId;
           a.status = 'idle';
           a.job = 'rest';
-          a.xp += 15;
+          awardCrewXp(a, 15);
           seated.push(a.id);
         }
       }
       rocket.crewIds = seated;
     } else {
       for (const [resId, qty] of Object.entries(flight.cargo || {})) {
-        if (qty > 0) outpost.inventory[resId] = (outpost.inventory[resId] || 0) + qty;
+        if (typeof qty !== 'number' || !Number.isFinite(qty) || qty <= 0 || !hasOwn(RESOURCES, resId)) continue;
+        outpost.inventory[resId] = (own(outpost.inventory, resId) || 0) + qty;
       }
       for (const crewId of flight.crewIds || []) {
         const a = state.astronauts.find((x) => x.id === crewId);
@@ -821,7 +1028,7 @@ function completeFlight(state, flight) {
           a.location = targetWorldId;
           a.status = 'idle';
           a.job = a.role === 'miner' ? 'mine' : a.role === 'scientist' ? 'research' : a.role === 'engineer' ? 'craft' : 'mine';
-          a.xp += 15;
+          awardCrewXp(a, 15);
         }
       }
       if (rocket && rocketPersists) {
@@ -830,37 +1037,68 @@ function completeFlight(state, flight) {
       }
     }
 
-    pushEvent(state, { type: 'landAnim', worldId: targetWorldId, rocketTypeId: rocket ? rocket.typeId : 'selene_lander' });
+    pushEvent(state, {
+      type: 'landAnim',
+      worldId: targetWorldId,
+      rocketTypeId: rocket ? rocket.typeId : (flight.rocketTypeId || 'selene_lander'),
+      stack: flight.stack ? { ...flight.stack } : null,
+    });
     pushEvent(state, { type: 'sfx', sfx: 'fanfare' });
     pushEvent(state, {
       type: 'toast',
       level: 'good',
       message: `${rocket ? rocket.name : 'Ship'} landed at ${outpost.name}!`,
     });
+    evaluateTrophies(state);
     state.uiDirty = true;
     return;
   }
 
   // Return to Earth
   if (flight.missionType === 'return') {
-    const origW = WORLDS[worldIdFromLoc(flight.originLoc || flight.originWorldId)] || WORLDS.moon;
+    const origWorldId = worldIdFromLoc(flight.originLoc || flight.originWorldId);
+    const origW = own(WORLDS, origWorldId) || WORLDS.moon;
     const labLvl = (state.hq && state.hq.research_lab) || 1;
     const retPerks = getAgencyStaffPerks(state);
-    const bonusMult = (HQ_FACILITIES.research_lab.analysisBonus[labLvl - 1] || 1.0) * retPerks.sampleScienceMult;
+    if (!state.stats.landingsByWorld) state.stats.landingsByWorld = {};
+    state.stats.landingsByWorld.earth = (state.stats.landingsByWorld.earth || 0) + 1;
+
+    // Audit #3: Survey Team (+20% sample-return science) for returning crew OR off-world origin squad
+    const returningCrew = (flight.crewIds || [])
+      .map((id) => state.astronauts.find((x) => x.id === id))
+      .filter(Boolean);
+    const originCrew = isStationLoc(flight.originLoc)
+      ? getStationCrew(state, origWorldId)
+      : (origWorldId !== 'earth' ? getWorldCrew(state, origWorldId, true) : []);
+    const hasSurveyTeam =
+      evaluateSquadSynergies(returningCrew).some((s) => s.id === 'survey_team') ||
+      evaluateSquadSynergies(originCrew).some((s) => s.id === 'survey_team');
+    const surveyMult = hasSurveyTeam ? 1.2 : 1.0;
+
+    const bonusMult = (HQ_FACILITIES.research_lab.analysisBonus[labLvl - 1] || 1.0) * retPerks.sampleScienceMult * surveyMult;
+    // Audit #16: Origin-tracked export value multiplier (e.g. Ceres 1.35x, zero buy/resell arbitrage)
+    const exportMult = origW.exportValueMult || 1.0;
     let sampleCount = 0;
 
     for (const [resId, qty] of Object.entries(flight.cargo || {})) {
-      if (qty <= 0) continue;
+      if (typeof qty !== 'number' || !Number.isFinite(qty) || qty <= 0 || !hasOwn(RESOURCES, resId)) continue;
       if (resId === 'science_sample') {
         sampleCount += qty;
-        const pay = (origW.samplePay || RESOURCES.science_sample.sellPrice) * qty;
+        const pay = Math.round((origW.samplePay || RESOURCES.science_sample.sellPrice) * qty * exportMult);
         const sci = Math.round((origW.sampleSci || RESOURCES.science_sample.scienceYield || 40) * qty * bonusMult);
         state.credits += pay;
         state.stats.totalCreditsEarned += pay;
-        state.science += sci;
+        addScience(state, sci);
         state.stats.samplesReturned += qty;
       } else {
-        state.earthInventory[resId] = (state.earthInventory[resId] || 0) + qty;
+        state.earthInventory[resId] = (own(state.earthInventory, resId) || 0) + qty;
+        const resDef = own(RESOURCES, resId);
+        if (exportMult > 1 && resDef && !resDef.buyPrice) {
+          if (!state.exportBonusStock || typeof state.exportBonusStock !== 'object') {
+            state.exportBonusStock = {};
+          }
+          state.exportBonusStock[resId] = (own(state.exportBonusStock, resId) || 0) + Math.floor(qty);
+        }
       }
     }
     for (const crewId of flight.crewIds || []) {
@@ -869,7 +1107,7 @@ function completeFlight(state, flight) {
         a.location = 'earth';
         a.status = 'idle';
         a.job = 'rest';
-        a.xp += 20;
+        awardCrewXp(a, 20);
       }
     }
     if (rocket) {
@@ -882,19 +1120,41 @@ function completeFlight(state, flight) {
       if (!rocketDef) rocket.stack = null;
     }
     const sampleMsg = sampleCount > 0 ? ` Analyzed ${sampleCount} Sample(s)!` : '';
-    pushEvent(state, { type: 'landAnim', worldId: 'earth', rocketTypeId: rocket ? rocket.typeId : 'selene_lander' });
+    pushEvent(state, {
+      type: 'landAnim',
+      worldId: 'earth',
+      rocketTypeId: rocket ? rocket.typeId : (flight.rocketTypeId || 'selene_lander'),
+      stack: flight.stack ? { ...flight.stack } : null,
+    });
     pushEvent(state, { type: 'sfx', sfx: 'fanfare' });
     pushEvent(state, {
       type: 'toast',
       level: 'good',
       message: `${rocket ? rocket.name : 'Crew ship'} safely returned to Earth!${sampleMsg}`,
     });
+    evaluateTrophies(state);
     state.uiDirty = true;
   }
 }
 
+export function calcPendingCraftOutputMass(outpost) {
+  if (!outpost || !Array.isArray(outpost.craftQueue)) return 0;
+  let total = 0;
+  for (const item of outpost.craftQueue) {
+    const recipe = item ? own(RECIPES, item.recipeId) : null;
+    if (!recipe || !recipe.outputs) continue;
+    for (const [resId, qty] of Object.entries(recipe.outputs)) {
+      const def = own(RESOURCES, resId);
+      if (def && typeof qty === 'number' && Number.isFinite(qty) && qty > 0) {
+        total += qty * def.mass;
+      }
+    }
+  }
+  return Math.round(total * 100) / 100;
+}
+
 function stepOutpost(state, worldId, dt, techSet) {
-  const outpost = state.outposts[worldId];
+  const outpost = own(state.outposts, worldId);
   if (!outpost) return false;
   syncOutpostModules(outpost);
   outpost.radWarning = getOutpostRadWarning(outpost);
@@ -902,11 +1162,11 @@ function stepOutpost(state, worldId, dt, techSet) {
   let interruptWarp = false;
   const crew = getWorldCrew(state, worldId, true);
 
-  // Life support consumption (closed-loop Greenhouse + Lava Tube hab reductions)
+  // Life support consumption (closed-loop Hydroponics + Lava Tube shelter + Minimalist trait)
   if (crew.length > 0) {
     const lsPerks = getAgencyStaffPerks(state);
-    const perCrew = getEffectiveOutpostLsRate(outpost) * lsPerks.lifeSupportBurnMult;
-    const consume = crew.length * perCrew * dt;
+    const perCrew = getEffectiveOutpostLsRate(outpost, worldId) * lsPerks.lifeSupportBurnMult;
+    const consume = getCrewLsBurnPerDay(crew, perCrew) * dt;
     outpost.inventory.life_support = Math.max(0, (outpost.inventory.life_support || 0) - consume);
     const daysLeft = getOutpostLsDays(state, worldId);
     const warnThreshold = Math.max(2.0, Math.min(8.0, (state.timeWarp / 86400) * 1.5));
@@ -934,13 +1194,14 @@ function stepOutpost(state, worldId, dt, techSet) {
     outpost.lowLsWarned = false;
   }
 
-  // Crew Research output (excluding crew seated inside parked departure ships)
+  // Crew Research output (Audit #14: getWorldScienceMult; excluding crew seated in parked ships)
+  const activeOutpostCrew = getWorldCrew(state, worldId, false).filter(
+    (a) => !getParkedRocketForAstronaut(state, a.id)
+  );
   if (!outpost.hibernating) {
-    const worldBonus = (WORLDS[worldId] && WORLDS[worldId].worldBonus) || 1.0;
+    const worldSciMult = getWorldScienceMult(worldId);
     const radMult = outpost.radWarning ? 0.85 : 1.0;
-    const researchers = getWorldCrew(state, worldId, false).filter(
-      (a) => a.job === 'research' && !getParkedRocketForAstronaut(state, a.id)
-    );
+    const researchers = activeOutpostCrew.filter((a) => a.job === 'research');
     for (const r of researchers) {
       let baseRate = 0.6;
       if (r.role === 'scientist') {
@@ -949,64 +1210,62 @@ function stepOutpost(state, worldId, dt, techSet) {
       }
       if (r.trait === 'methodical') baseRate *= 1.15;
       baseRate *= getCrewEffMult(state, r);
-      const rate = baseRate * worldBonus * radMult;
-      state.science += rate * dt;
+      const rate = baseRate * worldSciMult * radMult;
+      addScience(state, rate * dt);
     }
   }
 
   const { efficiency } = getOutpostPower(state, worldId);
   const storageCap = getOutpostStorageCap(outpost);
   const hasIsruOrGh = (outpost.modules.sabatier_plant || 0) > 0 || (outpost.modules.greenhouse || 0) > 0;
-  // Reserve 2.0t headroom when ISRU/Greenhouse present so storage never deadlocks life support
+  // Reserve 2.0t headroom when ISRU/Hydroponics present so storage never deadlocks life support
   const mineCap = hasIsruOrGh ? Math.max(0, storageCap - 2.0) : storageCap;
 
-  // Per-slot Mining Rigs
-  if (Array.isArray(outpost.slots)) {
-    for (const slot of outpost.slots) {
-      if (slot.moduleId !== 'mine_rig' || slot.level <= 0) continue;
-      const resId = slot.mineResource || outpost.mineResource;
-      const rate = getSlotMineRatePerDay(state, worldId, slot);
-      slot.mineProgress = (slot.mineProgress || 0) + rate * dt;
-      if (slot.mineProgress >= 1) {
-        const whole = Math.floor(slot.mineProgress);
-        const resDef = RESOURCES[resId];
-        const used = getOutpostStorageUsed(outpost);
-        if (resDef && used + resDef.mass <= mineCap) {
-          const canFit = Math.floor((mineCap - used) / resDef.mass);
-          const add = Math.min(whole, canFit);
-          if (add > 0) {
-            outpost.inventory[resId] = (outpost.inventory[resId] || 0) + add;
-          }
+  // Curated Mining Rig extraction (accounts for pending craft outputs so storageCap is never exceeded)
+  const mineLvl = (outpost.buildings?.mine_rig ?? outpost.modules?.mine_rig) || 0;
+  if (mineLvl > 0) {
+    const resId = outpost.mineResource || (own(WORLDS, worldId)?.resources?.[0]);
+    const rate = getMineRatePerDay(state, worldId);
+    outpost.mineProgress = (outpost.mineProgress || 0) + rate * dt;
+    if (outpost.mineProgress >= 1) {
+      const whole = Math.floor(outpost.mineProgress);
+      const resDef = own(RESOURCES, resId);
+      const usedWithPending = Math.round((getOutpostStorageUsed(outpost) + calcPendingCraftOutputMass(outpost)) * 100) / 100;
+      if (resDef && Math.round((usedWithPending + resDef.mass) * 100) / 100 <= mineCap) {
+        const canFit = Math.floor((mineCap - usedWithPending + 1e-6) / resDef.mass);
+        const add = Math.min(whole, canFit);
+        if (add > 0) {
+          outpost.inventory[resId] = (own(outpost.inventory, resId) || 0) + add;
         }
-        slot.mineProgress -= whole;
       }
+      outpost.mineProgress -= whole;
     }
   }
 
-  // Passive auto-ISRU (Sabatier & Greenhouse) checking exact net mass delta
+  // Passive auto-ISRU (Sabatier & Hydroponics) checking exact net mass delta + pending craftQueue output mass
   if (outpost.autoFuel && (outpost.modules.sabatier_plant || 0) > 0 && (outpost.inventory.water_ice || 0) >= 1) {
-    const hasFuelTask = outpost.craftQueue.some((q) => q.recipeId === 'isru_fuel');
+    const hasFuelTask = outpost.craftQueue.some((q) => q && q.recipeId === 'isru_fuel');
     const netDelta = 3 * RESOURCES.fuel.mass - RESOURCES.water_ice.mass;
-    if (!hasFuelTask && (outpost.inventory.fuel || 0) < 90 && getOutpostStorageUsed(outpost) + netDelta <= storageCap) {
+    const projectedMass = Math.round((getOutpostStorageUsed(outpost) + calcPendingCraftOutputMass(outpost) + netDelta) * 100) / 100;
+    if (!hasFuelTask && (outpost.inventory.fuel || 0) < 90 && projectedMass <= storageCap) {
       outpost.inventory.water_ice -= 1;
       outpost.craftQueue.push({ recipeId: 'isru_fuel', progress: 0 });
     }
   }
   if (outpost.autoLifeSupport && (outpost.modules.greenhouse || 0) > 0 && (outpost.inventory.water_ice || 0) >= 1) {
-    const hasLsTask = outpost.craftQueue.some((q) => q.recipeId === 'grow_life_support');
+    const hasLsTask = outpost.craftQueue.some((q) => q && q.recipeId === 'grow_life_support');
     const lsCap = Math.max(20, crew.length * 40);
     const netDelta = 3 * RESOURCES.life_support.mass - RESOURCES.water_ice.mass;
-    if (!hasLsTask && (outpost.inventory.life_support || 0) < lsCap && getOutpostStorageUsed(outpost) + netDelta <= storageCap) {
+    const projectedMass = Math.round((getOutpostStorageUsed(outpost) + calcPendingCraftOutputMass(outpost) + netDelta) * 100) / 100;
+    if (!hasLsTask && (outpost.inventory.life_support || 0) < lsCap && projectedMass <= storageCap) {
       outpost.inventory.water_ice -= 1;
       outpost.craftQueue.push({ recipeId: 'grow_life_support', progress: 0 });
     }
   }
 
-  // Crafting Queue (with terrain bonus & overflow progress carry-over at high warp)
+  // Crafting Queue (curated site bonuses + Audit #4 Ironclad + Audit #15 moon.isruFuelMult)
   if (outpost.craftQueue && outpost.craftQueue.length > 0 && efficiency > 0) {
-    const crafters = getWorldCrew(state, worldId, false).filter(
-      (a) => a.job === 'craft' && !getParkedRocketForAstronaut(state, a.id)
-    );
+    const crafters = activeOutpostCrew.filter((a) => a.job === 'craft');
     let crewMult = 1;
     if (!outpost.hibernating) {
       for (const c of crafters) {
@@ -1022,35 +1281,40 @@ function stepOutpost(state, worldId, dt, techSet) {
     } else {
       crewMult = 0.25;
     }
+    const ironcladCraftMult = (!outpost.hibernating && evaluateSquadSynergies(activeOutpostCrew).some((s) => s.id === 'ironclad'))
+      ? 1.2
+      : 1.0;
+    const sb = outpost.siteBonuses || getCuratedSiteBonuses(worldId);
     const techMult = techSet.has('tech_metallurgy') ? 1.5 : 1.0;
     let remDt = dt;
     let guard = 0;
 
     while (remDt > 1e-6 && outpost.craftQueue.length > 0 && guard++ < 8) {
       const head = outpost.craftQueue[0];
-      const recipe = RECIPES[head.recipeId];
-      if (!recipe) {
+      const recipe = (head && typeof head === 'object') ? own(RECIPES, head.recipeId) : null;
+      if (!recipe || typeof recipe.durationDays !== 'number' || !Number.isFinite(recipe.durationDays) || recipe.durationDays <= 0) {
         outpost.craftQueue.shift();
         continue;
       }
-      const modLvl = Math.max(1, outpost.modules[recipe.reqModule] || 1);
-      let terrainSpeed = 1.0;
-      if (Array.isArray(outpost.slots)) {
-        if (recipe.reqModule === 'sabatier_plant' && outpost.slots.some((s) => s.moduleId === 'sabatier_plant' && s.level > 0 && s.plotType === 'crater')) {
-          terrainSpeed = 1.25;
-        } else if (recipe.reqModule === 'refinery' && outpost.slots.some((s) => s.moduleId === 'refinery' && s.level > 0 && s.plotType === 'vein')) {
-          terrainSpeed = 1.25;
-        } else if (recipe.reqModule === 'greenhouse' && outpost.slots.some((s) => s.moduleId === 'greenhouse' && s.level > 0 && s.plotType === 'ridge')) {
-          terrainSpeed = 1.2;
-        }
+      if (typeof head.progress !== 'number' || !Number.isFinite(head.progress) || head.progress < 0) {
+        head.progress = 0;
       }
-      const ratePerDay = (efficiency * crewMult * techMult * terrainSpeed * (1 + (modLvl - 1) * 0.45)) / recipe.durationDays;
+      const modLvl = Math.max(1, (outpost.buildings?.[recipe.reqModule] ?? outpost.modules?.[recipe.reqModule]) || 1);
+      let siteSpeed = 1.0;
+      if (recipe.reqModule === 'sabatier_plant') siteSpeed = (sb && sb.sabatierMult) || 1.0;
+      else if (recipe.reqModule === 'refinery') siteSpeed = (sb && sb.refineryMult) || 1.0;
+      else if (recipe.reqModule === 'greenhouse') siteSpeed = (sb && sb.greenhouseMult) || 1.0;
+
+      const isruWorldMult = (head.recipeId === 'isru_fuel')
+        ? (own(WORLDS, worldId)?.isruFuelMult || 1.0)
+        : 1.0;
+      const ratePerDay = (efficiency * crewMult * ironcladCraftMult * techMult * siteSpeed * isruWorldMult * (1 + (modLvl - 1) * 0.45)) / recipe.durationDays;
       const neededDt = (1 - head.progress) / Math.max(1e-6, ratePerDay);
       if (remDt >= neededDt) {
         remDt -= neededDt;
         outpost.craftQueue.shift();
         for (const [resId, qty] of Object.entries(recipe.outputs)) {
-          outpost.inventory[resId] = (outpost.inventory[resId] || 0) + qty;
+          outpost.inventory[resId] = (own(outpost.inventory, resId) || 0) + qty;
           if (resId === 'fuel') {
             state.stats.fuelCraftedOffworld = (state.stats.fuelCraftedOffworld || 0) + qty;
           }
@@ -1068,47 +1332,62 @@ function stepOutpost(state, worldId, dt, techSet) {
 
 function completeExpedition(state, exp) {
   state.expeditions = state.expeditions.filter((e) => e.id !== exp.id);
-  const outpost = ensureOutpost(state, exp.worldId);
   const astro = state.astronauts.find((a) => a.id === exp.astronautId);
+  const outpost = ensureOutpost(state, exp.worldId);
+  if (!outpost) {
+    if (astro && astro.status === 'expedition') astro.status = 'idle';
+    return;
+  }
   if (astro) {
     astro.status = 'idle';
-    astro.xp += 25;
+    awardCrewXp(astro, 25);
   }
+  state.stats.expeditionsCompleted = (state.stats.expeditionsCompleted || 0) + 1;
   if (!state.sampledSites) state.sampledSites = {};
-  if (!state.sampledSites[exp.worldId]) state.sampledSites[exp.worldId] = [];
+  if (!hasOwn(state.sampledSites, exp.worldId) || !Array.isArray(state.sampledSites[exp.worldId])) {
+    state.sampledSites[exp.worldId] = [];
+  }
   const alreadySampled = state.sampledSites[exp.worldId].includes(exp.siteId);
   if (!alreadySampled) {
     state.sampledSites[exp.worldId].push(exp.siteId);
   }
 
-  const samplesGot = alreadySampled ? 0 : exp.samples;
+  const rawSamples = (typeof exp.samples === 'number' && Number.isFinite(exp.samples) && exp.samples > 0) ? Math.floor(exp.samples) : 0;
+  const samplesGot = alreadySampled ? 0 : rawSamples;
   if (samplesGot > 0) {
     outpost.inventory.science_sample = (outpost.inventory.science_sample || 0) + samplesGot;
   }
   const oreMult = alreadySampled ? 0.5 : 1.0;
   for (const [resId, qty] of Object.entries(exp.ore || {})) {
+    if (!hasOwn(RESOURCES, resId) || typeof qty !== 'number' || !Number.isFinite(qty) || qty <= 0) continue;
     const add = Math.max(1, Math.round(qty * oreMult));
-    outpost.inventory[resId] = (outpost.inventory[resId] || 0) + add;
+    outpost.inventory[resId] = (own(outpost.inventory, resId) || 0) + add;
   }
   if (exp.usedRover) {
     outpost.inventory.rover_unit = (outpost.inventory.rover_unit || 0) + 1;
   }
-  const sciBonus = alreadySampled ? 4 : 10;
-  state.science += sciBonus;
+
+  // Audit #3 Survey Team (+20% expedition science) + Audit #14 World Science Mult
+  const outpostCrew = getWorldCrew(state, exp.worldId, true);
+  const surveyMult = evaluateSquadSynergies(outpostCrew).some((s) => s.id === 'survey_team') ? 1.2 : 1.0;
+  const baseSci = alreadySampled ? 4 : 10;
+  const sciBonus = Math.round(baseSci * getWorldScienceMult(exp.worldId) * surveyMult);
+  addScience(state, sciBonus);
   pushEvent(state, { type: 'sfx', sfx: 'fanfare' });
   pushEvent(state, {
     type: 'toast',
     level: 'good',
     message: `Expedition to ${exp.siteName} returned! (${samplesGot > 0 ? `${samplesGot} Sample(s) & ore` : 'repeat survey ore'}, +${sciBonus} ⚗️)`,
   });
+  evaluateTrophies(state);
   state.uiDirty = true;
 }
 
-function packBatchWithinDv({ def, originLoc, targetLoc, missionType, candidates, maxPayload, fuelCap, techSet, padDiscount = 1.0, gameDay = null, pilotLv = 0 }) {
+function packBatchWithinDv({ def, originLoc, targetLoc, missionType, candidates, maxPayload, fuelCap, techSet, padDiscount = 1.0, gameDay = null, pilotLv = 0, launchFuelMult = null }) {
   const cargo = {};
   let curMass = 0;
   for (const { resId, avail, minBatch } of candidates) {
-    const res = RESOURCES[resId];
+    const res = own(RESOURCES, resId);
     if (!res || avail < minBatch) continue;
     const maxByCap = Math.min(avail, Math.floor((maxPayload - curMass + 0.0001) / res.mass));
     if (maxByCap < minBatch) continue;
@@ -1129,6 +1408,7 @@ function packBatchWithinDv({ def, originLoc, targetLoc, missionType, candidates,
         padDiscount,
         gameDay,
         pilotLv,
+        launchFuelMult,
       });
       if (ev.valid) {
         best = mid;
@@ -1146,7 +1426,9 @@ function packBatchWithinDv({ def, originLoc, targetLoc, missionType, candidates,
 }
 
 function stepAutoRoutes(state, techSet) {
-  const pilotLv = getAgencyStaffPerks(state).maxPilot;
+  const routePerks = getAgencyStaffPerks(state);
+  const pilotLv = routePerks.maxPilot;
+  const launchFuelMult = routePerks.launchFuelMult;
 
   for (const rocket of state.rockets) {
     if (!rocket.autoRoute || rocket.status !== 'ready' || rocket.stack) continue;
@@ -1154,15 +1436,16 @@ function stepAutoRoutes(state, techSet) {
     if ((Array.isArray(rocket.crewIds) && rocket.crewIds.length > 0) || hasCargoItems(rocket.cargo)) continue;
 
     const route = rocket.autoRoute;
-    const def = ROCKETS[rocket.typeId];
+    if (!route || typeof route !== 'object') continue;
+    const def = own(ROCKETS, rocket.typeId);
     if (!def || !def.reusable) continue;
 
     // 1. Station <-> Surface Shuttle Route (HLS, Valkyrie, Selene, Ares, Titan)
     if (route.mode === 'station_surface') {
       const wId = route.worldId || route.targetWorldId;
-      const world = WORLDS[wId];
-      const st = state.stations && state.stations[wId];
-      const outpost = state.outposts && state.outposts[wId];
+      const world = own(WORLDS, wId);
+      const st = own(state.stations, wId);
+      const outpost = own(state.outposts, wId);
       if (!world || !st || !outpost) continue;
       const stLoc = `station:${wId}`;
       const padDiscount = (outpost.modules.landing_pad || 0) >= 3 ? 0.85 : 1.0;
@@ -1201,6 +1484,8 @@ function stepAutoRoutes(state, techSet) {
           maxPayload: def.maxPayload,
           fuelCap: availStFuel,
           techSet,
+          pilotLv,
+          launchFuelMult,
         });
 
         if (!hasCargoItems(cargo) && !surfaceHasExports) continue;
@@ -1213,6 +1498,8 @@ function stepAutoRoutes(state, techSet) {
           payloadMass,
           fuelUnits: availStFuel,
           techSet,
+          pilotLv,
+          launchFuelMult,
         });
         if (!planDown.valid) continue;
 
@@ -1229,6 +1516,8 @@ function stepAutoRoutes(state, techSet) {
             fuelUnits: def.maxFuelUnits,
             techSet,
             padDiscount,
+            pilotLv,
+            launchFuelMult,
           });
           ascentReserve = probeUp.valid ? probeUp.minFuelNeeded + 2 : 16;
         }
@@ -1243,6 +1532,8 @@ function stepAutoRoutes(state, techSet) {
           payloadMass,
           fuelUnits: fuelToLoad,
           techSet,
+          pilotLv,
+          launchFuelMult,
         });
         if (!exactPlan.valid) continue;
 
@@ -1303,6 +1594,8 @@ function stepAutoRoutes(state, techSet) {
           fuelCap: maxAvailEngineFuel,
           techSet,
           padDiscount,
+          pilotLv,
+          launchFuelMult,
         });
         if (!hasCargoItems(cargo)) continue;
 
@@ -1317,6 +1610,8 @@ function stepAutoRoutes(state, techSet) {
           fuelUnits: engineAvail,
           techSet,
           padDiscount,
+          pilotLv,
+          launchFuelMult,
         });
         if (!planUp.valid || engineAvail < planUp.minFuelNeeded) continue;
 
@@ -1330,6 +1625,8 @@ function stepAutoRoutes(state, techSet) {
           fuelUnits: neededFuel,
           techSet,
           padDiscount,
+          pilotLv,
+          launchFuelMult,
         });
 
         for (const [k, v] of Object.entries(cargo)) outpost.inventory[k] -= v;
@@ -1358,6 +1655,16 @@ function stepAutoRoutes(state, techSet) {
           durationDays: planUp.durationDays,
         });
         state.stats.launches += 1;
+        pushEvent(state, {
+          type: 'launchAnim',
+          worldId: wId,
+          rocketTypeId: rocket.typeId,
+          stack: null,
+          reusableStage1: false,
+          reusableSides: false,
+          rocketId: rocket.id,
+          crewed: false,
+        });
         state.uiDirty = true;
       }
       continue;
@@ -1367,15 +1674,16 @@ function stepAutoRoutes(state, techSet) {
     if (route.mode === 'station_station') {
       const wA = route.fromWorldId;
       const wB = route.toWorldId;
-      const stA = state.stations && state.stations[wA];
-      const stB = state.stations && state.stations[wB];
-      if (!stA || !stB) continue;
+      const stA = own(state.stations, wA);
+      const stB = own(state.stations, wB);
+      if (!stA || !stB || !hasOwn(WORLDS, wA) || !hasOwn(WORLDS, wB)) continue;
       if (rocket.location !== `station:${wA}` && rocket.location !== `station:${wB}`) continue;
 
       const hereW = worldIdFromLoc(rocket.location);
       const thereW = hereW === wA ? wB : wA;
-      const stHere = state.stations[hereW];
-      const stThere = state.stations[thereW];
+      const stHere = own(state.stations, hereW);
+      const stThere = own(state.stations, thereW);
+      if (!stHere || !stThere) continue;
       const hereLoc = `station:${hereW}`;
       const thereLoc = `station:${thereW}`;
 
@@ -1439,6 +1747,7 @@ function stepAutoRoutes(state, techSet) {
         techSet,
         gameDay: state.gameDay,
         pilotLv,
+        launchFuelMult,
       });
 
       if (!hasCargoItems(cargo)) {
@@ -1460,6 +1769,7 @@ function stepAutoRoutes(state, techSet) {
         techSet,
         gameDay: state.gameDay,
         pilotLv,
+        launchFuelMult,
       });
       if (!plan.valid || engineAvail < plan.minFuelNeeded) continue;
 
@@ -1474,6 +1784,7 @@ function stepAutoRoutes(state, techSet) {
         techSet,
         gameDay: state.gameDay,
         pilotLv,
+        launchFuelMult,
       });
       if (!exactPlan.valid) continue;
 
@@ -1509,9 +1820,9 @@ function stepAutoRoutes(state, techSet) {
     }
 
     // 3. Default / Legacy Earth <-> Outpost Route
-    const targetWorld = WORLDS[route.targetWorldId];
-    const outpost = state.outposts[route.targetWorldId];
-    if (!targetWorld || !outpost || !(outpost.modules.landing_pad >= 1)) continue;
+    const targetWorld = own(WORLDS, route.targetWorldId);
+    const outpost = own(state.outposts, route.targetWorldId);
+    if (!targetWorld || !outpost || !(outpost.modules && outpost.modules.landing_pad >= 1)) continue;
 
     if (rocket.location === 'earth') {
       const cargo = {};
@@ -1526,6 +1837,9 @@ function stepAutoRoutes(state, techSet) {
         payloadMass: (cargo.life_support || 0) * RESOURCES.life_support.mass,
         fuelUnits: def.maxFuelUnits,
         techSet,
+        gameDay: state.gameDay,
+        pilotLv,
+        launchFuelMult,
       });
       if (!plan.valid) continue;
       const fuelNeeded = Math.min(def.maxFuelUnits, plan.minFuelNeeded + 4);
@@ -1552,6 +1866,16 @@ function stepAutoRoutes(state, techSet) {
           durationDays: plan.durationDays,
         });
         state.stats.launches += 1;
+        pushEvent(state, {
+          type: 'launchAnim',
+          worldId: 'earth',
+          rocketTypeId: rocket.typeId,
+          stack: null,
+          reusableStage1: false,
+          reusableSides: false,
+          rocketId: rocket.id,
+          crewed: false,
+        });
         state.uiDirty = true;
       }
     } else if (rocket.location === route.targetWorldId) {
@@ -1565,8 +1889,8 @@ function stepAutoRoutes(state, techSet) {
       const candidates = [
         { resId: 'science_sample', avail: Math.floor(outpost.inventory.science_sample || 0), minBatch: 1 },
       ];
-      if (exportRes && RESOURCES[exportRes]) {
-        candidates.push({ resId: exportRes, avail: Math.floor(outpost.inventory[exportRes] || 0), minBatch: 2 });
+      if (exportRes && hasOwn(RESOURCES, exportRes)) {
+        candidates.push({ resId: exportRes, avail: Math.floor(own(outpost.inventory, exportRes) || 0), minBatch: 2 });
       }
       const { cargo, payloadMass } = packBatchWithinDv({
         def,
@@ -1578,6 +1902,8 @@ function stepAutoRoutes(state, techSet) {
         fuelCap: localFuel,
         techSet,
         padDiscount,
+        pilotLv,
+        launchFuelMult,
       });
       if (!hasCargoItems(cargo)) continue;
 
@@ -1590,6 +1916,8 @@ function stepAutoRoutes(state, techSet) {
         fuelUnits: localFuel,
         techSet,
         padDiscount,
+        pilotLv,
+        launchFuelMult,
       });
       if (!plan.valid) continue;
       const neededFuel = plan.minFuelNeeded;
@@ -1616,6 +1944,17 @@ function stepAutoRoutes(state, techSet) {
           progress: 0,
           durationDays: plan.durationDays,
         });
+        state.stats.launches += 1;
+        pushEvent(state, {
+          type: 'launchAnim',
+          worldId: route.targetWorldId,
+          rocketTypeId: rocket.typeId,
+          stack: null,
+          reusableStage1: false,
+          reusableSides: false,
+          rocketId: rocket.id,
+          crewed: false,
+        });
         state.uiDirty = true;
       }
     }
@@ -1641,44 +1980,61 @@ export function evaluateContracts(state) {
 }
 
 export function isContractComplete(state, contract) {
-  const c = contract.check;
-  if (!c) return false;
+  const c = contract && contract.check;
+  if (!c || typeof c !== 'object') return false;
   switch (c.type) {
     case 'sat_count_world':
-      return state.satellites.filter((s) => s.worldId === c.worldId && s.lifeRemaining > 0).length >= c.count;
+      if (!hasOwn(WORLDS, c.worldId)) return false;
+      return (state.satellites || []).filter((s) => s && s.worldId === c.worldId && s.lifeRemaining > 0).length >= c.count;
     case 'sat_type_world':
-      return state.satellites.filter((s) => s.worldId === c.worldId && s.typeId === c.satType && s.lifeRemaining > 0).length >= c.count;
+      if (!hasOwn(WORLDS, c.worldId) || !hasOwn(SATELLITES, c.satType)) return false;
+      return (state.satellites || []).filter((s) => s && s.worldId === c.worldId && s.typeId === c.satType && s.lifeRemaining > 0).length >= c.count;
     case 'tech_count':
       return (state.unlockedTechs || []).length >= c.count;
-    case 'scan_count_world':
-      return ((state.stats.scansByWorld && state.stats.scansByWorld[c.worldId]) || 0) >= c.count;
+    case 'scan_count_world': {
+      if (!hasOwn(WORLDS, c.worldId)) return false;
+      const n = own(state.stats && state.stats.scansByWorld, c.worldId) || 0;
+      return n >= c.count;
+    }
     case 'station_count':
       return Object.keys(state.stations || {}).length >= c.count;
     case 'station_docked_craft':
-      return state.rockets.filter((r) => isStationLoc(r.location) && ROCKETS[r.typeId] && (ROCKETS[r.typeId].isCapsule || ROCKETS[r.typeId].isVacuumLander)).length >= c.count;
+      return (state.rockets || []).filter((r) => {
+        const def = r && own(ROCKETS, r.typeId);
+        return isStationLoc(r?.location) && def && (def.isCapsule || def.isVacuumLander);
+      }).length >= c.count;
     case 'outpost_exists':
-      return Boolean(state.outposts[c.worldId]);
+      return hasOwn(WORLDS, c.worldId) && hasOwn(state.outposts, c.worldId) && Boolean(state.outposts[c.worldId]);
     case 'outpost_crew':
+      if (!hasOwn(WORLDS, c.worldId)) return false;
       return getWorldCrew(state, c.worldId, true).length >= c.count;
     case 'outpost_modules': {
-      const op = state.outposts[c.worldId];
+      if (!hasOwn(WORLDS, c.worldId)) return false;
+      const op = own(state.outposts, c.worldId);
       if (!op) return false;
-      const sum = Object.values(op.modules || {}).reduce((acc, n) => acc + (n || 0), 0);
+      const sum = Object.values(op.modules || {}).reduce((acc, n) => acc + (Number.isFinite(n) ? n : 0), 0);
       return sum >= c.count;
     }
-    case 'stat_gte':
-      return (state.stats[c.key] || 0) >= c.value;
+    case 'stat_gte': {
+      if (!hasOwn(state.stats, c.key)) return false;
+      const val = own(state.stats, c.key);
+      return typeof val === 'number' && Number.isFinite(val) && val >= c.value;
+    }
     case 'sat_deployed_since': {
-      const cur = (state.stats.satDeployedByWorld && state.stats.satDeployedByWorld[c.worldId]) || 0;
-      return cur - (contract.snapshot.base || 0) >= c.targetDelta;
+      if (!hasOwn(WORLDS, c.worldId)) return false;
+      const cur = own(state.stats && state.stats.satDeployedByWorld, c.worldId) || 0;
+      return cur - ((contract.snapshot && contract.snapshot.base) || 0) >= c.targetDelta;
     }
     case 'resource_sold_since': {
-      const cur = (state.stats.resourceSold && state.stats.resourceSold[c.resourceId]) || 0;
-      return cur - (contract.snapshot.base || 0) >= c.targetDelta;
+      if (!hasOwn(RESOURCES, c.resourceId)) return false;
+      const cur = own(state.stats && state.stats.resourceSold, c.resourceId) || 0;
+      return cur - ((contract.snapshot && contract.snapshot.base) || 0) >= c.targetDelta;
     }
     case 'stat_delta': {
-      const cur = state.stats[c.key] || 0;
-      return cur - (contract.snapshot.base || 0) >= c.targetDelta;
+      if (!hasOwn(state.stats, c.key)) return false;
+      const rawCur = own(state.stats, c.key);
+      const cur = (typeof rawCur === 'number' && Number.isFinite(rawCur)) ? rawCur : 0;
+      return cur - ((contract.snapshot && contract.snapshot.base) || 0) >= c.targetDelta;
     }
     default:
       return false;

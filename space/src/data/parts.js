@@ -415,7 +415,7 @@ export const STATION_PAYLOAD_MODULES = {
     reqMod: 'ppe_solar',
     reqTech: 'tech_orbital_stations',
     maxLevel: 3,
-    desc: '+2.2 ⚗️/day orbital research (× world tier & crew).',
+    desc: '+1.8 ⚗️/day orbital research (× world sci & crew).',
   },
   st_centrifuge: {
     id: 'st_centrifuge',
@@ -424,11 +424,11 @@ export const STATION_PAYLOAD_MODULES = {
     mass: 6.5,
     fairingSize: 3,
     cost: 52000,
-    modKey: 'hab_ring',
-    incBy: 2,
+    modKey: 'centrifuge',
+    incBy: 1,
     reqMod: 'ppe_solar',
     reqTech: 'tech_orbital_stations',
-    maxLevel: 5,
+    maxLevel: 2,
     desc: '+6 deep-space beds & +1.5 ⚗️/d bio-research (Req Fairing L).',
   },
   st_drydock: {

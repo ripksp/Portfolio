@@ -90,7 +90,7 @@ export const SATELLITES = {
 
 export const SATELLITE_ORDER = ['commsat_1', 'recon_sat', 'deepspace_relay', 'orbital_telescope'];
 
-export const STATION_CORE_COST = { credits: 32000, mass: 2.2 };
+export const STATION_CORE_COST = { credits: 28000, mass: 2.4 };
 
 export const STATION_MODULES = {
   cryo_tank: {
@@ -100,6 +100,8 @@ export const STATION_MODULES = {
     maxLevel: 4,
     fuelCap: [180, 400, 800, 1500],
     creditCost: [0, 24000, 48000, 85000],
+    refitMaxLevel: 2,
+    refitCosts: [18000, 36000],
     kitCost: 1,
     desc: 'Expands orbital propellant storage for Pitstops & staging.',
   },
@@ -107,9 +109,11 @@ export const STATION_MODULES = {
     id: 'docking_hub',
     name: 'Docking Hub',
     icon: '⚓',
-    maxLevel: 3,
-    berths: [2, 4, 6],
-    creditCost: [0, 26000, 55000],
+    maxLevel: 4,
+    berths: [3, 5, 7, 9],
+    creditCost: [0, 26000, 55000, 90000],
+    refitMaxLevel: 2,
+    refitCosts: [20000, 40000],
     kitCost: 1,
     desc: 'Increases docked ship berths & staging throughput.',
   },
@@ -120,22 +124,87 @@ export const STATION_MODULES = {
     maxLevel: 3,
     sciPerDay: [0, 1.8, 3.6, 6.0],
     creditCost: [22000, 42000, 75000],
+    refitMaxLevel: 2,
+    refitCosts: [24000, 48000],
     kitCost: 1,
-    desc: 'Generates orbital Science (scaled by world distance & crew).',
+    desc: 'Generates orbital Science (scaled by world science mult & crew).',
   },
   hab_ring: {
     id: 'hab_ring',
-    name: 'Centrifuge Hab Ring',
-    icon: '🎡',
-    maxLevel: 3,
-    beds: [0, 2, 4, 6],
-    creditCost: [24000, 46000, 80000],
+    name: 'HALO Crew Habitat',
+    icon: '🏠',
+    maxLevel: 4,
+    beds: [0, 3, 6, 9, 12],
+    creditCost: [24000, 46000, 80000, 120000],
+    refitMaxLevel: 2,
+    refitCosts: [20000, 40000],
     kitCost: 1,
     desc: 'Houses orbital crew with closed-loop life support (0.02/d).',
+  },
+  ppe_solar: {
+    id: 'ppe_solar',
+    name: 'PPE Solar & Ion Truss',
+    icon: '☀️',
+    maxLevel: 3,
+    powerPerLevel: 12,
+    creditCost: [22000, 42000, 72000],
+    refitMaxLevel: 2,
+    refitCosts: [16000, 32000],
+    kitCost: 1,
+    desc: 'Generates +12 ⚡ orbital power per truss (Refit: +15% power/lvl).',
+  },
+  centrifuge: {
+    id: 'centrifuge',
+    name: 'Centrifuge Gravity Ring',
+    icon: '🎡',
+    maxLevel: 2,
+    bedsPerLevel: 6,
+    sciPerDayPerLevel: 1.5,
+    creditCost: [52000, 95000],
+    refitMaxLevel: 2,
+    refitCosts: [32000, 62000],
+    kitCost: 1,
+    desc: '+6 deep-space beds, active fatigue recovery & +1.5 ⚗️/d bio-research (Refit: +15%/lvl).',
+  },
+  drydock: {
+    id: 'drydock',
+    name: 'Orbital Spacedock',
+    icon: '🏗️',
+    maxLevel: 1,
+    creditCost: [68000],
+    refitMaxLevel: 2,
+    refitCosts: [40000, 76000],
+    kitCost: 1,
+    desc: 'Unlocks Zero-G Shipyard & Assembly Tug (Refit: +15% efficiency / -8% alloy cost/lvl).',
+  },
+  space_hotel: {
+    id: 'space_hotel',
+    name: 'Orbital Space Hotel',
+    icon: '🏨',
+    maxLevel: 2,
+    creditCost: [48000, 88000],
+    refitMaxLevel: 2,
+    refitCosts: [30000, 58000],
+    kitCost: 1,
+    desc: 'Hosts orbital tourists for passive credits (Refit: +15% tourism revenue/lvl).',
   },
 };
 
 export const STATION_MODULE_ORDER = ['cryo_tank', 'docking_hub', 'zero_g_lab', 'hab_ring'];
+
+export const STATION_REFIT_ORDER = [
+  'ppe_solar', 'docking_hub', 'cryo_tank', 'zero_g_lab', 'centrifuge', 'drydock', 'space_hotel',
+];
+
+export const STATION_REFITS = {
+  ppe_solar:   { id: 'ppe_solar',   name: 'PPE Solar Array Refit',         icon: '☀️', maxLevel: 2, bonusPerLevel: 0.15, costs: [16000, 32000], kitCost: 1, desc: '+15% orbital power output per refit.' },
+  docking_hub: { id: 'docking_hub', name: 'Docking & HALO Interior Refit', icon: '⚓', maxLevel: 2, bonusPerLevel: 0.15, costs: [20000, 40000], kitCost: 1, desc: '+1 berth & +15% crew bunk/transfer capacity per refit.' },
+  cryo_tank:   { id: 'cryo_tank',   name: 'Cryo Subcooler Refit',          icon: '⛽', maxLevel: 2, bonusPerLevel: 0.15, costs: [18000, 36000], kitCost: 1, desc: '+15% orbital propellant storage capacity per refit.' },
+  zero_g_lab:  { id: 'zero_g_lab',  name: 'Zero-G Instrument Refit',       icon: '🔬', maxLevel: 2, bonusPerLevel: 0.15, costs: [24000, 48000], kitCost: 1, desc: '+15% Zero-G Lab science output per refit.' },
+  centrifuge:  { id: 'centrifuge',  name: 'Centrifuge Bio-Bay Refit',      icon: '🎡', maxLevel: 2, bonusPerLevel: 0.15, costs: [32000, 62000], kitCost: 1, desc: '+15% bio-research science & crew recovery per refit.' },
+  drydock:     { id: 'drydock',     name: 'Spacedock Gantry Refit',        icon: '🏗️', maxLevel: 2, bonusPerLevel: 0.15, costs: [40000, 76000], kitCost: 1, desc: '+15% Orbital Shipyard efficiency (-8% alloy cost/refit).' },
+  space_hotel: { id: 'space_hotel', name: 'Orbital Suite Refit',           icon: '🏨', maxLevel: 2, bonusPerLevel: 0.15, costs: [30000, 58000], kitCost: 1, desc: '+15% Space Hotel tourism revenue per refit.' },
+};
 
 export const ROCKETS = {
   scout_1: {
@@ -148,6 +217,7 @@ export const ROCKETS = {
     isp: 345,
     crewCap: 0,
     reusable: false,
+    hasHeatshield: true,
     refurbCost: 0,
     refurbDays: 0,
     reqPadLevel: 1,
@@ -164,6 +234,7 @@ export const ROCKETS = {
     isp: 375,
     crewCap: 0,
     reusable: true,
+    hasHeatshield: true,
     refurbCost: 5500,
     refurbDays: 1.5,
     reqPadLevel: 1,
@@ -180,6 +251,7 @@ export const ROCKETS = {
     isp: 410,
     crewCap: 2,
     reusable: true,
+    hasHeatshield: true,
     refurbCost: 8000,
     refurbDays: 2.0,
     reqPadLevel: 1,
@@ -197,6 +269,7 @@ export const ROCKETS = {
     isp: 435,
     crewCap: 4,
     reusable: true,
+    hasHeatshield: true,
     refurbCost: 14000,
     refurbDays: 3.5,
     reqPadLevel: 2,
@@ -214,6 +287,7 @@ export const ROCKETS = {
     isp: 450,
     crewCap: 1,
     reusable: true,
+    hasHeatshield: true,
     refurbCost: 16000,
     refurbDays: 4.5,
     reqPadLevel: 2,
@@ -232,6 +306,7 @@ export const ROCKETS = {
     isp: 340,
     crewCap: 2,
     reusable: true,
+    hasHeatshield: true,
     isCapsule: true,
     buyableOnEarth: false,
     refurbCost: 3000,
@@ -250,6 +325,7 @@ export const ROCKETS = {
     isp: 365,
     crewCap: 4,
     reusable: true,
+    hasHeatshield: true,
     isCapsule: true,
     buyableOnEarth: false,
     refurbCost: 4500,
@@ -268,6 +344,7 @@ export const ROCKETS = {
     isp: 415,
     crewCap: 2,
     reusable: true,
+    hasHeatshield: false,
     isVacuumLander: true,
     buyableOnEarth: false,
     refurbCost: 0,
@@ -286,6 +363,7 @@ export const ROCKETS = {
     isp: 430,
     crewCap: 3,
     reusable: true,
+    hasHeatshield: false,
     isVacuumLander: true,
     buyableOnEarth: false,
     shipyardBuild: { steel: 4, titanium: 3, electronics: 2 },
@@ -305,6 +383,7 @@ export const ROCKETS = {
     isp: 820,
     crewCap: 6,
     reusable: true,
+    hasHeatshield: false,
     isVacuumOnly: true,
     buyableOnEarth: false,
     shipyardBuild: { steel: 6, titanium: 6, electronics: 4 },
@@ -324,6 +403,7 @@ export const ROCKETS = {
     isp: 760,
     crewCap: 1,
     reusable: true,
+    hasHeatshield: false,
     isVacuumOnly: true,
     buyableOnEarth: false,
     shipyardBuild: { steel: 8, titanium: 6, electronics: 3 },
@@ -595,7 +675,7 @@ export function evaluateSquadSynergies(crewList = []) {
     list.push({ id: 'survey_team', name: 'Survey Team', icon: '🔭', desc: 'Pilot + Scientist: +20% expedition & sample science' });
   }
   if (roles.has('engineer') && roles.has('miner')) {
-    list.push({ id: 'ironclad', name: 'Ironclad', icon: '🛡️', desc: 'Engineer + Geologist: +20% mining/crafting & extra repair' });
+    list.push({ id: 'ironclad', name: 'Ironclad', icon: '🛡️', desc: 'Engineer + Geologist: +20% mining/crafting & +2% launch reliability' });
   }
   const nonCmdCount = [...roles].filter((r) => r !== 'commander').length;
   if (roles.has('commander') && nonCmdCount >= 2) {
@@ -611,13 +691,13 @@ export const ASTRONAUT_ROLES = {
     icon: '🕹️',
     category: 'flight',
     hireCost: 12000,
-    bonus: '-6% transit/lv · Aerobraking (Lv.3) · Off-Window (Lv.5)',
+    bonus: '-6% transit/lv · Auto-Pilot (Lv.2) · Aerobraking (Lv.3) · Off-Window (Lv.5)',
     unlocks: [
       'Lv.1: Crewed Landing · -6% transit',
-      'Lv.2: Auto-Pilot Assist · -12% transit · -1u fuel',
-      'Lv.3: Aerobraking (-25% Mars/Venus fuel) · -18% transit',
-      'Lv.4: Precision Approach · -24% transit · -2u fuel',
-      'Lv.5: Off-Window Launch · -30% transit · -3u fuel',
+      'Lv.2: Auto-Pilot (+2% launch rel) · -12% transit · -4% fuel',
+      'Lv.3: Aerobraking (-15% Mars/Venus Δv) · -18% transit · -6% fuel',
+      'Lv.4: Precision Approach · -24% transit · -6% fuel',
+      'Lv.5: Off-Window Launch · -30% transit · -12% fuel',
     ],
   },
   scientist: {

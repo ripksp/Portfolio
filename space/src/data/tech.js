@@ -1,4 +1,4 @@
-// 17-node Tech Tree across 4 branches (Tier 1 Lunar -> Tier 2 Mars/Stations -> Tier 3 Outer System)
+// 18-node Tech Tree across 4 branches (Tier 1 Lunar -> Tier 2 Mars/Stations -> Tier 3 Outer System)
 
 export const TECH_BRANCHES = [
   { id: 'propulsion', name: 'Propulsion', icon: '🚀' },
@@ -137,7 +137,7 @@ export const TECHS = {
     cost: 85,
     requires: ['tech_isru'],
     icon: '🌱',
-    desc: 'Unlocks Greenhouse (-20% O2 drain/lvl) & halves shipboard transit ECLSS.',
+    desc: 'Unlocks Hydroponics (-20% outpost O2/Food drain/lvl) & grows rations locally from Water Ice.',
   },
   tech_metallurgy: {
     id: 'tech_metallurgy',

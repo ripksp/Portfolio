@@ -107,7 +107,7 @@ export const MILESTONE_CONTRACTS = [
     rewardCredits: 95000,
     rewardScience: 60,
     check: { type: 'sat_count_world', worldId: 'mars', count: 1 },
-    order: 10,
+    order: 12,
   },
   {
     id: 'ms_phobos_outpost',
@@ -116,7 +116,7 @@ export const MILESTONE_CONTRACTS = [
     rewardCredits: 85000,
     rewardScience: 55,
     check: { type: 'outpost_exists', worldId: 'phobos' },
-    order: 11,
+    order: 13,
   },
   {
     id: 'ms_mars_colony',
@@ -125,7 +125,7 @@ export const MILESTONE_CONTRACTS = [
     rewardCredits: 160000,
     rewardScience: 95,
     check: { type: 'outpost_crew', worldId: 'mars', count: 1 },
-    order: 12,
+    order: 14,
   },
   {
     id: 'ms_ceres_frontier',
@@ -134,7 +134,7 @@ export const MILESTONE_CONTRACTS = [
     rewardCredits: 260000,
     rewardScience: 150,
     check: { type: 'outpost_exists', worldId: 'ceres' },
-    order: 13,
+    order: 15,
   },
 ];
 

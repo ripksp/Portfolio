@@ -103,6 +103,26 @@ export const WORLDS = {
     orbitPeriod: 28,
     angleOffset: 0.4,
     terrainSlots: ['crater', 'ridge', 'lava_tube', 'pad_zone', 'vein', 'crater', 'ridge'],
+    colonyStyle: 'plateau',
+    hasLavaTubeShelter: true,
+    siteBonuses: {
+      isAerostat: false,
+      hasLavaTube: true,
+      solarMult: 1.35,
+      volatileMineMult: 1.35,
+      metalMineMult: 1.15,
+      habitatBedBonus: 2,
+      habitatLsMult: 0.85,
+      storageBonusMult: 1.25,
+      sabatierMult: 1.0,
+      refineryMult: 1.1,
+      greenhouseMult: 1.1,
+      labels: [
+        'Shackleton Ice Rim (+35% Volatiles · +35% ISRU Fuel)',
+        'Mare Tranquillitatis Ridge (+35% Solar)',
+        'Lava Tube Shelter (+2 Beds · -15% O2 · +25% Depot)',
+      ],
+    },
     palette: {
       skyTop: '#04060d',
       skyMid: '#080c19',
@@ -154,6 +174,25 @@ export const WORLDS = {
     orbitPeriod: 12,
     angleOffset: 2.4,
     terrainSlots: ['crater', 'vein', 'ridge', 'pad_zone', 'crater', 'vein', 'lava_tube'],
+    colonyStyle: 'asteroid',
+    hasLavaTubeShelter: false,
+    siteBonuses: {
+      isAerostat: false,
+      hasLavaTube: false,
+      solarMult: 1.0,
+      volatileMineMult: 1.3,
+      metalMineMult: 1.25,
+      habitatBedBonus: 0,
+      habitatLsMult: 1.0,
+      storageBonusMult: 1.2,
+      sabatierMult: 1.2,
+      refineryMult: 1.15,
+      greenhouseMult: 1.0,
+      labels: [
+        'Stickney Crater Volatiles (+30% Ice · +20% Sabatier)',
+        'Microgravity Regolith (+25% Metals · +20% Depot)',
+      ],
+    },
     palette: {
       skyTop: '#05070e',
       skyMid: '#0d0c16',
@@ -204,6 +243,26 @@ export const WORLDS = {
     orbitPeriod: 687,
     angleOffset: 2.2,
     terrainSlots: ['lava_tube', 'ridge', 'crater', 'pad_zone', 'vein', 'ridge', 'crater'],
+    colonyStyle: 'canyon',
+    hasLavaTubeShelter: true,
+    siteBonuses: {
+      isAerostat: false,
+      hasLavaTube: true,
+      solarMult: 1.25,
+      volatileMineMult: 1.2,
+      metalMineMult: 1.3,
+      habitatBedBonus: 2,
+      habitatLsMult: 0.85,
+      storageBonusMult: 1.25,
+      sabatierMult: 1.2,
+      refineryMult: 1.2,
+      greenhouseMult: 1.15,
+      labels: [
+        'Valles Marineris Strata (+30% Metals · +20% Refinery)',
+        'Jezero Ridge & CO2 Air (+25% Solar · +20% Sabatier)',
+        'Olympus Lava Tube (+2 Beds · -15% O2 · +25% Depot)',
+      ],
+    },
     palette: {
       skyTop: '#2c1717',
       skyMid: '#7d3b2b',
@@ -258,7 +317,27 @@ export const WORLDS = {
     orbitRadius: 0.68,
     orbitPeriod: 225,
     angleOffset: 4.1,
-    terrainSlots: ['ridge', 'vein', 'vein', 'pad_zone', 'ridge', 'lava_tube', 'vein'],
+    terrainSlots: ['ridge', 'vein', 'vein', 'pad_zone', 'ridge', 'ridge', 'vein'],
+    colonyStyle: 'aerostat',
+    hasLavaTubeShelter: false,
+    siteBonuses: {
+      isAerostat: true,
+      hasLavaTube: false,
+      solarMult: 1.4,
+      volatileMineMult: 1.0,
+      metalMineMult: 1.25,
+      habitatBedBonus: 0,
+      habitatLsMult: 1.0,
+      storageBonusMult: 1.0,
+      sabatierMult: 1.0,
+      refineryMult: 1.2,
+      greenhouseMult: 1.25,
+      labels: [
+        '52 km Aerostat Sky Deck (+40% Solar · +25% Hydroponics)',
+        'Upper-Atmosphere Lab (2.5x Science Multiplier)',
+        'Cloud-Deck Buoyant Platform (No Lava Tubes)',
+      ],
+    },
     palette: {
       skyTop: '#4a3210',
       skyMid: '#9a6f24',
@@ -282,7 +361,7 @@ export const WORLDS = {
       { id: 'ishtar_highlands', name: 'Ishtar Highlands', difficulty: 3, durationDays: 2.4, roverRequired: false, samples: 2, ore: { rare_earths: 5 }, veinBonus: { rare_earths: 0.45 } },
       { id: 'aphrodite_terra', name: 'Aphrodite Terra', difficulty: 4, durationDays: 3.4, roverRequired: true, samples: 4, ore: { gold_ore: 7, titanium_ore: 5 }, veinBonus: { gold_ore: 0.6 } },
     ],
-    description: 'High solar power and precious heavy metals under golden clouds.',
+    description: 'Floating 52 km cloud-deck aerostats — intense solar power, 2.5x science & heavy metals.',
   },
   ceres: {
     id: 'ceres',
@@ -310,6 +389,26 @@ export const WORLDS = {
     orbitPeriod: 1680,
     angleOffset: 5.1,
     terrainSlots: ['crater', 'crater', 'vein', 'pad_zone', 'lava_tube', 'crater', 'vein'],
+    colonyStyle: 'dwarf',
+    hasLavaTubeShelter: true,
+    siteBonuses: {
+      isAerostat: false,
+      hasLavaTube: true,
+      solarMult: 1.0,
+      volatileMineMult: 1.45,
+      metalMineMult: 1.4,
+      habitatBedBonus: 2,
+      habitatLsMult: 0.85,
+      storageBonusMult: 1.35,
+      sabatierMult: 1.25,
+      refineryMult: 1.25,
+      greenhouseMult: 1.0,
+      labels: [
+        'Occator Cryo-Mantle (+45% Volatiles · +25% Sabatier)',
+        'Ahuna Core Vein (+40% Metals · +35% Export Value)',
+        'Ice-Cavern Shelter (+2 Beds · -15% O2 · +35% Depot)',
+      ],
+    },
     palette: {
       skyTop: '#03050c',
       skyMid: '#070b17',
@@ -340,20 +439,24 @@ export const WORLDS = {
 
 export const WORLD_ORDER = ['earth', 'moon', 'phobos', 'mars', 'venus', 'ceres'];
 
+const hasOwn = (obj, key) => typeof key === 'string' && obj != null && Object.prototype.hasOwnProperty.call(obj, key);
+const own = (obj, key) => (hasOwn(obj, key) ? obj[key] : undefined);
+
 export function isWorldUnlocked(worldId, techSet) {
-  const w = WORLDS[worldId];
+  const w = own(WORLDS, worldId);
   if (!w) return false;
   if (!w.reqTech) return true;
-  return techSet.has(w.reqTech);
+  return Boolean(techSet && typeof techSet.has === 'function' && techSet.has(w.reqTech));
 }
 
 export function getTransferWindow(worldId, gameDay = 1) {
-  const w = WORLDS[worldId];
+  const w = own(WORLDS, worldId);
   if (!w || !w.windowPeriodDays) {
     return { hasWindow: false, status: 'always', dvMult: 1.0, label: 'Anytime', nextInDays: 0 };
   }
   const period = w.windowPeriodDays;
-  const phase = (((gameDay || 0) + (w.windowPhaseOffset || 0)) % period + period) % period;
+  const safeDay = (typeof gameDay === 'number' && Number.isFinite(gameDay)) ? gameDay : 0;
+  const phase = ((safeDay + (w.windowPhaseOffset || 0)) % period + period) % period;
   const frac = phase / period; // 0..1; optimal near 0 (0.0..0.18 or 0.92..1.0)
   if (frac <= 0.18 || frac >= 0.92) {
     return { hasWindow: true, status: 'optimal', dvMult: 0.75, label: 'Optimal Window (-25% Δv)', nextInDays: 0 };
@@ -370,13 +473,13 @@ export function isStationLoc(loc) {
 }
 
 export function worldIdFromLoc(loc) {
-  if (!loc) return 'earth';
+  if (!loc || typeof loc !== 'string') return 'earth';
   return isStationLoc(loc) ? loc.slice(8) : loc;
 }
 
 export function locLabel(loc) {
   const wId = worldIdFromLoc(loc);
-  const w = WORLDS[wId] || WORLDS.earth;
+  const w = own(WORLDS, wId) || WORLDS.earth;
   return isStationLoc(loc) ? `${w.shortName} Station` : w.shortName;
 }
 
@@ -438,14 +541,16 @@ const STATION_LEGS = {
 };
 
 export function getOrbitalLeg(originLoc, targetLoc) {
-  const key = `${originLoc}->${targetLoc}`;
-  if (STATION_LEGS[key]) return STATION_LEGS[key];
-
+  if (typeof originLoc !== 'string' || typeof targetLoc !== 'string') return null;
   const oW = worldIdFromLoc(originLoc);
   const tW = worldIdFromLoc(targetLoc);
-  const orig = WORLDS[oW];
-  const tgt = WORLDS[tW];
+  const orig = own(WORLDS, oW);
+  const tgt = own(WORLDS, tW);
   if (!orig || !tgt) return null;
+
+  const key = `${originLoc}->${targetLoc}`;
+  const direct = own(STATION_LEGS, key);
+  if (direct) return direct;
 
   // Earth surface -> any orbital station (matches target.orbitDv & orbitTransitDays!)
   if (originLoc === 'earth' && isStationLoc(targetLoc)) {
@@ -454,7 +559,7 @@ export function getOrbitalLeg(originLoc, targetLoc) {
 
   // Off-world surface -> foreign orbital station (ascent to local orbit + inter-station transfer)
   if (!isStationLoc(originLoc) && isStationLoc(targetLoc) && oW !== tW) {
-    const ascent = STATION_LEGS[`${oW}->station:${oW}`] || { dv: Math.max(800, orig.returnDv), days: 0.25 };
+    const ascent = own(STATION_LEGS, `${oW}->station:${oW}`) || { dv: Math.max(800, orig.returnDv), days: 0.25 };
     const xfer = getOrbitalLeg(`station:${oW}`, targetLoc) || { dv: 1600, days: Math.max(2.8, tgt.orbitTransitDays) };
     return { dv: ascent.dv + xfer.dv, days: ascent.days + xfer.days };
   }
