@@ -445,10 +445,24 @@ export const STATION_PAYLOAD_MODULES = {
     maxLevel: 1,
     desc: 'Unlocks 0g Orbital Shipyard & Assembly Tug (Req Fairing L).',
   },
+  st_hotel: {
+    id: 'st_hotel',
+    name: 'Orbital Space Hotel',
+    icon: '🏨',
+    mass: 5.8,
+    fairingSize: 3,
+    cost: 48000,
+    modKey: 'space_hotel',
+    incBy: 1,
+    reqMod: 'ppe_solar',
+    reqTech: 'tech_orbital_stations',
+    maxLevel: 2,
+    desc: 'Hosts 4 orbital tourists/lvl for +$450/d passive revenue (Req Fairing L).',
+  },
 };
 
 export const STATION_PAYLOAD_ORDER = [
-  'st_core', 'st_ppe', 'st_halo', 'st_cryo', 'st_lab', 'st_centrifuge', 'st_drydock',
+  'st_core', 'st_ppe', 'st_halo', 'st_cryo', 'st_lab', 'st_centrifuge', 'st_drydock', 'st_hotel',
 ];
 
 export const SHIPYARD_VESSEL_ORDER = ['valkyrie_lander', 'hermes_cruiser', 'clydesdale_freighter'];

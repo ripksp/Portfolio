@@ -8,6 +8,7 @@ import {
   RECIPES,
   RESOURCES,
   ROCKETS,
+  ROVER_TIERS,
   SATELLITES,
   STATION_CORE_COST,
   STATION_REFITS,
@@ -26,7 +27,7 @@ import {
 } from '../data/parts.js';
 import { TECHS } from '../data/tech.js';
 import { getMissionTitle, getMissionUnlockLabels, isPresetMissionUnlocked } from '../data/tutorial.js';
-import { WORLDS, WORLD_ORDER, isStationLoc, isWorldUnlocked, locLabel, worldIdFromLoc } from '../data/worlds.js';
+import { WORLDS, WORLD_ORDER, isAirlessLowGWorld, isStationLoc, isWorldUnlocked, locLabel, worldIdFromLoc } from '../data/worlds.js';
 import { calcLaunchReliability, calcPayloadMass, evaluateFlightPlan, evaluateModularStack } from './physics.js';
 import {
   getAgencyStaffPerks,
@@ -47,10 +48,19 @@ import {
   seedInitialContracts,
   syncOutpostModules,
 } from './state.js';
-import { addScience, evaluateContracts, getEffectiveSellPrice, getWorldCrew, hasActiveFlagship } from './simulation.js';
+import {
+  addScience,
+  awardCrewXp,
+  evaluateContracts,
+  getEffectiveSellPrice,
+  getOutpostSynergies,
+  getWorldCrew,
+  getWorldScienceMult,
+  hasActiveFlagship,
+} from './simulation.js';
 import { evaluateTrophies } from './trophies.js';
 
-export { hasActiveFlagship };
+export { getOutpostSynergies, hasActiveFlagship };
 
 const hasOwn = (obj, key) => typeof key === 'string' && obj != null && Object.prototype.hasOwnProperty.call(obj, key);
 const own = (obj, key) => (hasOwn(obj, key) ? obj[key] : undefined);
@@ -1393,12 +1403,21 @@ export function upgradeHqFacility(state, facilityId) {
 // Curated Colony Actions (authoritative on outpost.buildings, synced to modules & legacy slots)
 export function buildOrUpgradeOutpostModule(state, worldId, moduleId) {
   const outpost = own(state.outposts, worldId);
-  if (!outpost) return fail(state, 'Land on this world first to establish an outpost.');
+  const world = own(WORLDS, worldId);
+  if (!outpost || !world) return fail(state, 'Land on this world first to establish an outpost.');
   const modId = normalizeBuildingId(moduleId);
   const def = own(OUTPOST_MODULES, modId);
   if (!def) return fail(state, 'Unknown module.');
+  if (def.airlessOnly && !isAirlessLowGWorld(world)) {
+    return fail(state, `${def.name} requires an airless low-gravity surface (Moon, Phobos, Ceres).`);
+  }
+  if (def.aerostatOnly && !world.cloudStationOnly) {
+    return fail(state, `${def.name} requires a dense cloud-deck Aerostat colony (Venus).`);
+  }
   const techSet = getTechSet(state);
-  if (def.reqTech && !techSet.has(def.reqTech)) return fail(state, `Requires ${own(TECHS, def.reqTech)?.name || def.reqTech}.`);
+  if (def.reqTech && !techSet.has(def.reqTech) && state.mode !== 'sandbox') {
+    return fail(state, `Requires ${own(TECHS, def.reqTech)?.name || def.reqTech}.`);
+  }
 
   syncOutpostModules(outpost);
   const curLvl = own(outpost.buildings, modId) || 0;
@@ -1682,7 +1701,10 @@ export function startExpedition(state, worldId, siteId, astroId, useRover = fals
   astro.status = 'expedition';
   const pilotLv = astro.role === 'pilot' ? getStaffLevel(astro) : 0;
   const pilotMult = pilotLv >= 3 ? 0.45 : pilotLv === 2 ? 0.60 : pilotLv === 1 ? 0.75 : 1.0;
-  const speedMult = (useRover ? 0.6 : 1.0) * pilotMult;
+  const rLvl = Math.max(1, Math.min(3, Math.floor(Number(outpost.roverLevel) || 1)));
+  const rTier = ROVER_TIERS[rLvl] || ROVER_TIERS[1];
+  const roverSpeed = useRover ? (rTier.speedMult || 0.6) : 1.0;
+  const speedMult = roverSpeed * pilotMult;
   state.expeditions.push({
     id: nextId(state, 'exp'),
     worldId,
@@ -1690,12 +1712,103 @@ export function startExpedition(state, worldId, siteId, astroId, useRover = fals
     siteName: site.name,
     astronautId: astro.id,
     usedRover: useRover,
+    roverLevel: useRover ? rLvl : 0,
+    yieldMult: useRover ? (rTier.yieldMult || 1.0) : 1.0,
     progress: 0,
-    durationDays: Math.max(0.6, site.durationDays * speedMult),
+    durationDays: Math.max(0.4, Math.round(site.durationDays * speedMult * 100) / 100),
     samples: site.samples,
     ore: { ...site.ore },
   });
-  return ok(state, `${astro.name} departed for ${site.name}${useRover ? ' by Rover' : ''}!`, 'rover');
+  return ok(state, `${astro.name} departed for ${site.name}${useRover ? ` by ${rTier.shortName} Rover` : ''}!`, 'rover');
+}
+
+export function upgradeRover(state, worldId) {
+  if (!hasOwn(WORLDS, worldId) || worldId === 'earth') {
+    return fail(state, 'Select an off-world outpost to upgrade its rover.');
+  }
+  const outpost = own(state && state.outposts, worldId);
+  if (!outpost) return fail(state, 'Establish an outpost first.');
+  const techSet = getTechSet(state);
+  const hasRoverOrTech =
+    (outpost.inventory?.rover_unit || 0) >= 1 ||
+    (state.expeditions || []).some((e) => e && e.worldId === worldId && e.usedRover) ||
+    techSet.has('tech_rovers') ||
+    state.mode === 'sandbox';
+  if (!hasRoverOrTech) {
+    return fail(state, 'Research Surface Rovers or deliver a Surface Rover to this outpost first.');
+  }
+  const curLvl = Math.max(1, Math.min(3, Math.floor(Number(outpost.roverLevel) || 1)));
+  if (curLvl >= 3) {
+    return fail(state, 'Artemis LTV Rover is already at maximum tier (Mk.III).');
+  }
+  const nextLvl = curLvl + 1;
+  const tier = ROVER_TIERS[nextLvl];
+  if (!tier) return fail(state, 'Invalid rover upgrade tier.');
+  if (state.credits < (tier.credits || 0)) {
+    return fail(state, `Need $${(tier.credits || 0).toLocaleString()} Credits for ${tier.name}.`);
+  }
+  for (const [resId, qty] of Object.entries(tier.cost || {})) {
+    if ((own(outpost.inventory, resId) || 0) < qty) {
+      return fail(state, `Need ${qty} ${own(RESOURCES, resId)?.name || resId} at ${outpost.name}.`);
+    }
+  }
+  state.credits -= (tier.credits || 0);
+  for (const [resId, qty] of Object.entries(tier.cost || {})) {
+    outpost.inventory[resId] -= qty;
+  }
+  outpost.roverLevel = nextLvl;
+  evaluateTrophies(state);
+  return ok(state, `Upgraded ${outpost.name} rover bay to ${tier.name}!`, 'rover');
+}
+
+export function resolveExpeditionEvent(state, worldId, choiceId) {
+  if (!hasOwn(WORLDS, worldId) || worldId === 'earth') {
+    return fail(state, 'Invalid off-world outpost.');
+  }
+  const outpost = own(state && state.outposts, worldId);
+  if (!outpost || !outpost.activeExpeditionEvent) {
+    return fail(state, 'No active surface anomaly event at this outpost.');
+  }
+  const ev = outpost.activeExpeditionEvent;
+  if (!Array.isArray(ev.choices) || typeof choiceId !== 'string') {
+    return fail(state, 'Invalid anomaly choice.');
+  }
+  const choice = ev.choices.find((c) => c && c.id === choiceId);
+  if (!choice) {
+    return fail(state, 'Unknown anomaly response option.');
+  }
+
+  const rewards = [];
+  if (choice.science && choice.science > 0) {
+    const sciGain = Math.round(choice.science * getWorldScienceMult(worldId));
+    addScience(state, sciGain);
+    rewards.push(`+${sciGain} ⚗️`);
+  }
+  if (choice.credits && choice.credits > 0) {
+    state.credits += choice.credits;
+    state.stats.totalCreditsEarned = (state.stats.totalCreditsEarned || 0) + choice.credits;
+    rewards.push(`+$${choice.credits.toLocaleString()}`);
+  }
+  if (choice.resources && typeof choice.resources === 'object') {
+    for (const [resId, qty] of Object.entries(choice.resources)) {
+      if (!hasOwn(RESOURCES, resId) || !(qty > 0)) continue;
+      outpost.inventory[resId] = (own(outpost.inventory, resId) || 0) + qty;
+      rewards.push(`+${qty} ${RESOURCES[resId].name}`);
+    }
+  }
+  const astro = (ev.astronautId && state.astronauts.find((a) => a.id === ev.astronautId))
+    || state.astronauts.find((a) => a.location === worldId && a.status !== 'flying');
+  if (astro) {
+    if (choice.xp && choice.xp > 0) awardCrewXp(astro, choice.xp);
+    if (choice.fatigue && Number.isFinite(choice.fatigue)) {
+      astro.fatigue = Math.min(100, Math.max(0, (astro.fatigue || 0) + choice.fatigue));
+    }
+  }
+
+  outpost.activeExpeditionEvent = null;
+  evaluateContracts(state);
+  evaluateTrophies(state);
+  return ok(state, `Anomaly resolved (${ev.title}): ${rewards.join(', ') || 'Telemetry logged'}!`, 'fanfare');
 }
 
 export function startOrbitalScan(state, worldId) {

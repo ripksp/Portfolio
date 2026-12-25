@@ -35,6 +35,7 @@ import {
   refuelRocketForTrip,
   refreshRecruitPoolAction,
   refurbishRocket,
+  resolveExpeditionEvent,
   retireRocket,
   saveCustomBlueprint,
   sellAllExports,
@@ -50,6 +51,7 @@ import {
   unloadRocketFuel,
   unlockTech,
   upgradeHqFacility,
+  upgradeRover,
   upgradeStationModule,
 } from '../engine/actions.js';
 import { evaluateModularStack, formatDuration, getStackCoManifestSize } from '../engine/physics.js';
@@ -312,6 +314,8 @@ function consumeEvents() {
       audio.play('booster_land');
     } else if (evt.type === 'stationAssemble') {
       audio.play('dock');
+    } else if (evt.type === 'expeditionEvent') {
+      audio.play('event');
     } else if (evt.type === 'launchAnim') {
       canvasView.triggerAnim('launch', evt.worldId, evt.rocketTypeId, evt.stack || null, {
         reusableStage1: evt.reusableStage1,
@@ -1460,6 +1464,12 @@ elTabContent.addEventListener('click', (e) => {
       break;
     case 'expedition':
       startExpedition(state, btn.dataset.world, btn.dataset.site, null, btn.dataset.rover === '1');
+      break;
+    case 'upgrade-rover':
+      upgradeRover(state, btn.dataset.world);
+      break;
+    case 'resolve-exp-event':
+      resolveExpeditionEvent(state, btn.dataset.world, btn.dataset.choice);
       break;
     case 'scan-world':
       startOrbitalScan(state, btn.dataset.id);

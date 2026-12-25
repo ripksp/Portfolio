@@ -667,6 +667,91 @@ export function getIsoBuildingSprite(id, frame = 0, level = 1) {
         }
         break;
       }
+      case 'med_dome': {
+        // Grounded foundation collar + right-cast directional shadow
+        drawIsoPad(31, 40, 23, 8, 3);
+        ell(ctx, 43, 39, 13, 4.5, shCol);
+        // Secondary wellness dome on right
+        ell(ctx, 41, 39, 10, 3.8, '#334155');
+        ctx.beginPath(); ctx.arc(41, 39, 9.5, Math.PI, 0); ctx.closePath();
+        ctx.fillStyle = '#cbd5e1'; ctx.fill(); ctx.strokeStyle = out; ctx.lineWidth = 1.2; ctx.stroke();
+        px(ctx, 37, 33, 8, 3, '#22d3ee');
+        // Primary ceramic-white medical dome on left
+        ell(ctx, 24, 40, 13.5, 4.8, '#334155');
+        const mg = ctx.createRadialGradient(20, 26, 2, 24, 34, 15);
+        mg.addColorStop(0, '#ffffff');
+        mg.addColorStop(0.65, '#e2e8f0');
+        mg.addColorStop(1, '#64748b');
+        ctx.beginPath(); ctx.arc(24, 40, 13, Math.PI, 0); ctx.closePath();
+        ctx.fillStyle = mg; ctx.fill(); ctx.strokeStyle = out; ctx.lineWidth = 1.4; ctx.stroke();
+        // Glowing cyan atrium band + crisp coral-red aerospace medical cross
+        px(ctx, 15, 36, 18, 2.5, frame === 0 ? '#22d3ee' : '#67e8f9');
+        px(ctx, 22.5, 29, 3, 7, '#fb7185');
+        px(ctx, 20.5, 31, 7, 3, '#fb7185');
+        break;
+      }
+      case 'surface_lab': {
+        // Grounded foundation curb + strictly right-cast shadow
+        poly(ctx, [[31, 44], [53, 38], [60, 35], [40, 42]], shCol);
+        poly(ctx, [[11, 25], [33, 19], [53, 25], [31, 32]], '#f8fafc', out, 1.3);
+        poly(ctx, [[11, 25], [31, 32], [31, 44], [11, 37]], '#e2e8f0', out, 1.3);
+        poly(ctx, [[31, 32], [53, 25], [53, 38], [31, 44]], '#64748b', out, 1.3);
+        poly(ctx, [[11, 35], [31, 42], [31, 44], [11, 37]], '#94a3b8', out, 1);
+        poly(ctx, [[31, 42], [53, 36], [53, 38], [31, 44]], '#334155', out, 1);
+        // Teal/cyan spectroscopy viewport + sample airlock drum
+        poly(ctx, [[14, 29], [27, 33.5], [27, 38], [14, 33.5]], '#0d9488');
+        poly(ctx, [[14, 29], [27, 33.5], [27, 35], [14, 30.5]], frame === 0 ? '#5eead4' : '#22d3ee');
+        drawShadedCylinder(ctx, 36, 29, 10, 10);
+        // Rooftop lidar sensor mast & spectrograph dish
+        px(ctx, 31, 10, 2, 13, '#64748b');
+        ell(ctx, 32, 10, 5, 2.2, '#f8fafc');
+        ell(ctx, 32, 10, 2, 1, frame === 0 ? '#22d3ee' : '#34d399');
+        break;
+      }
+      case 'mass_driver': {
+        // Heavy anchored concrete recoil foundation pad + right-cast rail shadow
+        drawIsoPad(28, 41, 24, 8, 3.5);
+        poly(ctx, [[26, 41], [58, 32], [62, 35], [32, 44]], shCol);
+        // Armored breech capacitor bank planted on left of pad
+        poly(ctx, [[10, 29], [24, 25], [30, 29], [16, 33]], '#f8fafc', out, 1.3);
+        poly(ctx, [[10, 29], [16, 33], [16, 42], [10, 38]], '#cbd5e1', out, 1.3);
+        poly(ctx, [[16, 33], [30, 29], [30, 38], [16, 42]], '#475569', out, 1.3);
+        // Support A-frame pylons bolted to pad
+        poly(ctx, [[33, 39], [36, 24], [39, 24], [36, 39]], '#64748b', out, 1);
+        poly(ctx, [[45, 36], [49, 16], [52, 16], [48, 36]], '#334155', out, 1);
+        // Ascending electromagnetic twin-rail accelerator track (bottom-left -> upper-right)
+        poly(ctx, [[18, 31], [56, 10], [59, 13], [21, 34]], '#1e293b', out, 1.3);
+        poly(ctx, [[19, 30], [57, 9], [58, 11], [20, 32]], '#e2e8f0');
+        // Glowing cyan electromagnetic accelerator coils along the rail
+        for (let k = 0; k < 4; k++) {
+          const cx0 = 25 + k * 9;
+          const cy0 = 27 - k * 5;
+          const activeCoil = (frame + k) % 2 === 0;
+          poly(ctx, [[cx0 - 2, cy0 - 3], [cx0 + 2, cy0 - 5], [cx0 + 4, cy0 + 1], [cx0, cy0 + 3]], activeCoil ? '#22d3ee' : '#0284c7', out, 0.9);
+        }
+        ell(ctx, 58, 10, 2.5, 2.5, frame === 0 ? '#67e8f9' : '#fbbf24');
+        break;
+      }
+      case 'cloud_scoop': {
+        // Anchored aerostat intake skid deck + right-cast shadow
+        drawIsoPad(31, 40, 24, 8, 3);
+        ell(ctx, 43, 39, 12, 4, shCol);
+        // Cryogenic condenser tank behind turbines
+        drawShadedCylinder(ctx, 32, 17, 15, 22);
+        px(ctx, 32, 25, 15, 3, '#22d3ee');
+        // Dual Venturi atmospheric scoop cowlings facing left/front into wind stream
+        for (const [sx, sy] of [[18, 29], [28, 33]]) {
+          poly(ctx, [[sx - 6, sy - 6], [sx + 8, sy - 8], [sx + 8, sy + 4], [sx - 6, sy + 6]], '#cbd5e1', out, 1.3);
+          ell(ctx, sx - 6, sy, 4.2, 6.2, '#0f172a');
+          ell(ctx, sx - 6, sy, 3.0, 4.6, frame === 0 ? '#38bdf8' : '#22d3ee');
+          px(ctx, sx - 7, sy - 1, 2.5, 2, '#f8fafc'); // turbine spinner hub
+          px(ctx, sx - 2, sy + 5, 5, 4, '#475569'); // bolted deck strut
+        }
+        // Subtle intake vapor wisps
+        px(ctx, 6 + frame * 2, 27, 4, 1.5, 'rgba(254, 240, 138, 0.75)');
+        px(ctx, 13 + frame * 2, 33, 5, 1.5, 'rgba(165, 243, 252, 0.75)');
+        break;
+      }
       default:
         drawIsoPad(32, 40, 18, 6.5, 3);
         drawShadedCylinder(ctx, 18, 22, 28, 19);
@@ -799,30 +884,58 @@ export function getAstronautSprite(frame = 0, roleOrTint = 'pilot') {
   return sprite;
 }
 
-export function getRoverSprite(frame = 0) {
-  const key = `rover_hi2_${frame}`;
+export function getRoverSprite(frame = 0, tier = 1) {
+  const lv = Math.max(1, Math.min(3, Math.floor(Number(tier) || 1)));
+  const key = `rover_hi3_${frame}_mk${lv}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
-  const sprite = makeCanvas(32, 20, (ctx) => {
+  const sprite = makeCanvas(34, 22, (ctx) => {
     const out = '#0b1120';
-    // Right-cast chassis & wheel contact shadow (strictly tucked right/under tires, zero gap below tires!)
-    poly(ctx, [[8, 15], [27, 13], [31, 14.5], [14, 16.5]], 'rgba(9,14,23,0.36)');
-    // Open-frame white/slate Artemis LTV rover
-    poly(ctx, [[5, 9], [22, 6], [27, 11], [10, 14]], '#e2e8f0', out, 1.2);
-    poly(ctx, [[10, 14], [27, 11], [27, 14], [10, 16]], '#94a3b8', out, 1);
-    px(ctx, 11, 10, 8, 2, '#22d3ee'); // battery telemetry tray
-    // Tubular roll bar & comms mast dish
-    px(ctx, 10, 5, 1.5, 6, '#64748b');
-    px(ctx, 18, 4, 1.5, 6, '#64748b');
-    px(ctx, 10, 4, 9.5, 1.5, '#cbd5e1');
-    px(ctx, 21, 2, 1.5, 6, '#94a3b8');
-    ell(ctx, 22, 2, 3, 1.5, '#f8fafc');
-    px(ctx, 26, 11, 2, 1.5, '#fef08a'); // headlight
-    // 4 dark treaded wheels planted on ground
+    // Right-cast chassis & wheel contact shadow (strictly tucked right/under tires)
+    poly(ctx, [[8, 16], [28, 14], [32, 15.5], [14, 17.5]], 'rgba(9,14,23,0.36)');
+
+    // Chassis bed
+    const hullTop = lv === 3 ? '#f8fafc' : '#e2e8f0';
+    const hullSide = lv === 3 ? '#3b82f6' : lv === 2 ? '#eab308' : '#94a3b8';
+    poly(ctx, [[5, 10], [23, 7], [28, 12], [10, 15]], hullTop, out, 1.2);
+    poly(ctx, [[10, 15], [28, 12], [28, 15], [10, 17]], hullSide, out, 1);
+
+    if (lv === 1) {
+      // Mk.I: Open-frame Artemis LTV
+      px(ctx, 11, 11, 8, 2, '#22d3ee');
+      px(ctx, 10, 6, 1.5, 6, '#64748b');
+      px(ctx, 18, 5, 1.5, 6, '#64748b');
+      px(ctx, 10, 5, 9.5, 1.5, '#cbd5e1');
+    } else if (lv === 2) {
+      // Mk.II: Pressurized cabin canopy + dorsal solar wing
+      poly(ctx, [[10, 6], [20, 4.5], [23, 9], [12, 11]], '#f8fafc', out, 1.1);
+      poly(ctx, [[15, 6.2], [21, 5.5], [22.5, 8.8], [16, 9.8]], '#0284c7');
+      px(ctx, 16, 6.4, 4, 1.5, '#67e8f9');
+      poly(ctx, [[6, 5], [13, 4], [14, 6.5], [7, 7.5]], '#1d4ed8', out, 0.9); // solar deck
+    } else {
+      // Mk.III: Armored Deep-Core Lab LTV + RTG fin + laser mast + front core-drill arm
+      poly(ctx, [[9, 5], [21, 3.5], [24.5, 9], [12, 11.5]], '#ffffff', out, 1.2);
+      poly(ctx, [[15, 5.2], [22, 4.5], [23.5, 8.5], [16, 9.5]], '#0284c7');
+      px(ctx, 16.5, 5.5, 4.5, 1.5, '#22d3ee');
+      poly(ctx, [[5, 5], [9, 4], [9, 9], [5, 10]], '#fb7185', out, 0.9); // RTG radiator fin
+      px(ctx, 27, 10, 4, 1.8, '#fbbf24'); // front core-drill boom
+      px(ctx, 15, 1, 1.5, 4, '#cbd5e1');
+      ell(ctx, 15.8, 1.2, 1.8, 1.2, frame === 0 ? '#34d399' : '#22d3ee');
+    }
+
+    // Comms dish & headlights
+    px(ctx, 22, 2.5, 1.5, 5.5, '#94a3b8');
+    ell(ctx, 23, 2.5, 3, 1.5, '#f8fafc');
+    px(ctx, 27, 12, 2, 1.5, '#fef08a');
+
+    // Wheels (4 wheels on Mk.I, 6 bogie wheels on Mk.II & Mk.III)
     const wCol = frame === 0 ? '#0f172a' : '#1e293b';
-    for (const [wx, wy] of [[7, 14], [14, 15], [22, 13], [26, 14]]) {
-      ell(ctx, wx, wy, 2.6, 2.6, out);
-      ell(ctx, wx, wy, 1.8, 1.8, wCol);
-      px(ctx, wx - 0.5, wy - 0.5, 1, 1, '#94a3b8');
+    const wheels = lv >= 2
+      ? [[7, 15], [12.5, 16], [18, 15.2], [22, 14], [26.5, 14.8]]
+      : [[7, 15], [14, 16], [22, 14], [26.5, 15]];
+    for (const [wx, wy] of wheels) {
+      ell(ctx, wx, wy, 2.5, 2.5, out);
+      ell(ctx, wx, wy, 1.7, 1.7, wCol);
+      px(ctx, wx - 0.5, wy - 0.5, 1, 1, lv === 3 ? '#38bdf8' : '#94a3b8');
     }
   });
   spriteCache.set(key, sprite);
@@ -853,7 +966,8 @@ export function getStationSprite(modules = {}) {
   const cent = modules.centrifuge || 0;
   const ppe = modules.ppe_solar || 0;
   const drydock = modules.drydock || 0;
-  const key = `station_${cryo}_${dock}_${lab}_${hab}_${cent}_${ppe}_${drydock}`;
+  const hotel = modules.space_hotel || 0;
+  const key = `station_${cryo}_${dock}_${lab}_${hab}_${cent}_${ppe}_${drydock}_${hotel}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
 
   const sprite = makeCanvas(64, 34, (ctx) => {
@@ -892,6 +1006,13 @@ export function getStationSprite(modules = {}) {
     if (lab >= 1) {
       px(ctx, 38, 10, 6, 6, '#e2e8f0');
       px(ctx, 40, 12, 2, 2, '#34d399');
+    }
+
+    if (hotel >= 1) {
+      // Orbital Space Hotel panoramic luxury wing + warm golden observation cupola
+      px(ctx, 38, 3, 9, 6, '#f8fafc');
+      px(ctx, 39, 5, 7, 2, '#fbbf24');
+      px(ctx, 41, 1, 3, 2, '#67e8f9');
     }
 
     if (hab >= 1 || cent >= 1) {

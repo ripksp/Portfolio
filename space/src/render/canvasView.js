@@ -1,6 +1,6 @@
 // High-Craft 2D OLED Pixel-Art Canvas Renderer: Cached 3/4 Isometric Dioramas, Orbital Station, Live Flight & Solar Map
 import { HQ_FACILITIES, OUTPOST_MODULES } from '../data/catalog.js';
-import { WORLDS, WORLD_ORDER, getTransferWindow, isStationLoc, worldIdFromLoc } from '../data/worlds.js';
+import { WORLDS, WORLD_ORDER, getTransferWindow, isAirlessLowGWorld, isStationLoc, worldIdFromLoc } from '../data/worlds.js';
 import { computeFlightTelemetry, formatDuration } from '../engine/physics.js';
 import { isWorldVisible } from '../engine/progression.js';
 import { getStationSciencePerDay } from '../engine/simulation.js';
@@ -24,14 +24,18 @@ import {
 } from './sprites.js';
 
 const OFFWORLD_LAYOUT = [
-  { id: 'greenhouse',      dx: -76,  dy: -40 },
-  { id: 'habitat',         dx: -102, dy: 8   },
-  { id: 'storage_depot',   dx: -62,  dy: 42  },
-  { id: 'solar_array',     dx: 62,   dy: -46 },
-  { id: 'fission_reactor', dx: 112,  dy: -26 },
-  { id: 'mine_rig',        dx: 94,   dy: 12  },
-  { id: 'refinery',        dx: 52,   dy: 44  },
-  { id: 'sabatier_plant',  dx: -10,  dy: 50  },
+  { id: 'surface_lab',     dx: 26,   dy: -56 },
+  { id: 'greenhouse',      dx: -72,  dy: -38 },
+  { id: 'med_dome',        dx: -114, dy: -16 },
+  { id: 'habitat',         dx: -96,  dy: 12  },
+  { id: 'storage_depot',   dx: -62,  dy: 38  },
+  { id: 'solar_array',     dx: 74,   dy: -40 },
+  { id: 'fission_reactor', dx: 116,  dy: -20 },
+  { id: 'cloud_scoop',     dx: 84,   dy: 14  },
+  { id: 'mine_rig',        dx: 96,   dy: 12  },
+  { id: 'mass_driver',     dx: 136,  dy: 34  },
+  { id: 'refinery',        dx: 60,   dy: 42  },
+  { id: 'sabatier_plant',  dx: -20,  dy: 48  },
 ];
 
 const EARTH_LAYOUT = [
@@ -1533,29 +1537,43 @@ export class CanvasView {
 
         // Grounded armored power & propellant conduits connecting industrial modules to pad
         if (getLvl('solar_array') >= 1) {
-          this.drawSurfaceConduit(ctx, cx + 46 * s, cy - 34 * s, cx + 24 * s, cy - 12 * s, s, '#38bdf8');
+          this.drawSurfaceConduit(ctx, cx + 58 * s, cy - 30 * s, cx + 24 * s, cy - 12 * s, s, '#38bdf8');
         }
         if (getLvl('fission_reactor') >= 1) {
-          this.drawSurfaceConduit(ctx, cx + 98 * s, cy - 20 * s, cx + 34 * s, cy - 6 * s, s, '#34d399');
+          this.drawSurfaceConduit(ctx, cx + 102 * s, cy - 16 * s, cx + 34 * s, cy - 6 * s, s, '#34d399');
+        }
+        if (getLvl('mass_driver') >= 1 && isAirlessLowGWorld(world)) {
+          this.drawSurfaceConduit(ctx, cx + 124 * s, cy + 30 * s, cx + 56 * s, cy + 16 * s, s, '#22d3ee');
+        }
+        if (getLvl('cloud_scoop') >= 1 && isAerostat) {
+          this.drawSurfaceConduit(ctx, cx + 72 * s, cy + 14 * s, cx + 34 * s, cy + 6 * s, s, '#38bdf8');
         }
         if (getLvl('refinery') >= 1) {
-          this.drawSurfaceConduit(ctx, cx + 42 * s, cy + 38 * s, cx + 22 * s, cy + 14 * s, s, '#fb923c');
+          this.drawSurfaceConduit(ctx, cx + 48 * s, cy + 36 * s, cx + 22 * s, cy + 14 * s, s, '#fb923c');
         }
         if (getLvl('sabatier_plant') >= 1) {
-          this.drawSurfaceConduit(ctx, cx - 8 * s, cy + 44 * s, cx - 4 * s, cy + 18 * s, s, '#22d3ee');
+          this.drawSurfaceConduit(ctx, cx - 18 * s, cy + 42 * s, cx - 8 * s, cy + 18 * s, s, '#22d3ee');
         }
 
         // 3D shaded ribbed pressurized Artemis connector tunnels on anchored ground piers
         if (getLvl('habitat') >= 1) {
-          this.drawPressurizedTunnel(ctx, cx - 32 * s, cy - 1 * s, cx - 102 * s, cy + 8 * s, s);
+          this.drawPressurizedTunnel(ctx, cx - 32 * s, cy - 1 * s, cx - 96 * s, cy + 12 * s, s);
+        }
+        if (getLvl('med_dome') >= 1) {
+          const anchorX = getLvl('habitat') >= 1 ? cx - 92 * s : cx - 30 * s;
+          const anchorY = getLvl('habitat') >= 1 ? cy + 8 * s : cy - 6 * s;
+          this.drawPressurizedTunnel(ctx, anchorX, anchorY, cx - 110 * s, cy - 12 * s, s);
+        }
+        if (getLvl('surface_lab') >= 1) {
+          this.drawPressurizedTunnel(ctx, cx + 12 * s, cy - 16 * s, cx + 24 * s, cy - 50 * s, s);
         }
         if (getLvl('greenhouse') >= 1) {
           const anchorX = getLvl('habitat') >= 1 ? cx - 64 * s : cx - 24 * s;
-          const anchorY = getLvl('habitat') >= 1 ? cy + 3 * s : cy - 8 * s;
-          this.drawPressurizedTunnel(ctx, anchorX, anchorY, cx - 76 * s, cy - 36 * s, s);
+          const anchorY = getLvl('habitat') >= 1 ? cy + 5 * s : cy - 8 * s;
+          this.drawPressurizedTunnel(ctx, anchorX, anchorY, cx - 72 * s, cy - 34 * s, s);
         }
         if (getLvl('storage_depot') >= 1 && getLvl('habitat') >= 1) {
-          this.drawPressurizedTunnel(ctx, cx - 98 * s, cy + 12 * s, cx - 62 * s, cy + 40 * s, s);
+          this.drawPressurizedTunnel(ctx, cx - 92 * s, cy + 16 * s, cx - 62 * s, cy + 36 * s, s);
         }
 
         // Warm flickering golden excavation glow inside miner crater pit
@@ -1584,7 +1602,14 @@ export class CanvasView {
         // Draw curated 3/4 isometric buildings in Y-order + subtle OLED ground light pools
         const bW = Math.round(58 * s);
         const bH = Math.round(49 * s);
-        const sorted = [...OFFWORLD_LAYOUT].sort((a, b) => a.dy - b.dy);
+        const validLayout = OFFWORLD_LAYOUT.filter((item) => {
+          const def = OUTPOST_MODULES[item.id];
+          if (!def) return false;
+          if (def.airlessOnly && !isAirlessLowGWorld(world)) return false;
+          if (def.aerostatOnly && !isAerostat) return false;
+          return true;
+        });
+        const sorted = [...validLayout].sort((a, b) => a.dy - b.dy);
         for (const item of sorted) {
           const lvl = getLvl(item.id);
           const ix = cx + item.dx * s;
@@ -1598,10 +1623,9 @@ export class CanvasView {
               gg.addColorStop(1, 'rgba(52, 211, 153, 0)');
               ctx.fillStyle = gg;
               ctx.beginPath(); ctx.ellipse(ix, iy + 2 * s, 30 * s, 13 * s, 0, 0, Math.PI * 2); ctx.fill();
-            } else if (item.id === 'habitat') {
-              // Warm golden porthole light spill onto the regolith in front of the Habitat dome
+            } else if (item.id === 'habitat' || item.id === 'med_dome') {
               const wg = ctx.createRadialGradient(ix - 4 * s, iy + 8 * s, 1, ix - 4 * s, iy + 8 * s, 22 * s);
-              wg.addColorStop(0, 'rgba(251, 191, 36, 0.22)');
+              wg.addColorStop(0, item.id === 'med_dome' ? 'rgba(34, 211, 238, 0.20)' : 'rgba(251, 191, 36, 0.22)');
               wg.addColorStop(1, 'rgba(251, 191, 36, 0)');
               ctx.fillStyle = wg;
               ctx.beginPath(); ctx.ellipse(ix - 4 * s, iy + 9 * s, 22 * s, 8 * s, 0, 0, Math.PI * 2); ctx.fill();
@@ -1760,20 +1784,32 @@ export class CanvasView {
       this.hitBoxes.push({ x: aX - aw / 2, y: aY - ah, w: aw, h: ah, meta: { tab: 'crew', label: astro.name } });
     });
 
-    // Artemis LTV Rover
+    // Artemis LTV Rover (Mk.I -> Mk.III tiered sprite)
+    const roverTier = Math.max(1, Math.min(3, Math.floor(Number(outpost?.roverLevel) || 1)));
     const activeExps = state.expeditions.filter((e) => e.worldId === world.id);
     if (activeExps.length > 0) {
       activeExps.forEach((exp, i) => {
         const out = exp.progress < 0.5 ? exp.progress * 2 : (1 - exp.progress) * 2;
         const rx = cx + (12 + out * 70) * s;
         const ry = cy + (28 - out * 8 + i * 4) * s;
-        const rv = getRoverSprite(animFrame);
+        const rv = getRoverSprite(animFrame, exp.roverLevel || roverTier);
         ctx.drawImage(rv, Math.round(rx), Math.round(ry - 18 * s), Math.round(36 * s), Math.round(22 * s));
-        this.drawTinyBadge(ctx, rx + 18 * s, ry - 21 * s, `${Math.round(exp.progress * 100)}%`, '#090e17', '#fbbf24');
+        const badgeCol = outpost?.activeExpeditionEvent ? '#fb7185' : '#fbbf24';
+        const badgeTxt = outpost?.activeExpeditionEvent ? 'ANOMALY!' : `${Math.round(exp.progress * 100)}%`;
+        this.drawTinyBadge(ctx, rx + 18 * s, ry - 21 * s, badgeTxt, '#090e17', badgeCol);
       });
     } else if (world.id !== 'earth' && (outpost?.inventory?.rover_unit || 0) >= 1) {
-      const rv = getRoverSprite(0);
-      ctx.drawImage(rv, Math.round(cx + 36 * s), Math.round(cy + 34 * s), Math.round(36 * s), Math.round(22 * s));
+      const rv = getRoverSprite(0, roverTier);
+      const rx = Math.round(cx + 8 * s);
+      const ry = Math.round(cy + 36 * s);
+      ctx.drawImage(rv, rx, ry, Math.round(36 * s), Math.round(22 * s));
+      if (outpost?.activeExpeditionEvent) {
+        const pCol = Math.floor(timeSec * 3) % 2 === 0 ? '#fb7185' : '#fbbf24';
+        this.drawTinyBadge(ctx, rx + 18 * s, ry - 4 * s, 'ANOMALY!', '#450a0a', pCol);
+      } else if (roverTier >= 2) {
+        this.drawTinyBadge(ctx, rx + 18 * s, ry - 3 * s, `Mk.${roverTier === 3 ? 'III' : 'II'}`, '#090e17', '#38bdf8');
+      }
+      this.hitBoxes.push({ x: rx, y: ry, w: Math.round(36 * s), h: Math.round(22 * s), meta: { tab: 'base', label: `Artemis LTV Mk.${roverTier === 3 ? 'III' : roverTier === 2 ? 'II' : 'I'}` } });
     }
 
     // Mars dust storm haze

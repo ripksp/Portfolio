@@ -14,6 +14,7 @@ import {
   RESOURCE_ORDER,
   ROCKETS,
   ROCKET_ORDER,
+  ROVER_TIERS,
   SATELLITES,
   SATELLITE_ORDER,
   STATION_CORE_COST,
@@ -41,7 +42,7 @@ import {
 } from '../data/parts.js';
 import { TECHS, TECH_BRANCHES, TECH_ORDER } from '../data/tech.js';
 import { getMissionTitle, getMissionUnlockLabels, getTutorialGuide } from '../data/tutorial.js';
-import { WORLDS, WORLD_ORDER, getTransferWindow, isStationLoc, isWorldUnlocked, locLabel, worldIdFromLoc } from '../data/worlds.js';
+import { WORLDS, WORLD_ORDER, getTransferWindow, isAirlessLowGWorld, isStationLoc, isWorldUnlocked, locLabel, worldIdFromLoc } from '../data/worlds.js';
 import {
   calcLaunchReliability,
   calcPayloadMass,
@@ -69,12 +70,15 @@ import {
   isEmergencyGrantEligible,
 } from '../engine/actions.js';
 import {
+  getAllOutpostSynergyStatuses,
   getEffectiveSellPrice,
   getMineRatePerDay,
   getOutpostLsDays,
   getOutpostPower,
+  getOutpostSciencePerDay,
   getStationCrew,
   getStationSciencePerDay,
+  getStationTourismPerDay,
   getWorldCrew,
 } from '../engine/simulation.js';
 import {
@@ -1307,11 +1311,15 @@ export function renderBaseTab(state, ui) {
   const getBldgLvl = (id) => Math.max(0, Math.floor(Number(bldgMap[id] ?? outpost.modules?.[id] ?? 0) || 0));
   const curMineRes = outpost.mineResource || (world.resources && world.resources[0]) || 'iron_ore';
   const totalMine = getMineRatePerDay(state, viewWorld);
+  const labSciRate = getOutpostSciencePerDay(state, viewWorld);
+  const synStatuses = getAllOutpostSynergyStatuses(state, viewWorld);
+  const activeSynCount = synStatuses.filter((s) => s.active).length;
 
   parts.push(`<div class="card ${outpost.hibernating ? 'alert' : (pwr.efficiency < 1 || outpost.radWarning) ? 'warn' : ''}">
     <div class="card-header">
       <span class="card-title">${esc(outpost.name)}</span>
       <div style="display:flex;gap:4px;flex-wrap:wrap;">
+        ${labSciRate > 0 ? `<span class="tag good">+${labSciRate} SCI/d</span>` : ''}
         ${outpost.radWarning ? '<span class="tag red">RAD BUFFER</span>' : ''}
         ${ghLvl >= 4 ? '<span class="tag good">CLOSED-LOOP</span>' : ''}
         ${outpost.hibernating ? '<span class="tag red">HIBERNATING</span>' : pwr.efficiency < 1 ? `<span class="tag warn">LOW PWR ${Math.round(pwr.efficiency * 100)}%</span>` : '<span class="tag good">NOMINAL</span>'}
@@ -1326,10 +1334,36 @@ export function renderBaseTab(state, ui) {
     ${siteBonuses.labels.length > 0 ? `<div class="dest-pill-row">${siteBonuses.labels.map((lbl) => `<span class="tag">${esc(lbl)}</span>`).join('')}</div>` : ''}
   </div>`);
 
+  if (outpost.activeExpeditionEvent) {
+    parts.push(renderAnomalyEventCard(outpost.activeExpeditionEvent, viewWorld));
+  }
+
   const surfaceBay = renderShipBayCard(state, ui, viewWorld, { context: 'outpost', collapsible: true });
   if (surfaceBay) parts.push(surfaceBay);
 
+  // Colony System Synergies Card
+  if (synStatuses.length > 0) {
+    parts.push(`<div class="card" id="colony-synergies-card">
+      <div class="card-header">
+        <span class="card-title">⚡ Colony Synergies</span>
+        <span class="tag ${activeSynCount > 0 ? 'good' : ''}">${activeSynCount}/${synStatuses.length} ACTIVE</span>
+      </div>
+      <div class="synergy-list">
+        ${synStatuses.map((syn) => `<div class="synergy-item ${syn.active ? 'active' : 'inactive'}">
+          <div style="min-width:0;">
+            <div><strong>${syn.icon} ${esc(syn.name)}</strong></div>
+            <div class="sub">${esc(syn.desc)}</div>
+            ${!syn.active ? `<div class="sub">Req: ${esc(syn.reqText)}</div>` : ''}
+          </div>
+          <span class="tag ${syn.active ? 'good' : ''}">${syn.active ? 'ACTIVE' : 'LOCKED'}</span>
+        </div>`).join('')}
+      </div>
+    </div>`);
+  }
+
   // Curated Colony Facilities (authoritative on outpost.buildings, mirrored in isometric diorama)
+  const isAeroWorld = Boolean(world.cloudStationOnly);
+  const isAirlessWorld = isAirlessLowGWorld(world);
   parts.push(`<div class="card" id="colony-facilities-card">
     <div class="card-header">
       <span class="card-title">Colony Facilities</span>
@@ -1338,8 +1372,10 @@ export function renderBaseTab(state, ui) {
     ${MODULE_ORDER.map((modId) => {
       const m = OUTPOST_MODULES[modId];
       if (!m) return '';
+      if (m.airlessOnly && !isAirlessWorld) return '';
+      if (m.aerostatOnly && !isAeroWorld) return '';
       const lvl = getBldgLvl(modId);
-      const locked = m.reqTech && !techSet.has(m.reqTech);
+      const locked = m.reqTech && !techSet.has(m.reqTech) && state.mode !== 'sandbox';
       const max = lvl >= m.maxLevel;
       const mult = lvl === 0 ? 1 : lvl;
       const costStr = Object.entries(m.cost).map(([k, v]) => `${v * mult}${RESOURCES[k].icon}`).join('+');
@@ -1371,6 +1407,9 @@ export function renderBaseTab(state, ui) {
       </div>`;
     }).join('')}
   </div>`);
+
+  // Artemis LTV Rover Bay & Surface Expeditions right in Base Tab
+  parts.push(renderRoverAndExpeditionsCard(state, viewWorld));
 
   // Crafting & ISRU Queue
   const hasCraft = getBldgLvl('refinery') > 0 || getBldgLvl('sabatier_plant') > 0 || getBldgLvl('greenhouse') > 0;
@@ -1412,6 +1451,90 @@ export function renderBaseTab(state, ui) {
   return parts.join('');
 }
 
+function renderAnomalyEventCard(ev, worldId) {
+  if (!ev || !Array.isArray(ev.choices)) return '';
+  return `<div class="card anomaly-card" id="expedition-event-card">
+    <div class="card-header">
+      <span class="card-title">🧭 Field Anomaly: ${esc(ev.title)}</span>
+      <span class="tag warn">ACTION REQ</span>
+    </div>
+    <div class="sub">${esc(ev.desc)}</div>
+    <div style="display:flex;flex-direction:column;gap:5px;">
+      ${ev.choices.map((c) => `<button type="button" class="choice-btn" data-action="resolve-exp-event" data-world="${worldId}" data-choice="${esc(c.id)}">
+        <span class="choice-title">${esc(c.label)}</span>
+        <span class="choice-sub">${esc(c.desc)}</span>
+      </button>`).join('')}
+    </div>
+  </div>`;
+}
+
+function renderRoverAndExpeditionsCard(state, viewWorld) {
+  const outpost = state.outposts && state.outposts[viewWorld];
+  const world = WORLDS[viewWorld];
+  if (!outpost || !world) return '';
+  const discovered = state.discoveredSites[viewWorld] || [];
+  const sampled = (state.sampledSites && state.sampledSites[viewWorld]) || [];
+  const activeExps = state.expeditions.filter((e) => e.worldId === viewWorld);
+  const idleCrew = state.astronauts.filter((a) => a.location === viewWorld && a.status === 'idle');
+  const roversParked = Math.floor(outpost.inventory.rover_unit || 0);
+  const roversInField = activeExps.filter((e) => e.usedRover).length;
+  const hasAnyRover = roversParked + roversInField >= 1;
+  const rLvl = Math.max(1, Math.min(3, Math.floor(Number(outpost.roverLevel) || 1)));
+  const curTier = ROVER_TIERS[rLvl] || ROVER_TIERS[1];
+  const nextTier = rLvl < 3 ? ROVER_TIERS[rLvl + 1] : null;
+  const canUpgradeRover = Boolean(
+    hasAnyRover && nextTier &&
+    state.credits >= (nextTier.credits || 0) &&
+    Object.entries(nextTier.cost || {}).every(([k, v]) => (outpost.inventory[k] || 0) >= v)
+  );
+  const nextCostParts = nextTier
+    ? [
+        nextTier.credits ? fmtMoney(nextTier.credits) : '',
+        ...Object.entries(nextTier.cost || {}).map(([k, v]) => `${v}${RESOURCES[k]?.icon || k}`),
+      ].filter(Boolean).join(' + ')
+    : '';
+
+  return `<div class="card" id="rover-expeditions-card">
+    <div class="card-header">
+      <span class="card-title">🛞 ${esc(curTier.name)} &amp; Expeditions</span>
+      <span class="tag ${hasAnyRover ? 'good' : ''}">${roversParked} Ready${roversInField > 0 ? ` · ${roversInField} Out` : ''}</span>
+    </div>
+    ${hasAnyRover ? `<div class="item-line">
+      <div style="min-width:0;">
+        <div><strong>Rover Bay Tier: ${esc(curTier.shortName)}</strong></div>
+        <div class="sub">${esc(curTier.desc)}${nextTier ? ` · Next (${esc(nextTier.shortName)}): ${nextCostParts}` : ''}</div>
+      </div>
+      ${nextTier
+        ? `<button class="btn sm ${canUpgradeRover ? 'primary' : ''}" data-action="upgrade-rover" data-world="${viewWorld}" ${canUpgradeRover ? '' : 'disabled'}>Up ${esc(nextTier.shortName)}</button>`
+        : '<span class="tag good">MAX Mk.III</span>'}
+    </div>` : `<div class="sub">Ship a <strong>Surface Rover</strong> from Earth Market to unlock ${esc(curTier.shortName)}→Mk.III rover upgrades &amp; deep-crater sites.</div>`}
+    ${activeExps.map((exp) => `
+      <div class="item-line" style="flex-direction:column;align-items:stretch;">
+        <div class="row"><strong>${esc(exp.siteName)}${exp.usedRover ? ` (${esc((ROVER_TIERS[exp.roverLevel || rLvl] || curTier).shortName)})` : ''}</strong><span class="sub">${Math.round(exp.progress * 100)}%</span></div>
+        <div class="bar amber"><span style="width:${Math.round(exp.progress * 100)}%"></span></div>
+      </div>
+    `).join('')}
+    ${discovered.length === 0 ? `<div class="sub">No sites discovered yet. Deploy a Recon Sat &amp; scan ${esc(world.shortName)} from the Missions tab!</div>` : discovered.map((siteId) => {
+      const site = (world.scanSites || []).find((s) => s.id === siteId);
+      if (!site) return '';
+      const isActive = activeExps.some((e) => e.siteId === siteId);
+      const isSampled = sampled.includes(siteId);
+      const canFoot = !isActive && !site.roverRequired && idleCrew.length > 0;
+      const canRover = !isActive && roversParked > 0 && idleCrew.length > 0;
+      return `<div class="item-line">
+        <div style="min-width:0;">
+          <div><strong>${esc(site.name)}</strong> ${site.roverRequired ? '<span class="tag warn">ROVER REQ</span>' : ''} ${isSampled ? '<span class="tag">SAMPLED</span>' : ''}</div>
+          <div class="sub">${isSampled ? 'Repeat survey: 50% ore + 4⚗️' : `First run: ${site.samples} 🧪 + ore`} · ${site.durationDays}d</div>
+        </div>
+        <div style="display:flex;gap:4px;">
+          ${!site.roverRequired ? `<button class="btn sm ${canFoot ? 'primary' : ''}" data-action="expedition" data-world="${viewWorld}" data-site="${site.id}" data-rover="0" ${canFoot ? '' : 'disabled'}>Foot</button>` : ''}
+          <button class="btn sm ${canRover ? 'good' : ''}" data-action="expedition" data-world="${viewWorld}" data-site="${site.id}" data-rover="1" ${canRover ? '' : 'disabled'}>🛞 ${esc(curTier.shortName)}</button>
+        </div>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
 function renderStationPanel(state, ui, worldId) {
   const w = WORLDS[worldId];
   const st = state.stations && state.stations[worldId];
@@ -1429,13 +1552,15 @@ function renderStationPanel(state, ui, worldId) {
   const docked = state.rockets.filter((r) => r.location === `station:${worldId}` && r.status !== 'flying');
   const crew = getStationCrew(state, worldId);
   const sciRate = getStationSciencePerDay(state, worldId);
+  const tourismRate = getStationTourismPerDay(state, worldId);
   const hasDrydock = (st.modules.drydock || 0) >= 1;
 
   const parts = [`<div class="card highlight">
     <div class="card-header">
       <span class="card-title">🛰️ ${esc(st.name)}</span>
-      <div style="display:flex;gap:4px;align-items:center;">
+      <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
         <span class="tag good">+${sciRate} SCI/d</span>
+        ${tourismRate > 0 ? `<span class="tag good">+${fmtMoney(tourismRate)}/d 🏨</span>` : ''}
         <button class="btn sm primary" data-action="plan-station-module" data-world="${worldId}">+ Launch Module</button>
       </div>
     </div>
@@ -1451,6 +1576,7 @@ function renderStationPanel(state, ui, worldId) {
       <span class="tag">Cryo Pods: ${st.modules.cryo_tank || 1}</span>
       <span class="tag">Labs: ${st.modules.zero_g_lab || 0}</span>
       <span class="tag">Hab Ring: ${st.modules.hab_ring || 0}</span>
+      ${(st.modules.space_hotel || 0) > 0 ? `<span class="tag good">Space Hotel: ${st.modules.space_hotel}</span>` : ''}
     </div>
   </div>`];
 
@@ -1507,7 +1633,7 @@ function renderStationPanel(state, ui, worldId) {
     </div>`);
   }
 
-  const refitKeys = ['ppe_solar', 'docking_hub', 'cryo_tank', 'zero_g_lab', 'centrifuge', 'drydock'];
+  const refitKeys = ['ppe_solar', 'docking_hub', 'cryo_tank', 'zero_g_lab', 'centrifuge', 'drydock', 'space_hotel'];
   parts.push(`<div class="card">
     <div class="card-header"><span class="card-title">Station Segments &amp; Interior Refits</span></div>
     <div class="sub">Launch new segments via VAB fairing or co-manifest. Refit berthed segments in orbit for +15% efficiency per tier.</div>
@@ -1651,43 +1777,10 @@ export function renderCrewTab(state, ui) {
   </div>`);
 
   if (viewWorld !== 'earth' && state.outposts[viewWorld]) {
-    const world = WORLDS[viewWorld];
-    const discovered = state.discoveredSites[viewWorld] || [];
-    const sampled = (state.sampledSites && state.sampledSites[viewWorld]) || [];
-    const activeExps = state.expeditions.filter((e) => e.worldId === viewWorld);
-    const idleCrew = state.astronauts.filter((a) => a.location === viewWorld && a.status === 'idle');
-    const rovers = Math.floor(state.outposts[viewWorld].inventory.rover_unit || 0);
-
-    parts.push(`<div class="card">
-      <div class="card-header">
-        <span class="card-title">🧭 Surface Expeditions</span>
-        <span class="tag">🛞 ${rovers} Rover(s)</span>
-      </div>
-      ${activeExps.map((exp) => `
-        <div class="item-line" style="flex-direction:column;align-items:stretch;">
-          <div class="row"><strong>${esc(exp.siteName)}</strong><span class="sub">${Math.round(exp.progress * 100)}%</span></div>
-          <div class="bar amber"><span style="width:${Math.round(exp.progress * 100)}%"></span></div>
-        </div>
-      `).join('')}
-      ${discovered.length === 0 ? `<div class="sub">No sites discovered yet. Deploy a Recon Sat & scan ${world.shortName} from the Missions tab!</div>` : discovered.map((siteId) => {
-        const site = world.scanSites.find((s) => s.id === siteId);
-        if (!site) return '';
-        const isActive = activeExps.some((e) => e.siteId === siteId);
-        const isSampled = sampled.includes(siteId);
-        const canFoot = !isActive && !site.roverRequired && idleCrew.length > 0;
-        const canRover = !isActive && rovers > 0 && idleCrew.length > 0;
-        return `<div class="item-line">
-          <div style="min-width:0;">
-            <div><strong>${site.name}</strong> ${site.roverRequired ? '<span class="tag warn">ROVER REQ</span>' : ''} ${isSampled ? '<span class="tag">SAMPLED</span>' : ''}</div>
-            <div class="sub">${isSampled ? 'Repeat survey: 50% ore + 4⚗️' : `First run: ${site.samples} 🧪 + ore`} · ${site.durationDays}d</div>
-          </div>
-          <div style="display:flex;gap:4px;">
-            ${!site.roverRequired ? `<button class="btn sm ${canFoot ? 'primary' : ''}" data-action="expedition" data-world="${viewWorld}" data-site="${site.id}" data-rover="0" ${canFoot ? '' : 'disabled'}>Foot</button>` : ''}
-            <button class="btn sm ${canRover ? 'good' : ''}" data-action="expedition" data-world="${viewWorld}" data-site="${site.id}" data-rover="1" ${canRover ? '' : 'disabled'}>🛞 Rover</button>
-          </div>
-        </div>`;
-      }).join('')}
-    </div>`);
+    if (state.outposts[viewWorld].activeExpeditionEvent) {
+      parts.push(renderAnomalyEventCard(state.outposts[viewWorld].activeExpeditionEvent, viewWorld));
+    }
+    parts.push(renderRoverAndExpeditionsCard(state, viewWorld));
   }
 
   return parts.join('');

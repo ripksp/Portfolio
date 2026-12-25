@@ -1627,6 +1627,32 @@ input[type="range"] {
   color: var(--muted);
   border-color: rgba(100, 116, 139, 0.3);
 }
+.synergy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.synergy-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(100, 116, 139, 0.25);
+  background: rgba(9, 14, 23, 0.55);
+}
+.synergy-item.active {
+  border-color: rgba(52, 211, 153, 0.5);
+  background: linear-gradient(135deg, rgba(6, 78, 59, 0.34), rgba(9, 18, 30, 0.85));
+}
+.synergy-item.inactive {
+  opacity: 0.72;
+}
+.anomaly-card {
+  border-color: #fb7185;
+  box-shadow: 0 0 0 1px rgba(251, 113, 133, 0.22) inset;
+}
 
 /* Desktop Split Layout */
 @media (min-width: 900px) {

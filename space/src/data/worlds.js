@@ -468,6 +468,13 @@ export function getTransferWindow(worldId, gameDay = 1) {
   return { hasWindow: true, status: 'off_window', dvMult: 1.30, label: 'Off-Window (+30% Δv)', nextInDays };
 }
 
+export function isAirlessLowGWorld(worldOrId) {
+  const w = typeof worldOrId === 'string' ? own(WORLDS, worldOrId) : worldOrId;
+  if (!w || w.isHome || w.cloudStationOnly) return false;
+  const hasAtmo = Boolean(w.atmosphere || (w.palette && w.palette.atmosphere));
+  return !hasAtmo && (typeof w.gravity !== 'number' || w.gravity <= 0.25);
+}
+
 export function isStationLoc(loc) {
   return typeof loc === 'string' && loc.startsWith('station:');
 }

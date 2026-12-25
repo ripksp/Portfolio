@@ -50,11 +50,15 @@ export const CURATED_BUILDING_IDS = Object.freeze([
   'solar_array',
   'fission_reactor',
   'habitat',
+  'med_dome',
+  'surface_lab',
   'storage_depot',
   'mine_rig',
   'refinery',
   'sabatier_plant',
   'greenhouse',
+  'mass_driver',
+  'cloud_scoop',
 ]);
 
 export const BUILDING_ID_ALIASES = Object.freeze({
@@ -639,6 +643,8 @@ export function syncOutpostModules(outpost) {
   outpost.roverLevel = Math.max(1, Math.min(3, Math.floor(Number(outpost.roverLevel) || 1)));
   if (outpost.activeExpeditionEvent === undefined) outpost.activeExpeditionEvent = null;
   if (!Number.isFinite(outpost.mineProgress)) outpost.mineProgress = 0;
+  if (!Number.isFinite(outpost.massDriverProgress)) outpost.massDriverProgress = 0;
+  if (!Number.isFinite(outpost.scoopProgress)) outpost.scoopProgress = 0;
 
   projectBuildingsToLegacySlots(outpost);
 }
