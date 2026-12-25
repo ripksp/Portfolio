@@ -82,6 +82,11 @@ import {
   importSlotJson,
   listSlots,
 } from '../engine/storage.js';
+import {
+  evaluateTrophies,
+  getAgencyTelemetrySummary,
+  getTrophyWallSummary,
+} from '../engine/trophies.js';
 import { audio } from '../render/audio.js';
 import { CanvasView } from '../render/canvasView.js';
 import { getModularStackSprite, getPlanetSprite, getRocketSprite } from '../render/sprites.js';
@@ -273,31 +278,41 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !win
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
-function showModal(html) {
+audio.installGlobalUnlock();
+
+function showModal(html, { wideTrophy = false } = {}) {
+  elModalCard.classList.toggle('trophy-modal', Boolean(wideTrophy));
   elModalCard.innerHTML = html;
   elModalBackdrop.hidden = false;
   const closeBtn = document.getElementById('modal-close-btn');
   if (closeBtn) closeBtn.addEventListener('click', () => { elModalBackdrop.hidden = true; });
 }
 
-function showToast(message, level = 'info') {
+function showToast(message, level = 'info', durationMs = 2800) {
   const div = document.createElement('div');
   div.className = `toast ${level}`;
   div.textContent = message;
   div.title = 'Tap to dismiss';
   div.addEventListener('click', () => div.remove());
   elToastStack.appendChild(div);
-  setTimeout(() => div.remove(), 2800);
-  const maxToasts = window.innerWidth < 600 ? 1 : 2;
+  setTimeout(() => div.remove(), durationMs);
+  const maxToasts = window.innerWidth < 600 ? 2 : 3;
   while (elToastStack.children.length > maxToasts) elToastStack.firstChild.remove();
 }
 
 function consumeEvents() {
+  const deferredTrophies = [];
   while (state.pendingEvents && state.pendingEvents.length > 0) {
     const evt = state.pendingEvents.shift();
     if (evt.type === 'toast') showToast(evt.message, evt.level);
     else if (evt.type === 'sfx') audio.play(evt.sfx);
-    else if (evt.type === 'launchAnim') {
+    else if (evt.type === 'trophyUnlocked') {
+      deferredTrophies.push(evt);
+    } else if (evt.type === 'boosterLanding') {
+      audio.play('booster_land');
+    } else if (evt.type === 'stationAssemble') {
+      audio.play('dock');
+    } else if (evt.type === 'launchAnim') {
       canvasView.triggerAnim('launch', evt.worldId, evt.rocketTypeId, evt.stack || null, {
         reusableStage1: evt.reusableStage1,
         reusableSides: evt.reusableSides,
@@ -305,6 +320,10 @@ function consumeEvents() {
     } else if (evt.type === 'landAnim') {
       canvasView.triggerAnim('land', evt.worldId, evt.rocketTypeId, evt.stack || null);
     }
+  }
+  for (const tEvt of deferredTrophies) {
+    audio.play('trophy');
+    showToast(`★ Trophy Unlocked: ${tEvt.title || 'Milestone'}!`, 'good', 3400);
   }
 }
 
@@ -346,7 +365,14 @@ function checkEraAdvancement() {
 
 function enterGame(nextState, { checkOffline = false } = {}) {
   state = nextState;
+  evaluateTrophies(state);
+  // Clear any retroactive evaluation events on load so only newly earned live trophies toast
+  if (Array.isArray(state.pendingEvents)) {
+    state.pendingEvents = state.pendingEvents.filter((e) => e && e.type !== 'trophyUnlocked');
+  }
   audio.setMuted(Boolean(state.muted));
+  const hapticsOn = state.hapticsEnabled !== false && (!state.settings || state.settings.hapticsEnabled !== false);
+  audio.setHaptics(hapticsOn);
   ui.shipPlans = {};
   ui.shipBayTab = 'launch';
   ui.shipBayCollapsed = false;
@@ -444,17 +470,146 @@ function openImportModal(defaultSlotId = null) {
   });
 }
 
+function renderTrophyBadgeSvg(icon, color, unlocked) {
+  const stroke = unlocked ? color : '#64748b';
+  let glyph = '';
+  switch (icon) {
+    case 'sat':
+    case 'moon_sat':
+      glyph = `<rect x="9" y="9" width="6" height="6" rx="1"/><path d="M3 8h4v8H3zM17 8h4v8h-4zM7 12h2M15 12h2"/><path d="M12 15v4m-2 0h4"/>`;
+      break;
+    case 'tech':
+    case 'science':
+      glyph = `<path d="M9 3h6M10 3v5l-5 8a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-8V3"/><path d="M7.5 14h9"/>`;
+      break;
+    case 'booster':
+      glyph = `<path d="M12 3l3 4v8H9V7l3-4z"/><path d="M9 15l-3 4M15 15l3 4M10.5 15v3M13.5 15v3"/>`;
+      break;
+    case 'moon_boot':
+      glyph = `<path d="M8 4h5v7l4 3a2 2 0 0 1 1 1.7V18H6v-3l2-2V4z"/><path d="M6 20h12"/>`;
+      break;
+    case 'colony':
+      glyph = `<path d="M4 18a8 8 0 0 1 16 0"/><path d="M2 18h20M9 18v-4h6v4M12 6v4"/>`;
+      break;
+    case 'sample':
+      glyph = `<polygon points="12 3 19 8 17 18 7 18 5 8"/><path d="M12 3v7l5 8M12 10L7 18"/>`;
+      break;
+    case 'isru':
+      glyph = `<path d="M12 3c3.5 4.5 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 2.5-6.5 6-11z"/><path d="M12 11v6m-2.5-2.5h5"/>`;
+      break;
+    case 'station':
+      glyph = `<circle cx="12" cy="12" r="3"/><path d="M2 10h6v4H2zM16 10h6v4h-6zM12 4v5M12 15v5"/>`;
+      break;
+    case 'dock':
+      glyph = `<path d="M4 12h6m4 0h6"/><polygon points="8 8 12 12 8 16"/><polygon points="16 8 12 12 16 16"/>`;
+      break;
+    case 'shipyard':
+      glyph = `<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 7l3 5-3 5-3-5 3-5z"/>`;
+      break;
+    case 'fleet':
+      glyph = `<path d="M12 3l3.5 6v6h-7V9L12 3z"/><path d="M8.5 13L5 17v2h3.5M15.5 13L19 17v2h-3.5M12 15v5"/>`;
+      break;
+    case 'credits':
+      glyph = `<circle cx="12" cy="12" r="8"/><path d="M14.5 9.5a2.5 2.5 0 0 0-5 0c0 2.5 5 2 5 4.8a2.5 2.5 0 0 1-5 0M12 6v12"/>`;
+      break;
+    default:
+      // Planetary emblem (mars, venus, phobos, ceres)
+      glyph = `<circle cx="12" cy="12" r="6.5"/><ellipse cx="12" cy="12" rx="10" ry="3.4" transform="rotate(-22 12 12)"/>`;
+      break;
+  }
+  return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${glyph}</svg>`;
+}
+
+function fmtCompactStatCredits(n) {
+  const v = Math.floor(Number(n) || 0);
+  if (v >= 1_000_000) return `$${(v / 1_000_000).toFixed(2)}M`;
+  if (v >= 10_000) return `$${Math.round(v / 1000)}K`;
+  return `$${v.toLocaleString()}`;
+}
+
+function openTrophiesModal(targetState = state, activeCat = 'all') {
+  const tel = getAgencyTelemetrySummary(targetState);
+  const wall = getTrophyWallSummary(targetState);
+  const cats = [
+    { id: 'all', label: `All (${wall.unlockedCount}/${wall.totalCount})` },
+    { id: 'milestones', label: `Milestones (${wall.byCategory.milestones.unlocked}/${wall.byCategory.milestones.total})` },
+    { id: 'exploration', label: `Explore (${wall.byCategory.exploration.unlocked}/${wall.byCategory.exploration.total})` },
+    { id: 'engineering', label: `Eng (${wall.byCategory.engineering.unlocked}/${wall.byCategory.engineering.total})` },
+    { id: 'mastery', label: `Mastery (${wall.byCategory.mastery.unlocked}/${wall.byCategory.mastery.total})` },
+  ];
+
+  const visibleItems = wall.items
+    .filter((item) => activeCat === 'all' || item.category === activeCat)
+    .sort((a, b) => Number(b.unlocked) - Number(a.unlocked));
+
+  const cardsHtml = visibleItems.map((item) => {
+    const borderStyle = item.unlocked ? `border-color:${item.badgeColor}66;background:${item.badgeColor}14;` : '';
+    return `<div class="trophy-card ${item.unlocked ? 'unlocked' : 'locked'}">
+      <div class="trophy-emblem" style="${borderStyle}">
+        ${renderTrophyBadgeSvg(item.icon, item.badgeColor, item.unlocked)}
+      </div>
+      <div class="trophy-body">
+        <div class="trophy-title-row">
+          <strong>${esc(item.title)}</strong>
+          <span class="trophy-sol-stamp ${item.unlocked ? '' : 'locked'}">${item.unlocked ? `SOL ${item.day || 1}` : 'LOCKED'}</span>
+        </div>
+        <div class="sub">${esc(item.desc)}</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  showModal(`<h3>★ Trophies &amp; Agency Telemetry</h3>
+    <div class="row">
+      <span class="sub"><strong>${esc(tel.agencyName)}</strong> · SOL ${tel.sol} · ${esc(tel.eraName)}</span>
+      <span class="tag ${tel.mode === 'sandbox' ? 'warn' : 'good'}">${tel.mode === 'sandbox' ? 'SANDBOX' : 'CAMPAIGN'}</span>
+    </div>
+    <div class="trophy-progress-wrap">
+      <div class="row">
+        <span class="sub"><strong class="cyan">${wall.unlockedCount} / ${wall.totalCount}</strong> Aerospace Trophies Earned</span>
+        <strong class="green">${wall.completionPct}%</strong>
+      </div>
+      <div class="trophy-progress-track">
+        <div class="trophy-progress-fill" style="width:${wall.completionPct}%;"></div>
+      </div>
+    </div>
+    <div class="trophy-stat-grid">
+      <div class="trophy-stat-tile"><span>Launches</span><strong>${tel.launches}</strong></div>
+      <div class="trophy-stat-tile"><span>Boosters</span><strong>${tel.boostersRecovered}</strong></div>
+      <div class="trophy-stat-tile"><span>Active Sats</span><strong>${tel.activeSatellites}/${tel.satellitesDeployed}</strong></div>
+      <div class="trophy-stat-tile"><span>Contracts</span><strong>${tel.contractsCompleted}</strong></div>
+      <div class="trophy-stat-tile"><span>Colonies</span><strong>${tel.outpostCount} · ${tel.stationCount} Stn</strong></div>
+      <div class="trophy-stat-tile"><span>Samples</span><strong>${tel.samplesReturned}</strong></div>
+      <div class="trophy-stat-tile"><span>R&amp;D Techs</span><strong>${tel.techsUnlocked}</strong></div>
+      <div class="trophy-stat-tile"><span>Lifetime $</span><strong>${fmtCompactStatCredits(tel.totalCreditsEarned)}</strong></div>
+    </div>
+    <div class="trophy-cat-row">
+      ${cats.map((c) => `<button type="button" class="trophy-cat-pill ${activeCat === c.id ? 'active' : ''}" data-trophy-cat="${c.id}">${esc(c.label)}</button>`).join('')}
+    </div>
+    <div class="trophy-wall-list">${cardsHtml}</div>
+    <button class="btn primary block" id="modal-close-btn">Close</button>`, { wideTrophy: true });
+
+  elModalCard.querySelectorAll('[data-trophy-cat]').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      audio.play('tab');
+      openTrophiesModal(targetState, pill.dataset.trophyCat || 'all');
+    });
+  });
+}
+
 function openMenuModal() {
   const era = getAgencyEra(state);
   const eraMeta = getEraMeta(era);
+  const trophyWall = getTrophyWallSummary(state);
   const grantEligible = isEmergencyGrantEligible(state);
   const guideDoneOrSkipped = Boolean(state.tutorial && (state.tutorial.dismissed || state.tutorial.completed));
+  const hapticsChecked = state.hapticsEnabled !== false && (!state.settings || state.settings.hapticsEnabled !== false);
   showModal(`<h3>Mission Control Menu</h3>
     <div class="row">
       <span class="sub"><strong>${esc(state.agencyName || 'Pocket Space Program')}</strong> · Slot ${state.slotId || 1}</span>
       <span class="tag ${state.mode === 'sandbox' ? 'warn' : 'good'}">${state.mode === 'sandbox' ? 'SANDBOX' : 'CAMPAIGN'}</span>
     </div>
     <div class="sub">${esc(eraMeta.name)}</div>
+    <button class="btn sm good block" id="menu-open-trophies">★ Trophies &amp; Agency Stats (${trophyWall.unlockedCount}/${trophyWall.totalCount})</button>
     <div class="grid-2">
       <button class="btn sm primary" id="menu-save-now">Save Now</button>
       <button class="btn sm" id="menu-open-title">Save Slots / Title</button>
@@ -462,6 +617,9 @@ function openMenuModal() {
       <button class="btn sm" id="menu-import">Import JSON</button>
     </div>
     <button class="btn sm" id="menu-tutorial-toggle">${guideDoneOrSkipped ? 'Replay Guided Tutorial' : 'Skip Guided Tutorial'}</button>
+    <label class="sub" style="display:flex;align-items:center;gap:6px;">
+      <input type="checkbox" id="menu-opt-haptics" ${hapticsChecked ? 'checked' : ''}> Enable mobile haptics (vibrate)
+    </label>
     <label class="sub" style="display:flex;align-items:center;gap:6px;">
       <input type="checkbox" id="menu-opt-autounload" ${state.autoUnloadOnArrival !== false ? 'checked' : ''}> Auto-unpack cargo &amp; crew on arrival
     </label>
@@ -477,6 +635,10 @@ function openMenuModal() {
     ${grantEligible ? `<button class="btn good block" id="menu-grant">Claim Emergency Grant (+$45,000)</button>` : ''}
     <button class="btn primary block" id="modal-close-btn">Close</button>`);
 
+  document.getElementById('menu-open-trophies').addEventListener('click', () => {
+    audio.play('click');
+    openTrophiesModal(state);
+  });
   document.getElementById('menu-save-now').addEventListener('click', () => {
     saveGame(state);
     showToast(`Saved to Slot ${state.slotId || 1}!`, 'good');
@@ -504,6 +666,16 @@ function openMenuModal() {
     saveGame(state);
     elModalBackdrop.hidden = true;
     renderActiveTab(true);
+  });
+  document.getElementById('menu-opt-haptics').addEventListener('change', (e) => {
+    const flag = Boolean(e.target.checked);
+    state.hapticsEnabled = flag;
+    if (state.settings && typeof state.settings === 'object') {
+      state.settings.hapticsEnabled = flag;
+    }
+    audio.setHaptics(flag);
+    if (flag) audio.haptic(14);
+    saveGame(state);
   });
   document.getElementById('menu-opt-autounload').addEventListener('change', (e) => { state.autoUnloadOnArrival = Boolean(e.target.checked); saveGame(state); state.uiDirty = true; });
   document.getElementById('menu-opt-offline').addEventListener('change', (e) => { state.offlineEnabled = Boolean(e.target.checked); saveGame(state); });
@@ -539,6 +711,12 @@ if (elTitleScreen) {
       case 'play-slot': {
         const loaded = loadGame(slotId);
         enterGame(loaded.state, { checkOffline: !loaded.isNew });
+        break;
+      }
+      case 'view-trophies': {
+        const loaded = loadGame(slotId);
+        evaluateTrophies(loaded.state);
+        openTrophiesModal(loaded.state);
         break;
       }
       case 'open-new-slot':
@@ -923,7 +1101,7 @@ document.getElementById('btn-collapse-canvas').addEventListener('click', (e) => 
 
 document.querySelectorAll('.tab-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
-    audio.play('click');
+    audio.play('tab');
     selectTab(btn.dataset.tab);
   });
 });
@@ -961,9 +1139,14 @@ elTabContent.addEventListener('click', (e) => {
 
   switch (action) {
     case 'ship-bay-tab':
+      audio.play('tab');
       ui.shipBayTab = btn.dataset.tab || 'launch';
       state.uiDirty = true;
       break;
+    case 'open-trophies':
+      audio.play('click');
+      openTrophiesModal(state);
+      return;
     case 'open-title':
       openTitleScreen();
       return;

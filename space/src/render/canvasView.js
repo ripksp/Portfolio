@@ -1,6 +1,6 @@
 // High-Craft 2D OLED Pixel-Art Canvas Renderer: Cached 3/4 Isometric Dioramas, Orbital Station, Live Flight & Solar Map
 import { HQ_FACILITIES, OUTPOST_MODULES } from '../data/catalog.js';
-import { WORLDS, WORLD_ORDER, isStationLoc, worldIdFromLoc } from '../data/worlds.js';
+import { WORLDS, WORLD_ORDER, getTransferWindow, isStationLoc, worldIdFromLoc } from '../data/worlds.js';
 import { computeFlightTelemetry, formatDuration } from '../engine/physics.js';
 import { isWorldVisible } from '../engine/progression.js';
 import { getStationSciencePerDay } from '../engine/simulation.js';
@@ -2108,6 +2108,52 @@ export class CanvasView {
     ctx.fillText(`ALT ${tel.altitudeKm.toLocaleString()} km · VEL ${tel.velocityMs.toLocaleString()} m/s · ${tel.gLoad.toFixed(1)}g · DIST ${distStr}`, w / 2, h - 15);
   }
 
+  computeHohmannArc(p1, p2, originId, targetId, cx, cy) {
+    const oBase = worldIdFromLoc(originId || 'earth');
+    const tBase = worldIdFromLoc(targetId || 'earth');
+    const isLocalCislunar =
+      (oBase === 'earth' && tBase === 'moon') ||
+      (oBase === 'moon' && tBase === 'earth') ||
+      (oBase === 'mars' && tBase === 'phobos') ||
+      (oBase === 'phobos' && tBase === 'mars') ||
+      oBase === tBase;
+
+    const mx = (p1.x + p2.x) * 0.5;
+    const my = (p1.y + p2.y) * 0.5;
+    if (isLocalCislunar) {
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const chord = Math.hypot(dx, dy) || 1;
+      const bow = Math.max(8 * this.zoom, chord * 0.36);
+      const nx = -dy / chord;
+      const ny = dx / chord;
+      const apexX = mx + nx * bow;
+      const apexY = my + ny * bow;
+      return { x: 2 * apexX - mx, y: 2 * apexY - my };
+    }
+
+    const r1 = Math.hypot(p1.x - cx, p1.y - cy);
+    const r2 = Math.hypot(p2.x - cx, p2.y - cy);
+    const a1 = Math.atan2(p1.y - cy, p1.x - cx);
+    const a2 = Math.atan2(p2.y - cy, p2.x - cx);
+    const tau = Math.PI * 2;
+    const dPrograde = ((a2 - a1) % tau + tau) % tau;
+
+    let midAngle;
+    if (dPrograde >= 0.28 && dPrograde <= Math.PI * 1.38) {
+      midAngle = a1 + dPrograde * 0.5;
+    } else if (dPrograde < 0.28) {
+      midAngle = a1 + 0.32;
+    } else {
+      midAngle = a1 - (tau - dPrograde) * 0.5;
+    }
+
+    const apexR = (r1 + r2) * 0.52 + 8 * this.zoom;
+    const apexX = cx + Math.cos(midAngle) * apexR;
+    const apexY = cy + Math.sin(midAngle) * apexR;
+    return { x: 2 * apexX - mx, y: 2 * apexY - my };
+  }
+
   renderOrbitalMap(state, timeSec) {
     const ctx = this.ctx;
     const w = this.width;
@@ -2120,7 +2166,12 @@ export class CanvasView {
     this.drawNebulaAndStars(ctx, w, h, timeSec, 0.78);
     this.drawInstrumentationFrame(ctx, w, h, timeSec, 0, false);
 
-    const visibleWorlds = WORLD_ORDER.filter((id) => isWorldVisible(state, id));
+    const flightWorlds = new Set();
+    for (const fl of (state.flights || [])) {
+      if (fl.originWorldId) flightWorlds.add(worldIdFromLoc(fl.originWorldId));
+      if (fl.targetWorldId) flightWorlds.add(worldIdFromLoc(fl.targetWorldId));
+    }
+    const visibleWorlds = WORLD_ORDER.filter((id) => isWorldVisible(state, id) || flightWorlds.has(id));
     const ringMap = {
       venus: maxR * 0.34,
       earth: maxR * 0.56,
@@ -2128,60 +2179,205 @@ export class CanvasView {
       ceres: maxR * 0.96,
     };
 
-    ctx.strokeStyle = 'rgba(147, 173, 201, 0.22)';
-    for (const wId of ['venus', 'earth', 'mars', 'ceres']) {
-      if (!visibleWorlds.includes(wId)) continue;
-      ctx.beginPath(); ctx.arc(cx, cy, ringMap[wId], 0, Math.PI * 2); ctx.stroke();
-    }
-
-    const sunGlow = ctx.createRadialGradient(cx, cy, 4, cx, cy, Math.max(24, 34 * this.zoom));
-    sunGlow.addColorStop(0, 'rgba(251, 191, 36, 0.55)');
-    sunGlow.addColorStop(1, 'rgba(251, 191, 36, 0)');
-    ctx.fillStyle = sunGlow; ctx.beginPath(); ctx.arc(cx, cy, Math.max(24, 34 * this.zoom), 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(cx, cy, Math.max(10, 16 * this.zoom), 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(cx - 2, cy - 2, Math.max(7, 11 * this.zoom), 0, Math.PI * 2); ctx.fill();
-
     const positions = {};
+    const worldAngles = {};
     for (const worldId of WORLD_ORDER) {
       const world = WORLDS[worldId];
       if (worldId === 'moon' || worldId === 'phobos') continue;
       const r = ringMap[worldId] || maxR * 0.5;
       const angle = world.angleOffset + (state.gameDay / world.orbitPeriod) * Math.PI * 2;
+      worldAngles[worldId] = angle;
       positions[worldId] = { x: cx + Math.cos(angle) * r, y: cy + Math.sin(angle) * r };
     }
+    const moonOrbitR = 24 * this.zoom;
+    const phobosOrbitR = 19 * this.zoom;
     const moonAngle = state.gameDay * 0.25;
-    positions.moon = { x: positions.earth.x + Math.cos(moonAngle) * 24 * this.zoom, y: positions.earth.y + Math.sin(moonAngle) * 24 * this.zoom };
+    positions.moon = { x: positions.earth.x + Math.cos(moonAngle) * moonOrbitR, y: positions.earth.y + Math.sin(moonAngle) * moonOrbitR };
     const phobosAngle = state.gameDay * 0.4;
-    positions.phobos = { x: positions.mars.x + Math.cos(phobosAngle) * 19 * this.zoom, y: positions.mars.y + Math.sin(phobosAngle) * 19 * this.zoom };
+    positions.phobos = { x: positions.mars.x + Math.cos(phobosAngle) * phobosOrbitR, y: positions.mars.y + Math.sin(phobosAngle) * phobosOrbitR };
 
-    for (const flight of state.flights) {
-      const p1 = positions[flight.originWorldId] || positions.earth;
-      const p2 = positions[flight.targetWorldId] || positions.earth;
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.7)'; ctx.setLineDash([4, 4]);
-      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke(); ctx.setLineDash([]);
-      const fx = p1.x + (p2.x - p1.x) * flight.progress;
-      const fy = p1.y + (p2.y - p1.y) * flight.progress;
-      ctx.fillStyle = '#f8fafc'; ctx.fillRect(fx - 4, fy - 4, 8, 8);
-      ctx.fillStyle = '#22d3ee'; ctx.font = 'bold 9.5px monospace'; ctx.textAlign = 'center';
-      ctx.fillText(`${Math.round(flight.progress * 100)}%`, fx, fy - 8);
-      this.hitBoxes.push({ x: fx - 14, y: fy - 14, w: 28, h: 28, meta: { flightId: flight.id } });
+    // Heliocentric orbit rings + transfer-window phase cones
+    const windowBadges = [];
+    for (const wId of ['venus', 'earth', 'mars', 'ceres']) {
+      if (!visibleWorlds.includes(wId)) continue;
+      const r = ringMap[wId];
+      ctx.strokeStyle = wId === 'earth' ? 'rgba(96, 165, 250, 0.28)' : 'rgba(147, 173, 201, 0.22)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+
+      if (wId !== 'earth') {
+        const win = getTransferWindow(wId, state.gameDay);
+        const ang = worldAngles[wId];
+        if (win.status === 'optimal' || win.status === 'shoulder') {
+          const isOpt = win.status === 'optimal';
+          const halfSpan = isOpt ? 0.28 : 0.20;
+          const innerR = Math.min(ringMap.earth, r);
+          const outerR = Math.max(ringMap.earth, r);
+
+          // Soft phase-window radial corridor cone between Earth ring and target ring
+          ctx.save();
+          ctx.fillStyle = isOpt ? 'rgba(52, 211, 153, 0.085)' : 'rgba(251, 191, 36, 0.05)';
+          ctx.beginPath();
+          ctx.arc(cx, cy, outerR, ang - halfSpan, ang + halfSpan);
+          ctx.arc(cx, cy, innerR, ang + halfSpan, ang - halfSpan, true);
+          ctx.closePath();
+          ctx.fill();
+
+          // Glowing phase-window arc on target orbital ring + end ticks
+          ctx.strokeStyle = isOpt ? 'rgba(52, 211, 153, 0.9)' : 'rgba(251, 191, 36, 0.65)';
+          ctx.lineWidth = isOpt ? 2.6 : 1.8;
+          ctx.beginPath(); ctx.arc(cx, cy, r, ang - halfSpan, ang + halfSpan); ctx.stroke();
+          for (const edgeAng of [ang - halfSpan, ang + halfSpan]) {
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(edgeAng) * (r - 4), cy + Math.sin(edgeAng) * (r - 4));
+            ctx.lineTo(cx + Math.cos(edgeAng) * (r + 4), cy + Math.sin(edgeAng) * (r + 4));
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        windowBadges.push({
+          shortName: WORLDS[wId].shortName.toUpperCase(),
+          status: win.status,
+          nextInDays: win.nextInDays,
+        });
+      }
     }
 
+    // Subtle cislunar / Martian moon sub-orbit rings
+    if (visibleWorlds.includes('moon')) {
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath(); ctx.arc(positions.earth.x, positions.earth.y, moonOrbitR, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (visibleWorlds.includes('phobos') && visibleWorlds.includes('mars')) {
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.22)';
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath(); ctx.arc(positions.mars.x, positions.mars.y, phobosOrbitR, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Sun corona + core
+    const sunGlow = ctx.createRadialGradient(cx, cy, 4, cx, cy, Math.max(26, 36 * this.zoom));
+    sunGlow.addColorStop(0, 'rgba(251, 191, 36, 0.6)');
+    sunGlow.addColorStop(0.55, 'rgba(245, 158, 11, 0.18)');
+    sunGlow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    ctx.fillStyle = sunGlow; ctx.beginPath(); ctx.arc(cx, cy, Math.max(26, 36 * this.zoom), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(cx, cy, Math.max(10, 15 * this.zoom), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(cx - 1.5, cy - 1.5, Math.max(7, 10.5 * this.zoom), 0, Math.PI * 2); ctx.fill();
+
+    // Faint curved logistics lanes for ships with active inter-world auto-routes
+    const drawnRoutes = new Set();
+    for (const r of (state.rockets || [])) {
+      const ar = r && r.autoRoute;
+      if (!ar || ar.mode === 'station_surface') continue;
+      const fromId = ar.mode === 'station_station' ? ar.fromWorldId : 'earth';
+      const toId = ar.mode === 'station_station' ? ar.toWorldId : ar.targetWorldId;
+      if (!fromId || !toId || fromId === toId) continue;
+      if (!visibleWorlds.includes(fromId) || !visibleWorlds.includes(toId)) continue;
+      const key = fromId < toId ? `${fromId}:${toId}` : `${toId}:${fromId}`;
+      if (drawnRoutes.has(key)) continue;
+      drawnRoutes.add(key);
+      const p1 = positions[fromId];
+      const p2 = positions[toId];
+      if (!p1 || !p2) continue;
+      const cp = this.computeHohmannArc(p1, p2, fromId, toId, cx, cy);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.34)';
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([2, 5]);
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.quadraticCurveTo(cp.x, cp.y, p2.x, p2.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Pass 1 for Active Flights: Curved Hohmann Bézier arcs & target pulses (drawn behind planet spheres)
+    const flightRenderItems = [];
+    for (const flight of state.flights) {
+      const oId = worldIdFromLoc(flight.originWorldId || 'earth');
+      const tId = worldIdFromLoc(flight.targetWorldId || 'earth');
+      const p1 = positions[oId] || positions.earth;
+      const p2 = positions[tId] || positions.earth;
+      const cp = this.computeHohmannArc(p1, p2, oId, tId, cx, cy);
+      const t = Math.max(0, Math.min(1, Number(flight.progress) || 0));
+
+      const q0x = p1.x + (cp.x - p1.x) * t;
+      const q0y = p1.y + (cp.y - p1.y) * t;
+      const q1x = cp.x + (p2.x - cp.x) * t;
+      const q1y = cp.y + (p2.y - cp.y) * t;
+      const fx = q0x + (q1x - q0x) * t;
+      const fy = q0y + (q1y - q0y) * t;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.48)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 4]);
+      ctx.lineDashOffset = -(timeSec * 12) % 8;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.quadraticCurveTo(q1x, q1y, p2.x, p2.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (t > 0.01) {
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.92)';
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.quadraticCurveTo(q0x, q0y, fx, fy);
+        ctx.stroke();
+      }
+
+      const pulseR = 4 + 2 * Math.sin(timeSec * 3.5);
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(p2.x, p2.y, pulseR + 8, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+
+      let tx = q1x - q0x;
+      let ty = q1y - q0y;
+      if (Math.hypot(tx, ty) < 0.001) {
+        tx = p2.x - p1.x;
+        ty = p2.y - p1.y;
+      }
+      const chord = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      flightRenderItems.push({ flight, fx, fy, heading: Math.atan2(ty, tx), t, chord, cp, p1, p2 });
+    }
+
+    // Pass 2: Worlds with shaded 3D illumination facing the Sun + colony/station rings
     for (const worldId of visibleWorlds) {
       const world = WORLDS[worldId];
       const pos = positions[worldId];
-      const rad = (worldId === 'moon' || worldId === 'phobos' ? 5 : worldId === 'ceres' ? 6 : 10) * Math.min(1.25, this.zoom);
-      ctx.fillStyle = world.palette.planetColor;
+      const rad = (worldId === 'moon' || worldId === 'phobos' ? 5.2 : worldId === 'ceres' ? 6.4 : 10) * Math.min(1.25, this.zoom);
+
+      const sunAngle = Math.atan2(cy - pos.y, cx - pos.x);
+      const lx = pos.x + Math.cos(sunAngle) * rad * 0.38;
+      const ly = pos.y + Math.sin(sunAngle) * rad * 0.38;
+      const grad = ctx.createRadialGradient(lx, ly, rad * 0.12, pos.x, pos.y, rad);
+      grad.addColorStop(0, '#f8fafc');
+      grad.addColorStop(0.32, world.palette.planetColor);
+      grad.addColorStop(1, '#0f172a');
+      ctx.fillStyle = grad;
       ctx.beginPath(); ctx.arc(pos.x, pos.y, rad, 0, Math.PI * 2); ctx.fill();
 
       if (state.outposts[worldId] || worldId === 'earth') {
-        ctx.strokeStyle = '#34d399'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(pos.x, pos.y, rad + 4, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1;
+        ctx.strokeStyle = '#34d399'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(pos.x, pos.y, rad + 3.8, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1;
       }
       if (state.stations && state.stations[worldId]) {
-        ctx.strokeStyle = '#22d3ee';
-        ctx.beginPath(); ctx.arc(pos.x, pos.y, rad + 7, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(pos.x, pos.y, rad + 6.8, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1;
       }
+
+      if (worldId !== 'earth' && worldId !== 'moon' && worldId !== 'phobos') {
+        const win = getTransferWindow(worldId, state.gameDay);
+        if (win.status === 'optimal') {
+          this.drawTinyBadge(ctx, pos.x, pos.y - rad - 6, 'WIN GO', 'rgba(6, 78, 59, 0.92)', '#6ee7b7');
+        }
+      }
+
       ctx.fillStyle = '#e6f0fa';
       if (worldId === 'moon' || worldId === 'phobos') {
         const parent = worldId === 'moon' ? positions.earth : positions.mars;
@@ -2192,14 +2388,116 @@ export class CanvasView {
         ctx.fillText(world.shortName, pos.x + (dx / dist) * 16, pos.y + (dy / dist) * 16 + 3);
       } else {
         ctx.font = 'bold 10.5px monospace'; ctx.textAlign = 'center';
-        ctx.fillText(world.shortName, pos.x, pos.y + rad + 12);
+        ctx.fillText(world.shortName, pos.x, pos.y + rad + 13);
       }
       this.hitBoxes.push({ x: pos.x - 20, y: pos.y - 20, w: 40, h: 40, meta: { worldId } });
     }
 
-    ctx.fillStyle = 'rgba(9, 14, 23, 0.8)'; ctx.fillRect(10, 10, 185, 22);
-    ctx.fillStyle = '#22d3ee'; ctx.font = 'bold 10.5px monospace'; ctx.textAlign = 'left';
-    ctx.fillText(`SOLAR MAP (${state.flights.length} IN TRANSIT)`, 16, 25);
+    // Pass 3: Directional spacecraft chevrons & de-overlapped telemetry callouts ON TOP of planets
+    const placedBadges = [];
+    for (const item of flightRenderItems) {
+      const { flight, fx, fy, heading, t, chord, cp, p1, p2 } = item;
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.rotate(heading);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(-4, -2.2);
+      ctx.lineTo(-10 - 2 * Math.sin(timeSec * 16), 0);
+      ctx.lineTo(-4, 2.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#0891b2';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(6.5, 0);
+      ctx.lineTo(-4.5, -4.2);
+      ctx.lineTo(-2.4, 0);
+      ctx.lineTo(-4.5, 4.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      const isShortHop = chord < 38 * this.zoom;
+      const shipName = (flight.rocketName || '').trim();
+      const maxChars = w < 440 ? 7 : 10;
+      const shortShip = shipName.length > maxChars ? `${shipName.slice(0, maxChars - 1)}…` : shipName;
+      const pctText = `${Math.round(t * 100)}%`;
+      const label = (isShortHop && w < 500)
+        ? pctText
+        : (shortShip ? `${shortShip} · ${pctText}` : pctText);
+
+      // Push badge outward along the bow direction so short cislunar hops clear Earth/Moon spheres
+      const mx = (p1.x + p2.x) * 0.5;
+      const my = (p1.y + p2.y) * 0.5;
+      let bx = fx;
+      let by = fy - 11;
+      if (isShortHop) {
+        const bowDx = cp.x - mx;
+        const bowDy = cp.y - my;
+        const bowLen = Math.hypot(bowDx, bowDy) || 1;
+        bx = fx + (bowDx / bowLen) * 14;
+        by = fy + (bowDy / bowLen) * 14 + 3;
+      }
+      // Nudge vertically if colliding with an earlier flight badge
+      for (const prev of placedBadges) {
+        if (Math.abs(bx - prev.x) < 54 && Math.abs(by - prev.y) < 14) {
+          by = prev.y - 14;
+        }
+      }
+      placedBadges.push({ x: bx, y: by });
+      this.drawTinyBadge(ctx, bx, by, label, 'rgba(9, 14, 23, 0.92)', '#22d3ee');
+      this.hitBoxes.push({ x: fx - 16, y: fy - 18, w: 32, h: 32, meta: { flightId: flight.id } });
+    }
+
+    // Top-left Solar Telemetry Banner + Transfer Window strip
+    const headerText = `SOLAR MAP · ${state.flights.length} IN TRANSIT`;
+    ctx.font = 'bold 10px monospace';
+    const headerW = Math.ceil(ctx.measureText(headerText).width + 16);
+    ctx.fillStyle = 'rgba(9, 14, 23, 0.84)';
+    ctx.fillRect(10, 10, headerW, 21);
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+    ctx.strokeRect(10.5, 10.5, headerW - 1, 20);
+    ctx.fillStyle = '#22d3ee';
+    ctx.textAlign = 'left';
+    ctx.fillText(headerText, 18, 24);
+
+    if (windowBadges.length > 0 && w >= 330) {
+      let bx = 10;
+      const by = 35;
+      ctx.font = 'bold 8.5px monospace';
+      for (const wb of windowBadges) {
+        const txt = wb.status === 'optimal'
+          ? `${wb.shortName}: GO`
+          : wb.status === 'shoulder'
+            ? `${wb.shortName}: OPEN`
+            : `${wb.shortName}: T-${wb.nextInDays}d`;
+        const pw = Math.ceil(ctx.measureText(txt).width + 10);
+        if (bx + pw > w - 10) break;
+        ctx.fillStyle = wb.status === 'optimal'
+          ? 'rgba(6, 78, 59, 0.88)'
+          : wb.status === 'shoulder'
+            ? 'rgba(120, 53, 15, 0.84)'
+            : 'rgba(15, 23, 42, 0.84)';
+        ctx.fillRect(bx, by, pw, 15);
+        ctx.strokeStyle = wb.status === 'optimal'
+          ? 'rgba(52, 211, 153, 0.7)'
+          : wb.status === 'shoulder'
+            ? 'rgba(251, 191, 36, 0.6)'
+            : 'rgba(148, 163, 184, 0.3)';
+        ctx.strokeRect(bx + 0.5, by + 0.5, pw - 1, 14);
+        ctx.fillStyle = wb.status === 'optimal'
+          ? '#6ee7b7'
+          : wb.status === 'shoulder'
+            ? '#fcd34d'
+            : '#94a3b8';
+        ctx.textAlign = 'left';
+        ctx.fillText(txt, bx + 5, by + 10.5);
+        bx += pw + 5;
+      }
+    }
   }
 
   drawTinyBadge(ctx, cx, cy, text, bg, fg) {

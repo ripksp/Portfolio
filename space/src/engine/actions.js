@@ -1708,7 +1708,7 @@ export function startOrbitalScan(state, worldId) {
   if (!hasRecon) return fail(state, `Deploy a Recon Survey Sat in ${world.shortName} orbit first.`);
   const perks = getAgencyStaffPerks(state);
   state.activeScans[worldId] = { progress: 0, durationDays: Math.max(0.6, 1.5 / (perks.scanSpeedMult || 1)) };
-  return ok(state, `Orbital surface scan initiated at ${world.shortName}!`);
+  return ok(state, `Orbital surface scan initiated at ${world.shortName}!`, 'scan');
 }
 
 export function unlockTech(state, techId) {
@@ -1724,7 +1724,7 @@ export function unlockTech(state, techId) {
   evaluateContracts(state);
   seedInitialContracts(state);
   evaluateTrophies(state);
-  return ok(state, `Researched: ${def.name}!`, 'fanfare');
+  return ok(state, `Researched: ${def.name}!`, 'tech');
 }
 
 export function claimContract(state, contractId) {

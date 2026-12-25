@@ -60,6 +60,7 @@ import {
   isTechVisible,
   isWorldVisible,
 } from '../engine/progression.js';
+import { getTrophyWallSummary } from '../engine/trophies.js';
 import {
   getAutoRouteOptions,
   getDefaultShipDestination,
@@ -1717,8 +1718,12 @@ export function renderMissionsTab(state, ui) {
     </div>`);
   }
 
+  const trophyWall = getTrophyWallSummary(state);
   parts.push(`<div class="card">
-    <div class="card-header"><span class="card-title">📜 Active Contracts</span></div>
+    <div class="card-header">
+      <span class="card-title">📜 Active Contracts</span>
+      <button class="btn sm" data-action="open-trophies" title="View Agency Trophies &amp; Telemetry">★ Trophies (${trophyWall.unlockedCount}/${trophyWall.totalCount})</button>
+    </div>
     ${state.activeContracts.map((c) => {
       const unlocks = c.repeatable ? [] : getMissionUnlockLabels(c.id);
       return `<div class="item-line ${c.ready ? 'ready' : ''}" style="flex-direction:column;align-items:stretch;">

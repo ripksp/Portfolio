@@ -45,7 +45,10 @@ export function renderTitleScreen(container, uiState = {}) {
         <div class="card-title" style="font-size:15px;text-transform:none;letter-spacing:0;">${esc(continueSlot.agencyName)}</div>
         <div class="sub">SOL ${continueSlot.day} · <strong class="green">${fmtCompactCredits(continueSlot.credits)}</strong> · ${esc(era.name)}</div>
       </div>
-      <button type="button" class="btn-launch-cta" data-title-action="play-slot" data-slot="${continueSlot.slotId}">CONTINUE MISSION</button>
+      <div class="title-cta-row">
+        <button type="button" class="btn-launch-cta" data-title-action="play-slot" data-slot="${continueSlot.slotId}">CONTINUE MISSION</button>
+        <button type="button" class="title-trophy-cta" data-title-action="view-trophies" data-slot="${continueSlot.slotId}" title="View Trophies &amp; Agency Stats">★ TROPHIES</button>
+      </div>
     </div>`;
   })() : '';
 
@@ -84,8 +87,9 @@ export function renderTitleScreen(container, uiState = {}) {
           </div>
         ` : `
           <div class="row">
-            <div style="display:flex;gap:5px;">
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
               <button type="button" class="btn sm primary" data-title-action="play-slot" data-slot="${slot.slotId}">Play</button>
+              <button type="button" class="btn sm" data-title-action="view-trophies" data-slot="${slot.slotId}">★ Trophies</button>
               <button type="button" class="btn sm" data-title-action="export-slot" data-slot="${slot.slotId}">Export</button>
             </div>
             <button type="button" class="btn sm danger" data-title-action="delete-slot" data-slot="${slot.slotId}">Delete</button>
