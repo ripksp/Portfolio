@@ -246,74 +246,102 @@ export class CanvasView {
   getDioramaCenter() {
     return {
       cx: Math.floor(this.width * 0.5 + this.panX),
-      cy: Math.floor(this.height * 0.57 + this.panY),
+      cy: Math.floor(this.height * 0.61 + this.panY),
     };
   }
 
-  // Cached 440x260 handcrafted pixel-art floating 3/4 isometric plateau
+  getHorizonBaseY(cy, s) {
+    return Math.max(46, Math.min(
+      Math.round(this.height * 0.31 + this.panY * 0.45),
+      Math.round(cy - 68 * s)
+    ));
+  }
+
+  getHorizonYAt(x, w, baseY, worldId) {
+    const norm = (x - w * 0.5) / Math.max(120, w * 0.5);
+    const amp = (worldId === 'phobos' || worldId === 'ceres') ? 13
+      : worldId === 'earth' ? 3
+      : 7;
+    return baseY + norm * norm * amp;
+  }
+
+  // Cached 1280x840 continuous world-space planetary surface plane (or 520x280 buoyant Venus sky-deck)
   getPlateauCanvas(world, isAerostat) {
-    const key = `${world.id}_${isAerostat ? 1 : 0}`;
+    const key = `plane_v3_${world.id}_${isAerostat ? 1 : 0}`;
     if (this.plateauCache.has(key)) return this.plateauCache.get(key);
 
-    const c = document.createElement('canvas');
-    c.width = 440;
-    c.height = 260;
-    const ctx = c.getContext('2d');
-    const cx = 220;
-    const cy = 114;
-    const rx = 166;
-    const ry = 76;
     const rand = mulberry32(hashStr(key));
 
     if (isAerostat) {
-      // Soft cloud shadow underneath deck
-      ctx.fillStyle = 'rgba(71, 49, 22, 0.42)';
-      ctx.beginPath(); ctx.ellipse(cx, cy + 52, rx * 0.85, ry * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+      const c = document.createElement('canvas');
+      c.width = 520;
+      c.height = 280;
+      const ctx = c.getContext('2d');
+      const cx = 260;
+      const cy = 132;
+      const rx = 184;
+      const ry = 80;
 
-      // Twin shaded titanium-white/gold dirigible buoyancy envelopes
+      // Submerged golden-ochre cloud reflection & lower buoyancy pontoons
+      ctx.fillStyle = 'rgba(120, 74, 18, 0.34)';
+      ctx.beginPath(); ctx.ellipse(cx + 8, cy + 20, rx * 0.92, ry * 0.86, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Twin shaded titanium-white/gold HAVOC dirigible buoyancy envelopes flanking deck
       for (const dir of [-1, 1]) {
-        const bx = cx + dir * 130;
-        const by = cy - 22;
+        const bx = cx + dir * 146;
+        const by = cy - 26;
         ctx.fillStyle = '#334155';
-        ctx.fillRect(bx - 4, by + 6, 8, 22);
-        const bg = ctx.createLinearGradient(bx, by - 14, bx, by + 14);
+        ctx.fillRect(bx - 5, by + 6, 10, 24);
+        const bg = ctx.createLinearGradient(bx, by - 16, bx, by + 16);
         bg.addColorStop(0, '#ffffff');
-        bg.addColorStop(0.5, '#cbd5e1');
+        bg.addColorStop(0.48, '#e2e8f0');
         bg.addColorStop(1, '#475569');
         ctx.fillStyle = bg;
         ctx.strokeStyle = '#0b1120';
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.ellipse(bx, by, 30, 14, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.ellipse(bx, by, 35, 15, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Rudder fin + gold thermal band
         ctx.fillStyle = '#fbbf24';
-        ctx.fillRect(bx - 22, by - 1, 44, 3);
+        ctx.fillRect(bx - 26, by - 1, 52, 3);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(bx - 8, by - 6, 16, 2);
       }
 
-      // Metallic-slate riveted diamond aerostat deck with truss sides
-      const pts = [[cx, cy - ry], [cx + rx, cy - 6], [cx, cy + ry], [cx - rx, cy - 6]];
-      // Left truss side
+      // Metallic-slate riveted diamond aerostat super-deck with lower atmospheric louvers
+      const pts = [[cx, cy - ry], [cx + rx, cy - 4], [cx, cy + ry], [cx - rx, cy - 4]];
+      // Left truss hull
       ctx.fillStyle = '#334155';
       ctx.beginPath();
       ctx.moveTo(pts[3][0], pts[3][1]); ctx.lineTo(pts[2][0], pts[2][1]);
-      ctx.lineTo(pts[2][0], pts[2][1] + 22); ctx.lineTo(pts[3][0], pts[3][1] + 18);
+      ctx.lineTo(pts[2][0], pts[2][1] + 19); ctx.lineTo(pts[3][0], pts[3][1] + 15);
       ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#0b1120'; ctx.lineWidth = 2; ctx.stroke();
-      // Right truss side
+      ctx.strokeStyle = '#0b1120'; ctx.lineWidth = 1.8; ctx.stroke();
+      // Right shaded truss hull
       ctx.fillStyle = '#1e293b';
       ctx.beginPath();
       ctx.moveTo(pts[2][0], pts[2][1]); ctx.lineTo(pts[1][0], pts[1][1]);
-      ctx.lineTo(pts[1][0], pts[1][1] + 18); ctx.lineTo(pts[2][0], pts[2][1] + 22);
+      ctx.lineTo(pts[1][0], pts[1][1] + 15); ctx.lineTo(pts[2][0], pts[2][1] + 19);
       ctx.closePath(); ctx.fill(); ctx.stroke();
-      // Diagonal truss bars
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-      ctx.lineWidth = 1.2;
-      for (let i = 1; i < 8; i++) {
-        const t = i / 8;
-        ctx.beginPath();
-        ctx.moveTo(pts[3][0] + (pts[2][0] - pts[3][0]) * t, pts[3][1] + (pts[2][1] - pts[3][1]) * t);
-        ctx.lineTo(pts[3][0] + (pts[2][0] - pts[3][0]) * t, pts[3][1] + (pts[2][1] - pts[3][1]) * t + 18);
-        ctx.stroke();
+      // Truss struts & warm brass atmospheric intake vents along hull sides
+      for (let i = 1; i < 10; i++) {
+        const t = i / 10;
+        const lx = pts[3][0] + (pts[2][0] - pts[3][0]) * t;
+        const ly = pts[3][1] + (pts[2][1] - pts[3][1]) * t;
+        const rx0 = pts[2][0] + (pts[1][0] - pts[2][0]) * t;
+        const ry0 = pts[2][1] + (pts[1][1] - pts[2][1]) * t;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.36)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx, ly + 16); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(rx0, ry0); ctx.lineTo(rx0, ry0 + 16); ctx.stroke();
+        if (i % 3 === 0) {
+          ctx.fillStyle = '#f59e0b';
+          ctx.fillRect(lx - 2, ly + 6, 5, 3);
+          ctx.fillStyle = '#d97706';
+          ctx.fillRect(rx0 - 2, ry0 + 6, 5, 3);
+        }
       }
-      // Deck surface
+
+      // Deck surface plating
       const dg = ctx.createLinearGradient(cx - rx, cy - ry, cx + rx, cy + ry);
       dg.addColorStop(0, '#94a3b8');
       dg.addColorStop(0.5, '#64748b');
@@ -322,216 +350,372 @@ export class CanvasView {
       ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
       for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]);
       ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#0b1120'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.strokeStyle = '#0b1120'; ctx.lineWidth = 1.8; ctx.stroke();
 
-      // Deck safety lines & cyan corner beacons
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+      // Recessed inner deck plates, rivet rows & amber hazard walkways
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
+      ctx.lineWidth = 1;
+      for (let g = -4; g <= 4; g++) {
+        ctx.beginPath();
+        ctx.moveTo(cx + g * 32 - 90, cy + g * 14 + 40);
+        ctx.lineTo(cx + g * 32 + 90, cy + g * 14 - 40);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx + g * 32 - 90, cy - g * 14 - 40);
+        ctx.lineTo(cx + g * 32 + 90, cy - g * 14 + 40);
+        ctx.stroke();
+      }
+      // Subtle yellow catwalk conduits connecting pad to wing stations
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.42)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(cx - 102, cy + 8); ctx.lineTo(cx, cy);
+      ctx.moveTo(cx + 62, cy - 44); ctx.lineTo(cx, cy);
+      ctx.stroke();
+      ctx.restore();
+
+      // Perimeter safety stripe, guardrail stanchions & cyan corner beacons
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.58)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(cx, cy - ry + 14); ctx.lineTo(cx + rx - 24, cy - 6);
-      ctx.lineTo(cx, cy + ry - 14); ctx.lineTo(cx - rx + 24, cy - 6);
+      ctx.moveTo(cx, cy - ry + 11); ctx.lineTo(cx + rx - 20, cy - 4);
+      ctx.lineTo(cx, cy + ry - 11); ctx.lineTo(cx - rx + 20, cy - 4);
       ctx.closePath(); ctx.stroke();
-      ctx.fillStyle = '#22d3ee';
-      for (const p of pts) ctx.fillRect(p[0] - 3, p[1] - 3, 6, 6);
+
+      // Low pixel safety rail posts along front-left and front-right edges
+      for (let i = 1; i < 9; i++) {
+        const t = i / 9;
+        const pL = [pts[3][0] + (pts[2][0] - pts[3][0]) * t, pts[3][1] + (pts[2][1] - pts[3][1]) * t];
+        const pR = [pts[2][0] + (pts[1][0] - pts[2][0]) * t, pts[2][1] + (pts[1][1] - pts[2][1]) * t];
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(pL[0] - 1, pL[1] - 5, 2, 5);
+        ctx.fillRect(pR[0] - 1, pR[1] - 5, 2, 5);
+      }
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.65)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pts[3][0], pts[3][1] - 4); ctx.lineTo(pts[2][0], pts[2][1] - 4); ctx.lineTo(pts[1][0], pts[1][1] - 4);
+      ctx.stroke();
+
+      for (const p of pts) {
+        ctx.fillStyle = '#0b1120';
+        ctx.fillRect(p[0] - 4, p[1] - 4, 8, 8);
+        ctx.fillStyle = '#22d3ee';
+        ctx.fillRect(p[0] - 2.5, p[1] - 2.5, 5, 5);
+      }
 
       this.plateauCache.set(key, c);
       return c;
     }
 
-    // Floating octagonal/rocky island silhouette
-    const topPoly = [
-      [cx - rx * 0.22, cy - ry],
-      [cx + rx * 0.44, cy - ry * 0.88],
-      [cx + rx * 0.98, cy - ry * 0.14],
-      [cx + rx * 0.88, cy + ry * 0.46],
-      [cx + rx * 0.1,  cy + ry],
-      [cx - rx * 0.72, cy + ry * 0.68],
-      [cx - rx,        cy - ry * 0.06],
-      [cx - rx * 0.74, cy - ry * 0.68],
-    ];
-
-    // Deep ambient halo beneath island
-    const halo = ctx.createRadialGradient(cx, cy + 78, 12, cx, cy + 78, 165);
-    halo.addColorStop(0, 'rgba(0,0,0,0.52)');
-    halo.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath(); ctx.ellipse(cx, cy + 80, 165, 34, 0, 0, Math.PI * 2); ctx.fill();
-
-    // Faceted stratified rocky cliff underside
-    const depths = [0, 0, 26, 38, 44, 34, 24, 0];
-    const sideColors = world.id === 'earth'
-      ? ['#0e7490', '#164e63', '#0f3d52', '#155e75']
-      : [world.palette.groundMid, world.palette.groundDeep, '#1c2432', world.palette.groundDeep];
-    for (let i = 2; i < 6; i++) {
-      const p1 = topPoly[i];
-      const p2 = topPoly[i + 1];
-      const d1 = depths[i];
-      const d2 = depths[i + 1];
-      ctx.fillStyle = sideColors[i - 2];
-      ctx.beginPath();
-      ctx.moveTo(p1[0], p1[1]);
-      ctx.lineTo(p2[0], p2[1]);
-      ctx.lineTo(p2[0] * 0.94 + cx * 0.06, p2[1] + d2);
-      ctx.lineTo(p1[0] * 0.94 + cx * 0.06, p1[1] + d1);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#090e17'; ctx.lineWidth = 1.6; ctx.stroke();
-
-      // Stratified horizontal rock bands along cliff face
-      for (let b = 1; b <= 3; b++) {
-        const bt = b / 4;
-        ctx.strokeStyle = world.id === 'earth' ? 'rgba(56, 189, 248, 0.22)' : 'rgba(9, 14, 23, 0.32)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(p1[0] * (1 - bt * 0.06) + cx * bt * 0.06, p1[1] + d1 * bt);
-        ctx.lineTo(p2[0] * (1 - bt * 0.06) + cx * bt * 0.06, p2[1] + d2 * bt);
-        ctx.stroke();
-      }
-    }
-
-    // Clip top face for rich stippled pixel terrain texture
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(topPoly[0][0], topPoly[0][1]);
-    for (let i = 1; i < topPoly.length; i++) ctx.lineTo(topPoly[i][0], topPoly[i][1]);
-    ctx.closePath();
-    const topGrad = ctx.createLinearGradient(cx - rx, cy - ry, cx + rx, cy + ry);
-    if (world.id === 'earth') {
-      topGrad.addColorStop(0, '#0ea5e9');
-      topGrad.addColorStop(0.5, '#0284c7');
-      topGrad.addColorStop(1, '#0369a1');
-    } else {
-      topGrad.addColorStop(0, '#b5bfca');
-      topGrad.addColorStop(0.55, world.palette.groundTop);
-      topGrad.addColorStop(1, world.palette.groundMid);
-    }
-    ctx.fillStyle = topGrad;
-    ctx.fill();
-    ctx.clip();
+    // Full-bleed 1280x840 continuous world-space terrain canvas centered at (640, 310)
+    const W = 1280;
+    const H = 840;
+    const cx = 640;
+    const cy = 310;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
 
     if (world.id === 'earth') {
-      // Coastal pixel shoreline foam & textured emerald island turf
-      ctx.fillStyle = '#e0f2fe';
-      ctx.beginPath(); ctx.ellipse(cx - 8, cy - 2, rx * 0.84, ry * 0.78, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#d6c59a'; // warm sand beach lip
-      ctx.beginPath(); ctx.ellipse(cx - 8, cy - 1, rx * 0.81, ry * 0.75, 0, 0, Math.PI * 2); ctx.fill();
-      const turfGrad = ctx.createLinearGradient(cx - 120, cy - 60, cx + 120, cy + 60);
-      turfGrad.addColorStop(0, '#34d399');
-      turfGrad.addColorStop(0.5, '#15803d');
-      turfGrad.addColorStop(1, '#14532d');
+      // Continuous Cape Canaveral coastal grassland & launch complex plain
+      const turfGrad = ctx.createLinearGradient(0, 0, 0, H);
+      turfGrad.addColorStop(0, '#32854d');
+      turfGrad.addColorStop(0.32, '#237341');
+      turfGrad.addColorStop(0.72, '#185b31');
+      turfGrad.addColorStop(1, '#0f3d21');
       ctx.fillStyle = turfGrad;
-      ctx.beginPath(); ctx.ellipse(cx - 8, cy - 2, rx * 0.78, ry * 0.71, 0, 0, Math.PI * 2); ctx.fill();
-      // Subtle grass pixel stippling
-      for (let i = 0; i < 160; i++) {
-        const gx = cx - 135 + rand() * 260;
-        const gy = cy - 60 + rand() * 120;
-        ctx.fillStyle = rand() < 0.5 ? 'rgba(134, 239, 172, 0.22)' : 'rgba(6, 78, 59, 0.25)';
-        ctx.fillRect(Math.floor(gx), Math.floor(gy), 3, 2);
+      ctx.fillRect(0, 0, W, H);
+
+      // Sunlit mowed campus lawn zone around HQ complex
+      const campusGlow = ctx.createRadialGradient(cx, cy + 4, 24, cx, cy + 4, 195);
+      campusGlow.addColorStop(0, 'rgba(74, 222, 128, 0.16)');
+      campusGlow.addColorStop(1, 'rgba(74, 222, 128, 0)');
+      ctx.fillStyle = campusGlow;
+      ctx.beginPath(); ctx.ellipse(cx, cy + 4, 195, 96, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Subtle coastal lagoon / marsh inlets & sandy dune patches outside complex
+      for (let i = 0; i < 30; i++) {
+        const mx = rand() * W;
+        const my = 55 + rand() * (H - 75);
+        const mrx = 45 + rand() * 95;
+        const mry = 11 + rand() * 24;
+        if (i % 7 === 0 && (Math.abs(mx - cx) > 220 || my < cy - 75)) {
+          ctx.fillStyle = 'rgba(14, 116, 144, 0.28)';
+        } else {
+          ctx.fillStyle = i % 4 === 0 ? 'rgba(214, 197, 154, 0.13)' : (i % 2 === 0 ? 'rgba(74, 222, 128, 0.09)' : 'rgba(6, 78, 59, 0.15)');
+        }
+        ctx.beginPath(); ctx.ellipse(mx, my, mrx, mry, 0, 0, Math.PI * 2); ctx.fill();
       }
-      // Concrete crawlerway roads & launch apron
-      ctx.strokeStyle = '#64748b';
-      ctx.lineWidth = 14;
+
+      // Rich pixel grass & coastal scrub stippling
+      for (let i = 0; i < 2200; i++) {
+        const gx = rand() * W;
+        const gy = rand() * H;
+        ctx.fillStyle = rand() < 0.48 ? 'rgba(134, 239, 172, 0.19)' : rand() < 0.88 ? 'rgba(6, 78, 59, 0.24)' : 'rgba(214, 197, 154, 0.2)';
+        ctx.fillRect(Math.floor(gx), Math.floor(gy), rand() < 0.35 ? 4 : 2, 2);
+      }
+
+      // Road & crawlerway network with crisp asphalt shoulders + dashed highway centerlines
       ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx + 84, cy - 14); ctx.lineTo(cx, cy - 2);
-      ctx.moveTo(cx - 84, cy - 22); ctx.lineTo(cx, cy - 2);
-      ctx.moveTo(cx - 84, cy + 20); ctx.lineTo(cx, cy - 2);
-      ctx.stroke();
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 9;
-      ctx.stroke();
-      // Apron pad concrete ring
+      ctx.lineJoin = 'round';
+      const drawRoad = (pts, outerW, innerW, dashedCenter = false) => {
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = outerW + 2.4;
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.stroke();
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = outerW;
+        ctx.stroke();
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = innerW;
+        ctx.stroke();
+        if (dashedCenter) {
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([5, 5]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      };
+
+      // Perimeter Cape highway & branch spurs
+      drawRoad([[20, cy + 76], [cx - 150, cy + 56], [cx, cy + 60], [cx + 185, cy + 52], [W - 20, cy + 72]], 8.5, 5.5, true);
+      drawRoad([[cx - 92, cy + 26], [cx - 122, cy + 57]], 6.5, 4, false);
+      drawRoad([[cx + 78, cy + 34], [cx + 108, cy + 54]], 6.5, 4, false);
+      // Heavy NASA double-track crawlerway from VAB Hangar to Launch Pad + facility roads
+      drawRoad([[cx + 88, cy - 15], [cx, cy - 2]], 15, 10.5, true);
+      drawRoad([[cx - 92, cy - 23], [cx, cy - 2]], 10, 6.5, false);
+      drawRoad([[cx - 92, cy + 24], [cx, cy - 2]], 10, 6.5, false);
+      drawRoad([[cx + 78, cy + 32], [cx, cy - 2]], 9.5, 6, false);
+      drawRoad([[cx, cy - 2], [cx, cy + 60]], 10, 6.5, true);
+
+      // Paved isometric tarmac facility plazas under each HQ building (clean road terminations!)
+      const drawTarmacPlaza = (px0, py0, rx, ry) => {
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.moveTo(px0, py0 - ry - 1.5); ctx.lineTo(px0 + rx + 2, py0);
+        ctx.lineTo(px0, py0 + ry + 1.5); ctx.lineTo(px0 - rx - 2, py0);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#64748b';
+        ctx.beginPath();
+        ctx.moveTo(px0, py0 - ry); ctx.lineTo(px0 + rx, py0);
+        ctx.lineTo(px0, py0 + ry); ctx.lineTo(px0 - rx, py0);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      };
+      drawTarmacPlaza(cx - 92, cy - 22, 34, 13.5); // Research Lab plaza
+      drawTarmacPlaza(cx - 92, cy + 27, 34, 13.5); // Astronaut Center plaza
+      drawTarmacPlaza(cx + 88, cy - 14, 37, 15);   // VAB Hangar crawler apron
+      drawTarmacPlaza(cx + 78, cy + 35, 34, 13);   // Fuel Depot containment apron
+
+      // Graded concrete launch complex blast apron + flame trench shadow
       ctx.fillStyle = '#475569';
-      ctx.beginPath(); ctx.ellipse(cx, cy - 2, 62, 28, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#334155'; ctx.lineWidth = 2; ctx.stroke();
-    } else {
-      // Multi-tone regolith pixel stippling/dithering
-      for (let i = 0; i < 360; i++) {
-        const px0 = cx - rx + rand() * rx * 2;
-        const py0 = cy - ry + rand() * ry * 2;
-        ctx.fillStyle = rand() < 0.48 ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.16)';
-        const sz = rand() < 0.25 ? 4 : 2;
-        ctx.fillRect(Math.floor(px0), Math.floor(py0), sz, 2);
+      ctx.beginPath(); ctx.ellipse(cx, cy - 2, 58, 25, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.8; ctx.stroke();
+
+      // Lush coastal pine & palm clusters with right-cast shadows outside facility zone
+      for (let i = 0; i < 64; i++) {
+        const tx = 50 + rand() * (W - 100);
+        const ty = 75 + rand() * (H - 115);
+        if (Math.abs(tx - cx) < 162 && Math.abs(ty - cy) < 84) continue;
+        if (Math.abs(ty - (cy + 60)) < 14) continue;
+        ctx.fillStyle = 'rgba(9, 14, 23, 0.3)';
+        ctx.fillRect(Math.floor(tx + 2.5), Math.floor(ty + 1), 6, 2.5);
+        ctx.fillStyle = '#0f3f22';
+        ctx.fillRect(Math.floor(tx), Math.floor(ty - 2), 5, 5);
+        ctx.fillStyle = '#16a34a';
+        ctx.fillRect(Math.floor(tx), Math.floor(ty - 3), 4, 3);
+        ctx.fillStyle = '#4ade80';
+        ctx.fillRect(Math.floor(tx), Math.floor(ty - 3), 2, 2);
       }
 
-      // Elevated stepped rocky ridge mound (upper-right Solar / Reactor terrace)
-      ctx.fillStyle = world.palette.groundMid;
-      ctx.beginPath(); ctx.ellipse(cx + 76, cy - 42, 62, 26, -0.18, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = world.palette.groundTop;
-      ctx.beginPath(); ctx.ellipse(cx + 72, cy - 48, 54, 21, -0.18, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.34)'; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(cx + 72, cy - 48, 42, Math.PI * 1.05, Math.PI * 1.75); ctx.stroke();
+      this.plateauCache.set(key, c);
+      return c;
+    }
 
-      // Organic curved dual-rut rover tracks from central pad to excavation pit & lower edge
-      ctx.lineCap = 'round';
-      for (const off of [-4, 4]) {
-        ctx.strokeStyle = 'rgba(65, 58, 50, 0.34)';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(cx - 24, cy + 20 + off);
-        ctx.quadraticCurveTo(cx + 24, cy + 44 + off, cx + 88, cy + 18 + off);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(cx - 46, cy + 28 + off);
-        ctx.quadraticCurveTo(cx - 6, cy + 56 + off, cx + 48, cy + 66 + off);
-        ctx.stroke();
-      }
+    // Continuous rocky / icy planetary surface plane (Moon, Phobos, Mars, Ceres)
+    const baseGrad = ctx.createLinearGradient(0, 0, 0, H);
+    baseGrad.addColorStop(0, world.palette.groundDeep);
+    baseGrad.addColorStop(0.22, world.palette.groundMid);
+    baseGrad.addColorStop(0.38, world.palette.groundTop);
+    baseGrad.addColorStop(0.68, world.palette.groundMid);
+    baseGrad.addColorStop(1, world.palette.groundDeep);
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, W, H);
 
-      // 8 detailed isometric craters with dark inner shadow + opposing bright top-left rim
-      const craters = [
-        { x: -120, y: -32, rx: 22, ry: 10 },
-        { x: -24,  y: -56, rx: 16, ry: 7 },
-        { x: -130, y: 26,  rx: 13, ry: 6 },
-        { x: -18,  y: 54,  rx: 14, ry: 6.5 },
-        { x: 42,   y: 56,  rx: 12, ry: 5.5 },
-        { x: 118,  y: -26, rx: 15, ry: 7 },
-        { x: 122,  y: 34,  rx: 11, ry: 5 },
-        { x: -72,  y: -60, rx: 10, ry: 4.5 },
-      ];
-      for (const cr of craters) {
-        ctx.fillStyle = 'rgba(255,255,255,0.28)';
-        ctx.beginPath(); ctx.ellipse(cx + cr.x - 1, cy + cr.y - 1.2, cr.rx, cr.ry, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = world.palette.groundMid;
-        ctx.beginPath(); ctx.ellipse(cx + cr.x, cy + cr.y, cr.rx - 1.5, cr.ry - 1, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(9, 14, 23, 0.42)';
-        ctx.beginPath(); ctx.ellipse(cx + cr.x + 2, cy + cr.y + 1.5, cr.rx * 0.72, cr.ry * 0.65, 0, 0, Math.PI * 2); ctx.fill();
-      }
+    // Subtle sunlit basin illumination around the active colony flats (cx, cy)
+    const basinLight = ctx.createRadialGradient(cx - 24, cy - 10, 20, cx, cy, 260);
+    basinLight.addColorStop(0, 'rgba(255, 255, 255, 0.13)');
+    basinLight.addColorStop(0.6, 'rgba(255, 255, 255, 0.04)');
+    basinLight.addColorStop(1, 'rgba(9, 14, 23, 0.12)');
+    ctx.fillStyle = basinLight;
+    ctx.fillRect(0, 0, W, H);
 
-      // Warm recessed ISRU excavation crater pit (right side for Mining Rig)
-      const pitX = cx + 82;
-      const pitY = cy + 16;
-      ctx.fillStyle = '#4a3d31';
-      ctx.beginPath(); ctx.ellipse(pitX, pitY, 26, 12, 0.1, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#292018';
-      ctx.beginPath(); ctx.ellipse(pitX, pitY + 2, 18, 8.5, 0.1, 0, Math.PI * 2); ctx.fill();
+    // Broad undulating regolith / wind-blown dune strata contours across full width
+    for (let i = 0; i < 28; i++) {
+      const sy = 36 + (i / 28) * (H - 52);
+      const sx = (rand() - 0.5) * 340 + cx;
+      const srx = 150 + rand() * 280;
+      const sry = 12 + rand() * 26;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.055)' : 'rgba(9,14,23,0.085)';
+      ctx.beginPath(); ctx.ellipse(sx, sy, srx, sry, (rand() - 0.5) * 0.14, 0, Math.PI * 2); ctx.fill();
+    }
 
-      // Scattered pixel boulders/pebbles
-      for (let i = 0; i < 24; i++) {
-        const bx = cx - 140 + rand() * 280;
-        const by = cy - 64 + rand() * 128;
-        ctx.fillStyle = rand() < 0.5 ? '#e2e8f0' : '#475569';
-        ctx.fillRect(Math.floor(bx), Math.floor(by), 3, 2);
-        ctx.fillStyle = 'rgba(0,0,0,0.35)';
-        ctx.fillRect(Math.floor(bx + 1), Math.floor(by + 2), 3, 1);
+    // Ceres bright cryo-salt patches (Occator faculae)
+    if (world.id === 'ceres') {
+      for (let i = 0; i < 16; i++) {
+        const fx = 100 + rand() * (W - 200);
+        const fy = 100 + rand() * (H - 160);
+        if (Math.abs(fx - cx) < 120 && Math.abs(fy - cy) < 60) continue;
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.2)';
+        ctx.beginPath(); ctx.ellipse(fx, fy, 16 + rand() * 18, 5 + rand() * 6, 0, 0, Math.PI * 2); ctx.fill();
       }
     }
-    ctx.restore();
 
-    // Crisp outer dark contour & bright top-left specular bevel rim
-    ctx.strokeStyle = '#0b1120';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(topPoly[0][0], topPoly[0][1]);
-    for (let i = 1; i < topPoly.length; i++) ctx.lineTo(topPoly[i][0], topPoly[i][1]);
-    ctx.closePath(); ctx.stroke();
+    // Multi-tone regolith pixel stippling/dithering across entire 1280x840 plane
+    for (let i = 0; i < 2400; i++) {
+      const px0 = rand() * W;
+      const py0 = rand() * H;
+      ctx.fillStyle = rand() < 0.46 ? 'rgba(255,255,255,0.12)' : 'rgba(9,14,23,0.16)';
+      const sz = rand() < 0.28 ? 4 : 2;
+      ctx.fillRect(Math.floor(px0), Math.floor(py0), sz, 2);
+    }
 
-    ctx.strokeStyle = world.id === 'earth' ? 'rgba(186, 230, 253, 0.7)' : 'rgba(248, 250, 252, 0.55)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(topPoly[6][0], topPoly[6][1]);
-    ctx.lineTo(topPoly[7][0], topPoly[7][1]);
-    ctx.lineTo(topPoly[0][0], topPoly[0][1]);
-    ctx.lineTo(topPoly[1][0], topPoly[1][1]);
-    ctx.stroke();
+    // Elevated sunlit rocky ridge terrace (upper-right Solar Array / Reactor zone)
+    ctx.fillStyle = 'rgba(9, 14, 23, 0.22)';
+    ctx.beginPath(); ctx.ellipse(cx + 85, cy - 39, 76, 28, -0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = world.palette.groundMid;
+    ctx.beginPath(); ctx.ellipse(cx + 80, cy - 42, 74, 27, -0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = world.palette.groundTop;
+    ctx.beginPath(); ctx.ellipse(cx + 76, cy - 47, 64, 21.5, -0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.ellipse(cx + 76, cy - 47, 63.5, 21, -0.15, Math.PI * 1.08, Math.PI * 1.68); ctx.stroke();
+
+    // Compacted graded regolith work-aprons around central pad and building sites
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+    ctx.beginPath(); ctx.ellipse(cx, cy, 58, 25, 0, 0, Math.PI * 2); ctx.fill();
+    for (const site of OFFWORLD_LAYOUT) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.1)';
+      ctx.beginPath(); ctx.ellipse(cx + site.dx, cy + site.dy + 4, 24, 9.5, 0, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // True 3D rim-lit craters (raised sunlit outer-left rampart, dark inner-left wall shadow, sunlit inner-right wall!)
+    const drawCrater = (x, y, rx, ry) => {
+      // Raised outer ejecta rampart (sunlit top-left, shaded bottom-right)
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.beginPath(); ctx.ellipse(x - 1.4, y - 0.8, rx + 3, ry + 1.4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(9, 14, 23, 0.18)';
+      ctx.beginPath(); ctx.ellipse(x + 2, y + 1.2, rx + 2.5, ry + 1.2, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Crater bowl base
+      ctx.fillStyle = world.palette.groundDeep;
+      ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Sunlit right/lower-right inner crater wall catching upper-left sunlight
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = world.palette.groundTop;
+      ctx.beginPath(); ctx.ellipse(x + rx * 0.28, y + ry * 0.2, rx * 0.85, ry * 0.82, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = world.palette.groundMid;
+      ctx.beginPath(); ctx.ellipse(x + rx * 0.08, y + ry * 0.12, rx * 0.72, ry * 0.7, 0, 0, Math.PI * 2); ctx.fill();
+      // Deep crescent shadow cast inside left wall by top-left rim
+      ctx.fillStyle = 'rgba(9, 14, 23, 0.5)';
+      ctx.beginPath(); ctx.ellipse(x - rx * 0.34, y - ry * 0.2, rx * 0.76, ry * 0.76, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+
+      // Crisp sunlit bottom-right rim crest arc
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, -0.25, Math.PI * 0.82); ctx.stroke();
+    };
+
+    // Curated colony-framing craters
+    const nearCraters = [
+      { dx: -152, dy: -36, rx: 23, ry: 8.2 },
+      { dx: -28,  dy: -62, rx: 15, ry: 5.0 },
+      { dx: -158, dy: 34,  rx: 18, ry: 6.8 },
+      { dx: -32,  dy: 76,  rx: 17, ry: 6.8 },
+      { dx: 54,   dy: 80,  rx: 14, ry: 5.6 },
+      { dx: 156,  dy: -24, rx: 18, ry: 6.6 },
+      { dx: 148,  dy: 46,  rx: 15, ry: 5.8 },
+      { dx: -92,  dy: -68, rx: 12, ry: 4.0 },
+    ];
+    for (const cr of nearCraters) {
+      drawCrater(cx + cr.dx, cy + cr.dy, cr.rx, cr.ry);
+    }
+
+    // 38 procedural craters with true 3/4 grazing-angle perspective foreshortening
+    for (let i = 0; i < 38; i++) {
+      const gx = 60 + rand() * (W - 120);
+      const gy = 85 + rand() * (H - 120);
+      if (Math.abs(gx - cx) < 176 && Math.abs(gy - cy) < 92) continue;
+      const depthT = Math.max(0.42, Math.min(1.5, (gy - 60) / (cy - 40)));
+      const rx = (8 + rand() * 21) * depthT;
+      const aspect = 0.21 + 0.21 * Math.min(1.15, depthT); // flatter near horizon, rounder in foreground!
+      drawCrater(gx, gy, rx, rx * aspect);
+    }
+
+    // Organic curved dual-rut rover tracks from central pad to miner pit & out across the frontier plain
+    ctx.lineCap = 'round';
+    for (const off of [-3.5, 3.5]) {
+      ctx.strokeStyle = 'rgba(15, 14, 13, 0.28)';
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      ctx.moveTo(cx - 22, cy + 20 + off);
+      ctx.quadraticCurveTo(cx + 26, cy + 44 + off, cx + 86, cy + 18 + off);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 42, cy + 26 + off);
+      ctx.quadraticCurveTo(cx + 18, cy + 86 + off, cx + 185, cy + 146 + off);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 52, cy + 22 + off);
+      ctx.quadraticCurveTo(cx - 150, cy + 58 + off, cx - 285, cy + 44 + off);
+      ctx.stroke();
+    }
+
+    // Warm recessed ISRU excavation crater pit + heaped regolith spoil mound beside pit
+    const pitX = cx + 82;
+    const pitY = cy + 16;
+    ctx.fillStyle = '#4a3d31';
+    ctx.beginPath(); ctx.ellipse(pitX, pitY, 25, 11.5, 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#241b14';
+    ctx.beginPath(); ctx.ellipse(pitX - 2, pitY + 1, 17, 8, 0.1, 0, Math.PI * 2); ctx.fill();
+    // Spoil heap mound on front-left rim of excavation pit
+    ctx.fillStyle = 'rgba(9, 14, 23, 0.34)';
+    ctx.beginPath(); ctx.ellipse(pitX - 16, pitY + 10, 10, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = world.palette.groundMid;
+    ctx.beginPath(); ctx.ellipse(pitX - 18, pitY + 9, 9, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = world.palette.groundTop;
+    ctx.beginPath(); ctx.ellipse(pitX - 19.5, pitY + 8, 5.5, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Scattered pixel boulders + larger foreground framing rock clusters, all with strict RIGHT-cast shadows
+    for (let i = 0; i < 110; i++) {
+      const bx = 36 + rand() * (W - 72);
+      const by = 75 + rand() * (H - 95);
+      if (Math.abs(bx - cx) < 64 && Math.abs(by - cy) < 32) continue;
+      const isForeground = by > cy + 115 && Math.abs(bx - cx) > 95;
+      const bw = isForeground && rand() < 0.35 ? 9 : (rand() < 0.25 ? 5 : 3);
+      const bh = bw >= 8 ? 5 : (bw > 3 ? 3 : 2);
+      ctx.fillStyle = 'rgba(9, 14, 23, 0.4)';
+      ctx.fillRect(Math.floor(bx + bw - 1), Math.floor(by + 1), Math.ceil(bw * 0.95), Math.max(1.5, bh - 0.5));
+      ctx.fillStyle = world.palette.groundDeep;
+      ctx.fillRect(Math.floor(bx), Math.floor(by), bw, bh);
+      ctx.fillStyle = world.palette.groundTop;
+      ctx.fillRect(Math.floor(bx), Math.floor(by), Math.max(1, Math.ceil(bw * 0.55)), Math.max(1, bh - 1));
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+      ctx.fillRect(Math.floor(bx), Math.floor(by), Math.max(1, Math.floor(bw * 0.35)), 1);
+    }
 
     this.plateauCache.set(key, c);
     return c;
@@ -652,14 +836,18 @@ export class CanvasView {
     ctx.globalAlpha = 1;
   }
 
-  drawInstrumentationFrame(ctx, w, h, timeSec, satCount = 0, hasStation = false) {
-    ctx.strokeStyle = 'rgba(34, 211, 238, 0.045)';
-    ctx.lineWidth = 1;
-    for (let x = 24; x < w; x += 32) {
-      ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, h); ctx.stroke();
-    }
-    for (let y = 20; y < h; y += 32) {
-      ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(w, y + 0.5); ctx.stroke();
+  drawInstrumentationFrame(ctx, w, h, timeSec, satCount = 0, hasStation = false, gridMaxY = h) {
+    if (gridMaxY > 16) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.045)';
+      ctx.lineWidth = 1;
+      for (let x = 24; x < w; x += 32) {
+        ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, gridMaxY); ctx.stroke();
+      }
+      for (let y = 20; y < gridMaxY; y += 32) {
+        ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(w, y + 0.5); ctx.stroke();
+      }
+      ctx.restore();
     }
 
     const m = 6;
@@ -714,100 +902,413 @@ export class CanvasView {
 
   drawLandingPad(ctx, cx, cy, s, timeSec) {
     ctx.save();
-    // Soft ambient base shadow
-    ctx.fillStyle = 'rgba(9, 14, 23, 0.45)';
-    ctx.beginPath(); ctx.ellipse(cx, cy + 7 * s, 49 * s, 23 * s, 0, 0, Math.PI * 2); ctx.fill();
-    // Thick metallic bevel tier
+    // Flush compacted outer gravel/concrete apron collar (ZERO downward hover shadow!)
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+    ctx.beginPath(); ctx.ellipse(cx + 3.5 * s, cy + 0.8 * s, 46.5 * s, 20.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Low embedded metallic curb bevel (2px height, flush in ground)
     ctx.fillStyle = '#1e293b';
     ctx.strokeStyle = '#0b1120';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.ellipse(cx, cy + 4 * s, 45 * s, 21 * s, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    // 4 notched perimeter stair ramps
-    for (const [rx, ry, rw, rh] of [[-46, 0, 8, 6], [38, 0, 8, 6], [-5, 19, 10, 6], [-5, -21, 10, 5]]) {
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(cx, cy + 2 * s, 44.5 * s, 20 * s, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // 4 flush perimeter access ramps anchored into terrain
+    for (const [rx, ry, rw, rh] of [[-46, -1, 8, 5], [38, -1, 8, 5], [-5, 17.5, 10, 4.5], [-5, -20.5, 10, 4.5]]) {
       ctx.fillStyle = '#475569';
       ctx.fillRect(cx + rx * s, cy + ry * s, rw * s, rh * s);
       ctx.strokeStyle = '#0b1120'; ctx.lineWidth = 1;
       ctx.strokeRect(cx + rx * s, cy + ry * s, rw * s, rh * s);
     }
+
     // Main metallic slate deck
     const pg = ctx.createRadialGradient(cx - 10 * s, cy - 6 * s, 4, cx, cy, 44 * s);
     pg.addColorStop(0, '#64748b');
     pg.addColorStop(0.65, '#475569');
     pg.addColorStop(1, '#334155');
     ctx.fillStyle = pg;
-    ctx.beginPath(); ctx.ellipse(cx, cy, 43 * s, 19.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx, cy, 43 * s, 19 * s, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#0b1120'; ctx.lineWidth = 1.5; ctx.stroke();
-    // Recessed blast deck & concentric ring
+
+    // Recessed blast deck & subtle radial exhaust scorch patina
     ctx.fillStyle = '#293548';
-    ctx.beginPath(); ctx.ellipse(cx, cy, 31 * s, 14 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx, cy, 31 * s, 13.8 * s, 0, 0, Math.PI * 2); ctx.fill();
+    const scorch = ctx.createRadialGradient(cx, cy, 1, cx, cy, 20 * s);
+    scorch.addColorStop(0, 'rgba(9, 14, 23, 0.52)');
+    scorch.addColorStop(0.55, 'rgba(15, 23, 42, 0.22)');
+    scorch.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = scorch;
+    ctx.beginPath(); ctx.ellipse(cx, cy, 21 * s, 9.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+
     ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.ellipse(cx, cy, 32 * s, 14.5 * s, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx, cy, 32 * s, 14.2 * s, 0, 0, Math.PI * 2); ctx.stroke();
+
     // Crisp amber dashed perimeter markings
     ctx.strokeStyle = '#fbbf24';
     ctx.setLineDash([4.5 * s, 3.2 * s]);
     ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.ellipse(cx, cy, 24 * s, 11 * s, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx, cy, 24 * s, 10.8 * s, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
-    // Blinking rim beacons
+
+    // Blinking rim beacons + subtle deck light halos
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       const bx = cx + Math.cos(a) * 39 * s;
-      const by = cy + Math.sin(a) * 17.5 * s;
-      ctx.fillStyle = (Math.floor(timeSec * 2 + i) % 2 === 0) ? '#fbbf24' : '#22d3ee';
+      const by = cy + Math.sin(a) * 17 * s;
+      const litAmber = (Math.floor(timeSec * 2 + i) % 2 === 0);
+      ctx.fillStyle = litAmber ? 'rgba(251, 191, 36, 0.16)' : 'rgba(34, 211, 238, 0.16)';
+      ctx.beginPath(); ctx.ellipse(bx, by, 5 * s, 2.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = litAmber ? '#fbbf24' : '#22d3ee';
       ctx.fillRect(bx - 1.8, by - 1.5, 3.6, 2.8);
     }
     ctx.restore();
   }
 
-  // 3D shaded ribbed ceramic-white pressurized Artemis connector tunnel
+  // Cape Canaveral LC-39 Lattice Launch Umbilical Strongback & Lightning Mast (Earth HQ)
+  drawEarthLaunchTower(ctx, cx, padY, s, timeSec, hasRocket, launchT = 0) {
+    ctx.save();
+    const tx = cx - 22 * s;
+    const ty = padY - 5 * s;
+    const tW = 7 * s;
+    const tH = 54 * s;
+
+    // Right-cast tower shadow across pad deck
+    ctx.fillStyle = 'rgba(9, 14, 23, 0.34)';
+    ctx.beginPath();
+    ctx.moveTo(tx + tW, ty);
+    ctx.lineTo(tx + tW + 22 * s, ty - 3 * s);
+    ctx.lineTo(tx + tW + 20 * s, ty + 2 * s);
+    ctx.lineTo(tx, ty + 2 * s);
+    ctx.closePath();
+    ctx.fill();
+
+    // Grounded concrete tower pedestal
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#0b1120';
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(tx - 2 * s, ty - 3 * s, tW + 4 * s, 5 * s);
+    ctx.strokeRect(tx - 2 * s, ty - 3 * s, tW + 4 * s, 5 * s);
+
+    // Steel lattice mast columns + X-bracing
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = Math.max(1, 1.1 * s);
+    for (let k = 0; k < 6; k++) {
+      const y0 = ty - 3 * s - (k / 6) * tH;
+      const y1 = ty - 3 * s - ((k + 1) / 6) * tH;
+      ctx.beginPath();
+      ctx.moveTo(tx, y0); ctx.lineTo(tx + tW, y1);
+      ctx.moveTo(tx + tW, y0); ctx.lineTo(tx, y1);
+      ctx.moveTo(tx, y1); ctx.lineTo(tx + tW, y1);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(tx - 0.5 * s, ty - 3 * s - tH, 1.8 * s, tH);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(tx + tW - 1.2 * s, ty - 3 * s - tH, 1.8 * s, tH);
+
+    // Retractable umbilical swing-arms (connected when rocket parked, swing back on launch!)
+    const retract = launchT > 0 ? Math.min(1, launchT * 4.5) : (hasRocket ? 0 : 0.72);
+    for (const frac of [0.46, 0.74]) {
+      const ay = ty - 3 * s - tH * frac;
+      const armLen = (15 - retract * 9) * s;
+      const armLift = retract * 7 * s;
+      ctx.strokeStyle = '#0b1120';
+      ctx.lineWidth = Math.max(2, 2.8 * s);
+      ctx.beginPath(); ctx.moveTo(tx + tW, ay); ctx.lineTo(tx + tW + armLen, ay - armLift); ctx.stroke();
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = Math.max(1.2, 1.6 * s);
+      ctx.beginPath(); ctx.moveTo(tx + tW, ay); ctx.lineTo(tx + tW + armLen, ay - armLift); ctx.stroke();
+    }
+
+    // White fiberglass lightning spire + blinking coral aviation strobe
+    const topY = ty - 3 * s - tH;
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(tx + tW * 0.4, topY - 9 * s, Math.max(1.2, 1.4 * s), 9 * s);
+    ctx.fillStyle = Math.floor(timeSec * 2.5) % 2 === 0 ? '#fb7185' : '#fef08a';
+    ctx.fillRect(tx + tW * 0.4 - 1, topY - 10 * s, 3, 3);
+    ctx.restore();
+  }
+
+  // Grounded armored surface power / cryogenic conduit between off-world modules and pad
+  drawSurfaceConduit(ctx, x1, y1, x2, y2, s, accent = '#fbbf24') {
+    ctx.save();
+    ctx.lineCap = 'round';
+    const mx = (x1 + x2) * 0.5;
+    const my = (y1 + y2) * 0.5 + 4 * s;
+    ctx.strokeStyle = 'rgba(9, 14, 23, 0.3)';
+    ctx.lineWidth = Math.max(2, 3 * s);
+    ctx.beginPath(); ctx.moveTo(x1 + 1.5 * s, y1 + 1 * s); ctx.quadraticCurveTo(mx + 1.5 * s, my + 1 * s, x2 + 1.5 * s, y2 + 1 * s); ctx.stroke();
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = Math.max(1.6, 2.4 * s);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(mx, my, x2, y2); ctx.stroke();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(0.9, 1.1 * s);
+    ctx.setLineDash([3.5 * s, 4 * s]);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(mx, my, x2, y2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // 3D shaded ribbed ceramic-white pressurized Artemis connector tunnel anchored on ground stanchions
   drawPressurizedTunnel(ctx, x1, y1, x2, y2, s) {
     ctx.save();
     ctx.lineCap = 'round';
-    // Grounded drop shadow
-    ctx.strokeStyle = 'rgba(9, 14, 23, 0.36)';
-    ctx.lineWidth = Math.max(5, 9 * s);
-    ctx.beginPath(); ctx.moveTo(x1, y1 + 3.5 * s); ctx.lineTo(x2, y2 + 3.5 * s); ctx.stroke();
-    // Dark outline
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    const nx = -dy / (len || 1), ny = dx / (len || 1);
+    const steps = Math.max(2, Math.floor(len / (10 * s)));
+
+    // Tight directional right-cast ground contact shadow
+    ctx.strokeStyle = 'rgba(9, 14, 23, 0.32)';
+    ctx.lineWidth = Math.max(4, 6.5 * s);
+    ctx.beginPath();
+    ctx.moveTo(x1 + 3.2 * s, y1 + 1.2 * s);
+    ctx.lineTo(x2 + 3.2 * s, y2 + 1.2 * s);
+    ctx.stroke();
+
+    // Grounded steel support piers / footings bolted into terrain underneath the tube
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const px0 = x1 + dx * t;
+      const py0 = y1 + dy * t;
+      ctx.fillStyle = '#0b1120';
+      ctx.fillRect(px0 - 2.4 * s, py0 + 1.5 * s, 4.8 * s, 3.2 * s);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(px0 - 1.6 * s, py0 + 1.5 * s, 3.2 * s, 2.3 * s);
+    }
+
     ctx.strokeStyle = '#0b1120';
-    ctx.lineWidth = Math.max(6, 9.5 * s);
+    ctx.lineWidth = Math.max(6, 9.2 * s);
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    // Bottom curvature shade
     ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = Math.max(4, 6.8 * s);
+    ctx.lineWidth = Math.max(4, 6.6 * s);
     ctx.beginPath(); ctx.moveTo(x1, y1 + 0.8 * s); ctx.lineTo(x2, y2 + 0.8 * s); ctx.stroke();
-    // Main ceramic-white body
     ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = Math.max(3, 5.2 * s);
+    ctx.lineWidth = Math.max(3, 5 * s);
     ctx.beginPath(); ctx.moveTo(x1, y1 - 0.5 * s); ctx.lineTo(x2, y2 - 0.5 * s); ctx.stroke();
-    // Top specular highlight streak
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = Math.max(1.2, 1.8 * s);
     ctx.beginPath(); ctx.moveTo(x1, y1 - 1.8 * s); ctx.lineTo(x2, y2 - 1.8 * s); ctx.stroke();
 
-    // Ribbed dark-slate expansion rings every ~9px
-    const dx = x2 - x1, dy = y2 - y1;
-    const len = Math.hypot(dx, dy);
-    const nx = -dy / (len || 1), ny = dx / (len || 1);
-    const steps = Math.max(2, Math.floor(len / (9 * s)));
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = Math.max(1, 1.3 * s);
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
       const rx = x1 + dx * t, ry = y1 + dy * t;
       ctx.beginPath();
-      ctx.moveTo(rx - nx * 3.2 * s, ry - ny * 3.2 * s);
-      ctx.lineTo(rx + nx * 3.2 * s, ry + ny * 3.2 * s);
+      ctx.moveTo(rx - nx * 3.1 * s, ry - ny * 3.1 * s);
+      ctx.lineTo(rx + nx * 3.1 * s, ry + ny * 3.1 * s);
       ctx.stroke();
     }
-    // Beveled central airlock hub joint with cyan indicator strip
+
+    // Grounded beveled central airlock hub joint with cyan indicator strip
     const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    ctx.fillStyle = 'rgba(9, 14, 23, 0.34)';
+    ctx.fillRect(mx + 2 * s, my - 2 * s, 5 * s, 6.5 * s);
     ctx.fillStyle = '#0b1120';
-    ctx.fillRect(mx - 4.5 * s, my - 4 * s, 9 * s, 8 * s);
+    ctx.fillRect(mx - 4.5 * s, my - 4 * s, 9 * s, 8.8 * s);
     ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(mx - 3.5 * s, my - 3 * s, 7 * s, 6 * s);
+    ctx.fillRect(mx - 3.5 * s, my - 3 * s, 7 * s, 6.8 * s);
     ctx.fillStyle = '#22d3ee';
     ctx.fillRect(mx - 2 * s, my - 1 * s, 4 * s, 2 * s);
     ctx.restore();
+  }
+
+  // Edge-to-edge 3D faceted horizon mountain massifs, Martian mesas, or Cape Canaveral Atlantic coastline
+  drawHorizonPanorama(ctx, world, w, baseY, timeSec = 0) {
+    const step = 12;
+    const parallax = this.panX * 0.42;
+
+    if (world.id === 'earth') {
+      ctx.save();
+      const oceanH = Math.max(10, Math.round(this.height * 0.045));
+      const topY = baseY - oceanH;
+
+      // Soft sunlit cumulus cloud puffs drifting along the distant Atlantic horizon
+      for (let i = 0; i < 6; i++) {
+        const cx0 = ((i * 138 + timeSec * 2.2 + parallax * 0.45) % (w + 140)) - 70;
+        const cy0 = this.getHorizonYAt(cx0, w, topY - 4 - (i % 2) * 4, 'earth');
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.42)';
+        ctx.beginPath(); ctx.ellipse(cx0, cy0, 26 + (i % 3) * 8, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.beginPath(); ctx.ellipse(cx0 - 5, cy0 - 1.5, 16 + (i % 2) * 6, 4, 0, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Shimmering deep-blue Atlantic Ocean band
+      ctx.beginPath();
+      for (let x = -step; x <= w + step; x += step) {
+        const hy = this.getHorizonYAt(x, w, topY, 'earth');
+        if (x === -step) ctx.moveTo(x, hy);
+        else ctx.lineTo(x, hy);
+      }
+      for (let x = w + step; x >= -step; x -= step) {
+        const hy = this.getHorizonYAt(x, w, baseY, 'earth');
+        ctx.lineTo(x, hy);
+      }
+      ctx.closePath();
+      const og = ctx.createLinearGradient(0, topY, 0, baseY);
+      og.addColorStop(0, '#075985');
+      og.addColorStop(0.55, '#0284c7');
+      og.addColorStop(1, '#38bdf8');
+      ctx.fillStyle = og;
+      ctx.fill();
+
+      // Subtle sunlit pixel wave sparkles on the ocean
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.55)';
+      for (let wx = 18; wx < w - 12; wx += 29) {
+        const wy = this.getHorizonYAt(wx, w, topY + oceanH * ((wx % 3 + 1) / 4), 'earth');
+        ctx.fillRect(wx, Math.floor(wy), 5, 1);
+      }
+
+      // White pixel surf line & curving sandy barrier-island beach
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let x = -step; x <= w + step; x += step) {
+        const sy = this.getHorizonYAt(x, w, baseY, 'earth') + Math.sin((x - parallax) * 0.04) * 1.2;
+        if (x === -step) ctx.moveTo(x, sy);
+        else ctx.lineTo(x, sy);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = '#d6c59a';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let x = -step; x <= w + step; x += step) {
+        const sy = this.getHorizonYAt(x, w, baseY + 1.8, 'earth') + Math.sin((x - parallax) * 0.04) * 1.2;
+        if (x === -step) ctx.moveTo(x, sy);
+        else ctx.lineTo(x, sy);
+      }
+      ctx.stroke();
+
+      // Organic overlapping Cape Canaveral coastal forest clusters along left & far-right shoreline
+      for (let i = -3; i < Math.ceil(w / 14) + 4; i++) {
+        const wx = i * 14;
+        const screenX = wx + parallax;
+        if (screenX < -24 || screenX > w + 24) continue;
+        // Leave open sandy Atlantic beach cove across the right-center vista
+        const wave = Math.sin(wx * 0.017 + 0.6) + Math.cos(wx * 0.039) * 0.45;
+        if (wave < -0.05) continue;
+        const by = this.getHorizonYAt(screenX, w, baseY + 2.8, 'earth');
+        const r = 6 + Math.floor((wave + 0.2) * 3.2);
+        ctx.fillStyle = '#0d3b20';
+        ctx.beginPath(); ctx.ellipse(screenX + 2, by - r * 0.32, r * 1.15, r * 0.58, 0, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = '#1b6b3a';
+        ctx.beginPath(); ctx.ellipse(screenX - 1.5, by - r * 0.36, r * 0.82, r * 0.5, 0, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = '#2e8b52';
+        ctx.fillRect(Math.floor(screenX - r * 0.5), Math.floor(by - r * 0.72), Math.max(2, Math.floor(r * 0.45)), 2);
+      }
+      ctx.restore();
+      return;
+    }
+
+    // True 3D Diagonal-Spined Mountain / Martian Mesa Massifs (two parallax ranges)
+    for (let layer = 0; layer < 2; layer++) {
+      const pMult = layer === 0 ? 0.28 : 0.48;
+      const spacing = layer === 0 ? 64 : 46;
+      const startIdx = Math.floor((-this.panX * pMult - 90) / spacing);
+      const endIdx = Math.ceil((w - this.panX * pMult + 90) / spacing);
+      const litCol = layer === 0 ? world.palette.groundMid : world.palette.groundTop;
+      const shdCol = layer === 0 ? '#2b3240' : world.palette.groundDeep;
+      const marsShd = layer === 0 ? '#451d14' : world.palette.groundDeep;
+
+      ctx.save();
+      for (let idx = startIdx; idx <= endIdx; idx++) {
+        const hSeed = mulberry32(hashStr(`${world.id}_mtn_${layer}_${idx}`));
+        const wx = idx * spacing + (hSeed() - 0.5) * spacing * 0.42;
+        const px = wx + this.panX * pMult;
+        const halfW = (layer === 0 ? 44 : 32) * (0.78 + hSeed() * 0.52);
+        const pkH = (layer === 0 ? 13 : 7) + hSeed() * (layer === 0 ? 16 : 9);
+        const baseL = this.getHorizonYAt(px - halfW, w, baseY + layer * 4 + 4, world.id);
+        const baseC = this.getHorizonYAt(px, w, baseY + layer * 4 + 4, world.id);
+        const baseR = this.getHorizonYAt(px + halfW, w, baseY + layer * 4 + 4, world.id);
+        const topY = baseC - pkH;
+        const spineShift = (hSeed() - 0.35) * halfW * 0.28;
+
+        if (world.id === 'mars') {
+          // Flat-topped Valles Marineris mesa / stepped canyon butte
+          const platW = halfW * (0.32 + hSeed() * 0.2);
+          ctx.fillStyle = litCol;
+          ctx.beginPath();
+          ctx.moveTo(px - halfW, baseL);
+          ctx.lineTo(px - platW, topY);
+          ctx.lineTo(px + spineShift, topY);
+          ctx.lineTo(px + spineShift + 5, baseC);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = marsShd;
+          ctx.beginPath();
+          ctx.moveTo(px + spineShift, topY);
+          ctx.lineTo(px + platW, topY + 0.5);
+          ctx.lineTo(px + halfW, baseR);
+          ctx.lineTo(px + spineShift + 5, baseC);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = 'rgba(255, 226, 200, 0.34)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(px - halfW, baseL); ctx.lineTo(px - platW, topY); ctx.lineTo(px + platW, topY + 0.5);
+          ctx.stroke();
+        } else {
+          // Craggy 3D lunar/asteroid massif with diagonal central ridge spine
+          const midLx = px - halfW * 0.48;
+          const midLy = topY + pkH * (0.42 + hSeed() * 0.14);
+          const midRx = px + halfW * 0.52;
+          const midRy = topY + pkH * (0.46 + hSeed() * 0.14);
+          const spineMidX = px + spineShift * 0.6 + 3;
+          const spineMidY = topY + pkH * 0.52;
+          const spineFootX = px + spineShift + 6;
+
+          // Sunlit left massif face
+          ctx.fillStyle = litCol;
+          ctx.beginPath();
+          ctx.moveTo(px - halfW, baseL);
+          ctx.lineTo(midLx, midLy);
+          ctx.lineTo(px, topY);
+          ctx.lineTo(spineMidX, spineMidY);
+          ctx.lineTo(spineFootX, baseC);
+          ctx.closePath();
+          ctx.fill();
+
+          // Shaded right lee face
+          ctx.fillStyle = shdCol;
+          ctx.beginPath();
+          ctx.moveTo(px, topY);
+          ctx.lineTo(midRx, midRy);
+          ctx.lineTo(px + halfW, baseR);
+          ctx.lineTo(spineFootX, baseC);
+          ctx.lineTo(spineMidX, spineMidY);
+          ctx.closePath();
+          ctx.fill();
+
+          // Sunlit upper-left ridge rim highlight
+          ctx.strokeStyle = layer === 0 ? 'rgba(241, 245, 249, 0.3)' : 'rgba(255, 255, 255, 0.38)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(px - halfW, baseL);
+          ctx.lineTo(midLx, midLy);
+          ctx.lineTo(px, topY);
+          ctx.stroke();
+        }
+      }
+
+      // Continuous foothill ground skirt & soft blend so mountain bases melt seamlessly into the plain
+      ctx.beginPath();
+      for (let x = -12; x <= w + 12; x += 12) {
+        const hy = this.getHorizonYAt(x, w, baseY + layer * 4 + 2, world.id);
+        if (x === -12) ctx.moveTo(x, hy);
+        else ctx.lineTo(x, hy);
+      }
+      for (let x = w + 12; x >= -12; x -= 12) {
+        const hy = this.getHorizonYAt(x, w, baseY + layer * 4 + 7, world.id);
+        ctx.lineTo(x, hy);
+      }
+      ctx.closePath();
+      ctx.fillStyle = layer === 0 ? world.palette.groundDeep : world.palette.groundMid;
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   renderWorldSurface(state, timeSec) {
@@ -825,56 +1326,134 @@ export class CanvasView {
     const { cx: rawCx, cy: rawCy } = this.getDioramaCenter();
     const cx = Math.floor(rawCx + (shake ? (Math.random() - 0.5) * shake : 0));
     const cy = Math.floor(rawCy + (shake ? (Math.random() - 0.5) * shake : 0));
+    const horizonBaseY = this.getHorizonBaseY(cy, s);
 
-    // Sky backdrop
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    // 1. Upper Sky Backdrop
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, Math.max(horizonBaseY + 24, h * 0.45));
     if (isAerostat) {
-      grad.addColorStop(0, '#2a1d0b');
-      grad.addColorStop(0.5, '#6e4c19');
-      grad.addColorStop(1, '#c99733');
+      skyGrad.addColorStop(0, '#231507');
+      skyGrad.addColorStop(0.55, '#6e4713');
+      skyGrad.addColorStop(1, '#d99b26');
     } else if (world.id === 'earth') {
       const solHour = ((state.gameDay || 0) % 1) * 24;
       const rawDay = Math.max(0, Math.min(1, Math.sin(((solHour - 6) / 24) * Math.PI * 2) * 0.5 + 0.5));
       const dayFactor = (state.timeWarp >= 86400) ? 0.85 : rawDay;
-      grad.addColorStop(0, dayFactor < 0.35 ? '#060814' : '#080e1c');
-      grad.addColorStop(0.62, dayFactor < 0.35 ? '#0b1428' : '#0e2240');
-      grad.addColorStop(1, '#081020');
+      skyGrad.addColorStop(0, dayFactor < 0.35 ? '#060b19' : '#08152e');
+      skyGrad.addColorStop(0.58, dayFactor < 0.35 ? '#102a52' : '#165091');
+      skyGrad.addColorStop(1, dayFactor < 0.35 ? '#1e4e79' : '#67c3fa');
+    } else if (world.id === 'mars') {
+      skyGrad.addColorStop(0, '#0d0914');
+      skyGrad.addColorStop(0.52, '#3a1c1a');
+      skyGrad.addColorStop(1, '#9a4c30');
     } else {
-      grad.addColorStop(0, '#090814');
-      grad.addColorStop(0.58, '#0c1022');
-      grad.addColorStop(1, '#080d17');
+      skyGrad.addColorStop(0, '#070812');
+      skyGrad.addColorStop(0.65, '#0b1020');
+      skyGrad.addColorStop(1, '#11192e');
     }
-    ctx.fillStyle = grad;
+    ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, w, h);
 
-    if (isAerostat) {
-      // Volumetric golden sulfuric cloud puffs drifting beneath deck
-      for (let i = 0; i < 9; i++) {
-        const yBand = h * 0.44 + (i % 5) * (h * 0.11);
-        const shift = ((timeSec * (8 + (i % 4) * 4) + i * 73) % (w + 220)) - 110;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(217, 168, 66, 0.3)' : 'rgba(250, 204, 21, 0.18)';
-        ctx.beginPath(); ctx.ellipse(shift, yBand, 70 + (i % 3) * 18, 16, 0, 0, Math.PI * 2); ctx.fill();
+    if (!isAerostat) {
+      const starAlpha = world.id === 'earth' ? 0.42 : world.id === 'mars' ? 0.62 : 0.96;
+      this.drawNebulaAndStars(ctx, w, Math.min(h, horizonBaseY + 18), timeSec, starAlpha);
+      if (world.id !== 'earth') {
+        const glowH = world.id === 'mars' ? 38 : 22;
+        const rg = ctx.createLinearGradient(0, horizonBaseY - glowH, 0, horizonBaseY + 6);
+        rg.addColorStop(0, 'rgba(0,0,0,0)');
+        rg.addColorStop(1, world.id === 'mars' ? 'rgba(234, 128, 79, 0.36)' : 'rgba(203, 213, 225, 0.13)');
+        ctx.fillStyle = rg;
+        ctx.fillRect(0, Math.max(0, horizonBaseY - glowH), w, glowH + 10);
       }
-    } else {
-      this.drawNebulaAndStars(ctx, w, h, timeSec, world.id === 'earth' ? 0.65 : 0.96);
     }
 
-    // High-detail pixel-art backdrop planet in upper-left sky
+    // 2. Backdrop Planet Rising Above Distant Horizon (Earthrise on Moon, Looming Mars on Phobos)
     if (world.id === 'moon' || world.id === 'phobos') {
-      const pSize = Math.max(38, Math.floor(54 * Math.min(1.2, s)));
+      const pSize = Math.max(38, Math.floor((world.id === 'phobos' ? 62 : 52) * Math.min(1.22, s)));
       const pSp = getPlanetSprite(world.id === 'moon' ? 'earth' : 'mars');
-      ctx.drawImage(pSp, Math.floor(w * 0.18), Math.floor(h * 0.12), pSize, pSize);
+      const px = Math.floor(w * 0.16 + this.panX * 0.22);
+      const py = Math.max(26, Math.floor(horizonBaseY - pSize * 0.86));
+      ctx.drawImage(pSp, px, py, pSize, pSize);
     }
 
+    // 3. Full-Bleed Continuous Surface Plane (or Endless Volumetric Venus Sulfuric Cloud Sea)
+    if (isAerostat) {
+      const cloudSea = ctx.createLinearGradient(0, horizonBaseY, 0, h);
+      cloudSea.addColorStop(0, '#facc15');
+      cloudSea.addColorStop(0.28, '#d99b26');
+      cloudSea.addColorStop(0.7, '#925e18');
+      cloudSea.addColorStop(1, '#54330c');
+      ctx.fillStyle = cloudSea;
+      ctx.fillRect(0, horizonBaseY, w, h - horizonBaseY + 2);
+
+      // Volumetric 2-tone cloud billows (warm ochre shadow belly + sunlit cream top crest)
+      for (let band = 0; band < 5; band++) {
+        const yBand = horizonBaseY + 8 + (band / 4.5) * Math.max(60, h - horizonBaseY - 12);
+        const speed = 4.5 + band * 3.2;
+        const rW = 68 + band * 24;
+        const rH = 9 + band * 4.2;
+        for (let k = -1; k <= Math.ceil(w / (rW * 1.12)) + 1; k++) {
+          const bx = ((k * rW * 1.12 + timeSec * speed + band * 53 + this.panX * (0.3 + band * 0.12)) % (w + rW * 2.4)) - rW * 1.2;
+          const by = yBand + Math.sin(k * 1.7 + band) * 3.5;
+          ctx.fillStyle = 'rgba(120, 69, 14, 0.24)';
+          ctx.beginPath(); ctx.ellipse(bx + 4, by + 3, rW, rH, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = band % 2 === 0 ? 'rgba(254, 243, 199, 0.32)' : 'rgba(253, 224, 71, 0.24)';
+          ctx.beginPath(); ctx.ellipse(bx, by, rW * 0.94, rH * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      const pCanvas = this.getPlateauCanvas(world, true);
+      const pw = Math.round(520 * s);
+      const ph = Math.round(280 * s);
+      ctx.drawImage(pCanvas, Math.round(cx - 260 * s), Math.round(cy - 132 * s), pw, ph);
+    } else {
+      ctx.save();
+      ctx.beginPath();
+      for (let x = -12; x <= w + 12; x += 12) {
+        const hy = this.getHorizonYAt(x, w, horizonBaseY, world.id);
+        if (x === -12) ctx.moveTo(x, hy);
+        else ctx.lineTo(x, hy);
+      }
+      ctx.lineTo(w + 12, h + 12);
+      ctx.lineTo(-12, h + 12);
+      ctx.closePath();
+      ctx.clip();
+
+      const fillG = ctx.createLinearGradient(0, horizonBaseY, 0, h);
+      if (world.id === 'earth') {
+        fillG.addColorStop(0, '#32854d');
+        fillG.addColorStop(0.5, '#237341');
+        fillG.addColorStop(1, '#0f3d21');
+      } else {
+        fillG.addColorStop(0, world.palette.groundDeep);
+        fillG.addColorStop(0.32, world.palette.groundTop);
+        fillG.addColorStop(1, world.palette.groundDeep);
+      }
+      ctx.fillStyle = fillG;
+      ctx.fillRect(0, horizonBaseY - 4, w, h - horizonBaseY + 8);
+
+      const pCanvas = this.getPlateauCanvas(world, false);
+      ctx.drawImage(
+        pCanvas,
+        Math.round(cx - 640 * s),
+        Math.round(cy - 310 * s),
+        Math.round(1280 * s),
+        Math.round(840 * s)
+      );
+      ctx.restore();
+
+      this.drawHorizonPanorama(ctx, world, w, horizonBaseY, timeSec);
+    }
+
+    // Sky-only telemetry grid + corner reticles + radar (NO graph-paper grid over planetary terrain!)
     const station = state.stations && state.stations[world.id];
     const sats = state.satellites.filter((sat) => sat.worldId === world.id && sat.lifeRemaining > 0);
-    this.drawInstrumentationFrame(ctx, w, h, timeSec, sats.length, Boolean(station));
+    this.drawInstrumentationFrame(ctx, w, h, timeSec, sats.length, Boolean(station), Math.max(0, horizonBaseY - 4));
 
     // Overhead tappable Orbital Station
     if (station) {
       const stSp = getStationSprite(station.modules);
       const sx = Math.floor(((timeSec * 8) % (w + 96)) - 48);
-      const sy = 16;
+      const sy = 14;
       ctx.drawImage(stSp, sx, sy, 46, 24);
       this.hitBoxes.push({ x: sx - 4, y: sy, w: 54, h: 30, meta: { stationWorldId: world.id, tab: 'base', label: station.name } });
     }
@@ -884,7 +1463,7 @@ export class CanvasView {
     sats.forEach((sat, idx) => {
       const sp = getSatelliteSprite(sat.typeId);
       const sx = ((sat.orbitAngle * 90 + timeSec * (13 + idx * 3)) % (w + 56)) - 28;
-      const sy = 34 + (idx % 2) * 16;
+      const sy = Math.min(Math.max(28, horizonBaseY - 22), 32 + (idx % 2) * 14);
       if (activeScan && (sat.typeId === 'recon_sat' || sat.typeId === 'deepspace_relay')) {
         const pulse = 0.14 + 0.09 * Math.sin(timeSec * 5);
         ctx.fillStyle = `rgba(34, 211, 238, ${pulse.toFixed(2)})`;
@@ -899,15 +1478,19 @@ export class CanvasView {
       this.hitBoxes.push({ x: sx, y: sy, w: 26, h: 13, meta: { tab: 'missions', label: sat.name || 'Satellite' } });
     });
 
-    // Cached textured 3/4 isometric terrain plateau
-    const pCanvas = this.getPlateauCanvas(world, isAerostat);
-    const pw = Math.round(440 * s);
-    const ph = Math.round(260 * s);
-    ctx.drawImage(pCanvas, Math.round(cx - 220 * s), Math.round(cy - 114 * s), pw, ph);
-
     let outpost = null;
     if (world.id === 'earth') {
       this.drawLandingPad(ctx, cx, cy - 2 * s, s, timeSec);
+      const hasEarthRocket = state.rockets.some((r) => r.location === 'earth' && r.status !== 'flying');
+      this.drawEarthLaunchTower(
+        ctx,
+        cx,
+        cy - 2 * s,
+        s,
+        timeSec,
+        hasEarthRocket,
+        activeAnim && activeAnim.kind === 'launch' ? activeAnim.t : 0
+      );
       const bW = Math.round(58 * s);
       const bH = Math.round(49 * s);
       for (const item of EARTH_LAYOUT) {
@@ -948,7 +1531,21 @@ export class CanvasView {
         const bldgMap = outpost.buildings || outpost.modules || {};
         const getLvl = (id) => Math.max(0, Math.floor(Number(bldgMap[id] ?? outpost.modules?.[id] ?? 0) || 0));
 
-        // 3D shaded ribbed pressurized Artemis connector tunnels
+        // Grounded armored power & propellant conduits connecting industrial modules to pad
+        if (getLvl('solar_array') >= 1) {
+          this.drawSurfaceConduit(ctx, cx + 46 * s, cy - 34 * s, cx + 24 * s, cy - 12 * s, s, '#38bdf8');
+        }
+        if (getLvl('fission_reactor') >= 1) {
+          this.drawSurfaceConduit(ctx, cx + 98 * s, cy - 20 * s, cx + 34 * s, cy - 6 * s, s, '#34d399');
+        }
+        if (getLvl('refinery') >= 1) {
+          this.drawSurfaceConduit(ctx, cx + 42 * s, cy + 38 * s, cx + 22 * s, cy + 14 * s, s, '#fb923c');
+        }
+        if (getLvl('sabatier_plant') >= 1) {
+          this.drawSurfaceConduit(ctx, cx - 8 * s, cy + 44 * s, cx - 4 * s, cy + 18 * s, s, '#22d3ee');
+        }
+
+        // 3D shaded ribbed pressurized Artemis connector tunnels on anchored ground piers
         if (getLvl('habitat') >= 1) {
           this.drawPressurizedTunnel(ctx, cx - 32 * s, cy - 1 * s, cx - 102 * s, cy + 8 * s, s);
         }
@@ -962,7 +1559,7 @@ export class CanvasView {
         }
 
         // Warm flickering golden excavation glow inside miner crater pit
-        if (getLvl('mine_rig') >= 1 && !outpost.hibernating) {
+        if (getLvl('mine_rig') >= 1 && !outpost.hibernating && !isAerostat) {
           const flicker = 0.28 + Math.sin(timeSec * 14) * 0.08 + Math.cos(timeSec * 23) * 0.05;
           const gx = cx + 80 * s;
           const gy = cy + 16 * s;
@@ -979,12 +1576,12 @@ export class CanvasView {
         this.drawLandingPad(ctx, cx, cy, s, timeSec);
         if (this.selectedBuildingId === 'landing_pad') {
           ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.ellipse(cx, cy, 48 * s, 23 * s, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(cx, cy, 48 * s, 22 * s, 0, 0, Math.PI * 2); ctx.stroke();
           ctx.lineWidth = 1;
         }
         this.hitBoxes.push({ x: cx - 38 * s, y: cy - 18 * s, w: 76 * s, h: 36 * s, meta: { buildingId: 'landing_pad', tab: 'base', label: `Landing Pad Lv.${padLvl}` } });
 
-        // Draw curated 3/4 isometric buildings in Y-order (pure art, NO cluttered floating level badges!)
+        // Draw curated 3/4 isometric buildings in Y-order + subtle OLED ground light pools
         const bW = Math.round(58 * s);
         const bH = Math.round(49 * s);
         const sorted = [...OFFWORLD_LAYOUT].sort((a, b) => a.dy - b.dy);
@@ -996,20 +1593,26 @@ export class CanvasView {
           const by = Math.round(iy - bH + 14 * s);
           if (lvl >= 1) {
             if (item.id === 'greenhouse') {
-              const gg = ctx.createRadialGradient(ix, iy - 4 * s, 2, ix, iy, 30 * s);
-              gg.addColorStop(0, 'rgba(52, 211, 153, 0.25)');
+              const gg = ctx.createRadialGradient(ix, iy - 2 * s, 2, ix, iy + 2 * s, 30 * s);
+              gg.addColorStop(0, 'rgba(52, 211, 153, 0.24)');
               gg.addColorStop(1, 'rgba(52, 211, 153, 0)');
               ctx.fillStyle = gg;
-              ctx.beginPath(); ctx.ellipse(ix, iy, 30 * s, 16 * s, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.beginPath(); ctx.ellipse(ix, iy + 2 * s, 30 * s, 13 * s, 0, 0, Math.PI * 2); ctx.fill();
+            } else if (item.id === 'habitat') {
+              // Warm golden porthole light spill onto the regolith in front of the Habitat dome
+              const wg = ctx.createRadialGradient(ix - 4 * s, iy + 8 * s, 1, ix - 4 * s, iy + 8 * s, 22 * s);
+              wg.addColorStop(0, 'rgba(251, 191, 36, 0.22)');
+              wg.addColorStop(1, 'rgba(251, 191, 36, 0)');
+              ctx.fillStyle = wg;
+              ctx.beginPath(); ctx.ellipse(ix - 4 * s, iy + 9 * s, 22 * s, 8 * s, 0, 0, Math.PI * 2); ctx.fill();
             }
             const sp = getIsoBuildingSprite(item.id, animFrame, lvl);
             ctx.drawImage(sp, bx, by, bW, bH);
           } else {
-            // Very faint blueprint pad outline only
             ctx.save();
-            ctx.strokeStyle = 'rgba(147, 173, 201, 0.2)';
+            ctx.strokeStyle = 'rgba(147, 173, 201, 0.18)';
             ctx.setLineDash([2.5, 3]);
-            ctx.beginPath(); ctx.ellipse(ix, iy + 2 * s, 14 * s, 7 * s, 0, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(ix, iy + 2 * s, 14 * s, 6.5 * s, 0, 0, Math.PI * 2); ctx.stroke();
             ctx.setLineDash([]); ctx.restore();
           }
           if (this.selectedBuildingId === item.id) {
@@ -1032,6 +1635,18 @@ export class CanvasView {
       }
     }
 
+    // Soft translucent foreground sulfuric cloud wisps lapping around lower aerostat hull on Venus
+    if (isAerostat) {
+      for (let i = 0; i < 3; i++) {
+        const fx = ((timeSec * (11 + i * 4) + i * 160) % (w + 220)) - 110;
+        const fy = Math.min(h - 10, cy + (78 + i * 14) * s);
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.2)';
+        ctx.beginPath();
+        ctx.ellipse(fx, fy, 84 * s, 14 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     // Hero rocket / Artemis HLS lander on pad (or stack-accurate launch/land animation)
     const padY = cy + (world.id === 'earth' ? -2 : 0) * s;
     if (activeAnim) {
@@ -1043,12 +1658,12 @@ export class CanvasView {
         const sp = getModularStackSprite(activeAnim.stack);
         const sW = Math.round(48 * s);
         const sH = Math.round(96 * s);
-        ctx.drawImage(sp, Math.round(cx - sW / 2 + jitter), Math.round(padY - sH + yOffset + 6 * s), sW, sH);
+        ctx.drawImage(sp, Math.round(cx - sW / 2 + jitter), Math.round(padY - sH + yOffset + 7 * s), sW, sH);
       } else {
         const sp = getRocketSprite(activeAnim.rocketTypeId);
         const rW = Math.round(52 * s);
         const rH = Math.round(78 * s);
-        ctx.drawImage(sp, Math.round(cx - rW / 2 + jitter), Math.round(padY - rH + yOffset + 8 * s), rW, rH);
+        ctx.drawImage(sp, Math.round(cx - rW / 2 + jitter), Math.round(padY - rH + yOffset + 10 * s), rW, rH);
       }
       if (activeAnim.kind === 'launch' && world.id === 'earth' && activeAnim.reusableStage1 && activeAnim.t > 0.65) {
         const rt = (activeAnim.t - 0.65) / 0.35;
@@ -1074,6 +1689,24 @@ export class CanvasView {
         const shipCy = padY + padOffsets[idx].dy * s;
         const isSelected = r.id === this.selectedRocketId;
         const scaleShip = idx === 0 ? s : s * 0.78;
+
+        // Grounded directional right-cast hull shadow across blast deck (ZERO gap below base/legs!)
+        ctx.save();
+        ctx.fillStyle = 'rgba(9, 14, 23, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(shipCx + 11 * scaleShip, shipCy - 1.5 * scaleShip, 14 * scaleShip, 4.2 * scaleShip, -0.14, 0, Math.PI * 2);
+        ctx.fill();
+        const isLander = !r.stack && (r.typeId === 'hls_lander' || r.typeId === 'selene_lander' || r.typeId === 'valkyrie_lander');
+        if (isLander) {
+          // 4 exact footpad contact shadows planted directly under the splayed HLS legs
+          for (const [fx, fy] of [[-17, -0.2], [19, -0.2], [-15, -5.8], [17, -5.8]]) {
+            ctx.beginPath();
+            ctx.ellipse(shipCx + (fx + 1.5) * scaleShip, shipCy + fy * scaleShip, 4.8 * scaleShip, 1.8 * scaleShip, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+
         if (r.stack) {
           const sp = getModularStackSprite(r.stack);
           const sW = Math.round(46 * scaleShip);
@@ -1091,7 +1724,7 @@ export class CanvasView {
           const rW = Math.round(52 * scaleShip);
           const rH = Math.round(78 * scaleShip);
           const rx = Math.round(shipCx - rW / 2);
-          const ry = Math.round(shipCy - rH + 9 * scaleShip);
+          const ry = Math.round(shipCy - rH + 10.5 * scaleShip);
           ctx.drawImage(sp, rx, ry, rW, rH);
           if (isSelected && parked.length > 1) {
             ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 1.5; ctx.strokeRect(rx - 2, ry - 2, rW + 4, rH + 2); ctx.lineWidth = 1;

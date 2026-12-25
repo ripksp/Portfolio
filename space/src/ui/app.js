@@ -1705,30 +1705,55 @@ function renderTitleHeroCanvas(timeSec) {
   const earth = getPlanetSprite('earth');
   ctx.drawImage(earth, 42, 10, 56, 56);
 
-  // Subtle curved lunar horizon ridge at bottom
-  ctx.fillStyle = '#475569';
-  ctx.beginPath();
-  ctx.ellipse(w * 0.5, h + 116, 260, 148, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#64748b';
-  ctx.beginPath();
-  ctx.ellipse(w * 0.5, h + 122, 250, 146, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.ellipse(w * 0.5, h + 122, 250, 146, 0, Math.PI * 1.15, Math.PI * 1.85);
-  ctx.stroke();
+  // 3D diagonal-spined lunar horizon massifs (sunlit left slopes, dark shaded right slopes, zero corner gap)
+  for (const [lx, pkx, rx, pky] of [[-18, 34, 82, 71], [62, 118, 172, 66], [154, 216, 276, 68], [254, 306, 344, 71]]) {
+    const spX = pkx + 7;
+    ctx.fillStyle = '#838e9e';
+    ctx.beginPath();
+    ctx.moveTo(lx, 96); ctx.lineTo(pkx, pky); ctx.lineTo(spX, h); ctx.lineTo(lx, h);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#3f4756';
+    ctx.beginPath();
+    ctx.moveTo(pkx, pky); ctx.lineTo(rx, 96); ctx.lineTo(rx, h); ctx.lineTo(spX, h);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.38)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(lx, 96); ctx.lineTo(pkx, pky); ctx.stroke();
+  }
 
-  // Gentle bobbing ceramic-white Artemis HLS hero lander
+  const lg = ctx.createLinearGradient(0, 78, 0, h);
+  lg.addColorStop(0, '#9ba5b4');
+  lg.addColorStop(0.55, '#7c8696');
+  lg.addColorStop(1, '#525c6c');
+  ctx.fillStyle = lg;
+  ctx.beginPath();
+  ctx.ellipse(w * 0.5, h + 118, 265, 146, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // 3D rim-lit lunar craters on foreground surface
+  for (const [cx0, cy0, crx, cry] of [[68, 96, 16, 4.5], [262, 98, 19, 5], [122, 103, 11, 3.2]]) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.beginPath(); ctx.ellipse(cx0 - 1, cy0 - 0.5, crx + 1.5, cry + 0.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4e5766';
+    ctx.beginPath(); ctx.ellipse(cx0, cy0, crx, cry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#9aa4b3';
+    ctx.beginPath(); ctx.ellipse(cx0 + crx * 0.22, cy0 + cry * 0.15, crx * 0.72, cry * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(9,14,23,0.48)';
+    ctx.beginPath(); ctx.ellipse(cx0 - crx * 0.28, cy0 - cry * 0.15, crx * 0.65, cry * 0.65, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Firmly planted ceramic-white Artemis HLS hero lander with right-cast shadow + cryo-vent wisps
   const hls = getRocketSprite('hls_lander');
-  const bob = Math.sin(timeSec * 1.6) * 2.5;
-  const glow = ctx.createRadialGradient(184, 58 + bob, 4, 184, 58 + bob, 36);
-  glow.addColorStop(0, 'rgba(34, 211, 238, 0.25)');
-  glow.addColorStop(1, 'rgba(34, 211, 238, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(142, 18, 84, 84);
-  ctx.drawImage(hls, 154, Math.round(14 + bob), 60, 90);
+  ctx.fillStyle = 'rgba(9, 14, 23, 0.38)';
+  ctx.beginPath(); ctx.ellipse(198, 93.5, 17, 4, -0.1, 0, Math.PI * 2); ctx.fill();
+  for (const [fx, fy] of [[163, 94.5], [206, 94.5], [166, 88], [203, 88]]) {
+    ctx.beginPath(); ctx.ellipse(fx + 1.5, fy, 5, 1.8, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.drawImage(hls, 154, 17, 60, 90);
+  for (let i = 0; i < 3; i++) {
+    const ph = (timeSec * 0.85 + i * 0.33) % 1;
+    ctx.fillStyle = `rgba(224, 242, 254, ${((1 - ph) * 0.34).toFixed(2)})`;
+    ctx.fillRect(Math.floor(194 + ph * 16), Math.floor(54 - ph * 8), 3 + Math.floor(ph * 3), 2);
+  }
 
   // Cyan corner reticles inside hero frame
   ctx.strokeStyle = 'rgba(34, 211, 238, 0.65)';

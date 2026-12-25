@@ -70,8 +70,6 @@ function drawShadedCylinder(ctx, x, y, w, h, palette = {}) {
 
 function drawArtemisHlsHiRes(ctx) {
   const out = '#0b1120';
-  // Soft ground shadow ellipse
-  ell(ctx, 24, 66, 18, 4, 'rgba(9, 14, 23, 0.42)');
 
   // Back landing legs (recessed behind hull)
   poly(ctx, [[15, 45], [8, 56], [10, 57], [17, 47]], '#334155', out, 1);
@@ -164,26 +162,31 @@ export function getRocketSprite(typeId) {
     }
 
     if (typeId === 'scout_1') {
-      ell(ctx, 24, 66, 11, 3, 'rgba(9,14,23,0.4)');
-      poly(ctx, [[24, 4], [28, 12], [20, 12]], '#fb7185', out, 1.2);
-      poly(ctx, [[24, 5], [22, 12], [24, 12]], '#fda4af');
-      poly(ctx, [[20, 12], [28, 12], [30, 22], [18, 22]], '#f8fafc', out, 1.2);
-      px(ctx, 19, 13, 3, 9, '#ffffff');
-      drawShadedCylinder(ctx, 18, 22, 12, 37);
-      px(ctx, 18, 28, 12, 5, '#fb7185');
-      px(ctx, 18, 34, 12, 2, '#2563eb');
-      px(ctx, 18, 46, 12, 1, '#334155');
-      // Delta fins
-      poly(ctx, [[18, 48], [10, 62], [18, 59]], '#fb7185', out, 1.2);
-      poly(ctx, [[30, 48], [38, 62], [30, 59]], '#e11d48', out, 1.2);
-      // Engine bell
-      poly(ctx, [[20, 59], [28, 59], [30, 65], [18, 65]], '#334155', out, 1.2);
-      px(ctx, 21, 63, 6, 2, '#22d3ee');
+      // Crisp coral-tipped payload fairing with specular highlight & separation seam
+      poly(ctx, [[24, 3], [29, 12], [19, 12]], '#fb7185', out, 1.3);
+      poly(ctx, [[24, 4], [20, 12], [24, 12]], '#fda4af');
+      drawShadedCylinder(ctx, 18, 12, 12, 10);
+      px(ctx, 18, 21, 12, 2, '#1e293b'); // fairing separation ring
+      // Main booster stage with NASA black/white roll-telemetry pattern & cobalt/coral bands
+      drawShadedCylinder(ctx, 18, 23, 12, 36);
+      px(ctx, 18, 27, 12, 4, '#fb7185');
+      px(ctx, 19, 27, 3, 4, '#fda4af');
+      px(ctx, 18, 33, 6, 3, '#0f172a'); // NASA roll-pattern checker
+      px(ctx, 24, 36, 6, 3, '#0f172a');
+      px(ctx, 18, 41, 12, 2, '#2563eb');
+      px(ctx, 26, 23, 1, 35, '#475569'); // LOX feedline raceway
+      // Swept delta stabilizer fins
+      poly(ctx, [[18, 47], [9, 62], [18, 59]], '#fb7185', out, 1.2);
+      poly(ctx, [[18, 48], [12, 60], [18, 58]], '#fda4af');
+      poly(ctx, [[30, 47], [39, 62], [30, 59]], '#be123c', out, 1.2);
+      // Shaded gimbaled engine bell
+      drawShadedCylinder(ctx, 19, 58, 10, 3, { hi: '#94a3b8', light: '#64748b', mid: '#475569', dark: '#334155', deep: '#0f172a' });
+      poly(ctx, [[20, 61], [28, 61], [30, 65], [18, 65]], '#334155', out, 1.2);
+      px(ctx, 20, 62, 3, 2, '#94a3b8');
       return;
     }
 
     if (typeId === 'falcon_r') {
-      ell(ctx, 24, 66, 14, 3, 'rgba(9,14,23,0.4)');
       poly(ctx, [[24, 2], [30, 11], [18, 11]], '#f8fafc', out, 1.2);
       drawShadedCylinder(ctx, 18, 11, 12, 48);
       px(ctx, 18, 23, 12, 5, '#0f172a'); // interstage
@@ -199,7 +202,6 @@ export function getRocketSprite(typeId) {
     }
 
     if (typeId === 'ares_heavy') {
-      ell(ctx, 24, 66, 16, 3.5, 'rgba(9,14,23,0.45)');
       poly(ctx, [[24, 3], [32, 16], [16, 16]], '#cbd5e1', out, 1.4);
       poly(ctx, [[24, 4], [19, 16], [23, 16]], '#ffffff');
       drawShadedCylinder(ctx, 16, 16, 16, 44, { hi: '#ffffff', light: '#e2e8f0', mid: '#94a3b8', dark: '#475569', deep: '#1e293b' });
@@ -282,128 +284,215 @@ export function getRocketSprite(typeId) {
   return sprite;
 }
 
-// High-detail 64x54 3/4 Isometric Pixel-Art Colony & Earth HQ Buildings
+// High-detail 64x54 3/4 Isometric Pixel-Art Colony & Earth HQ Buildings (Grounded Plinths + Right-Cast Shadows)
 export function getIsoBuildingSprite(id, frame = 0, level = 1) {
   const lvl = Math.max(1, Math.min(5, Math.floor(Number(level) || 1)));
-  const key = `isobldg_${id}_${frame}_${lvl}`;
+  const key = `isobldg_g3_${id}_${frame}_${lvl}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
 
   const sprite = makeCanvas(64, 54, (ctx) => {
     const out = '#0b1120';
+    const shCol = 'rgba(9, 14, 23, 0.34)';
+
+    // Helper: grounded isometric diamond concrete/metallic foundation pad with right-only cast shadow
+    const drawIsoPad = (cx, cy, rx, ry, thickness = 3) => {
+      poly(ctx, [
+        [cx, cy - ry],
+        [cx + rx + 7, cy - 1],
+        [cx + 7, cy + ry + thickness],
+        [cx, cy + ry + thickness],
+      ], shCol);
+      poly(ctx, [
+        [cx - rx, cy],
+        [cx, cy + ry],
+        [cx, cy + ry + thickness],
+        [cx - rx, cy + thickness],
+      ], '#475569', out, 1.1);
+      poly(ctx, [
+        [cx, cy + ry],
+        [cx + rx, cy],
+        [cx + rx, cy + thickness],
+        [cx, cy + ry + thickness],
+      ], '#1e293b', out, 1.1);
+      poly(ctx, [
+        [cx, cy - ry],
+        [cx + rx, cy],
+        [cx, cy + ry],
+        [cx - rx, cy],
+      ], '#64748b', out, 1.1);
+    };
+
     switch (id) {
       case 'greenhouse': {
-        // Soft ground shadow
-        ell(ctx, 32, 42, 24, 10, 'rgba(6, 78, 59, 0.35)');
-        // Metallic white/slate circular foundation collar
-        ell(ctx, 32, 40, 22, 9, '#334155');
-        ell(ctx, 32, 38, 22, 9, '#cbd5e1');
-        // Translucent emerald glass dome
+        // Smooth 35-deg lower-right directional shadow hugging shaded right collar (never below front rim)
+        ell(ctx, 42, 39.5, 17, 6, shCol);
+
+        // Smooth beveled metallic foundation plinth ring seated flush on ground
+        ctx.save();
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(31, 39.5, 22, 8.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath(); ctx.ellipse(31, 37.8, 21, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        // Translucent emerald glass dome seated inside collar
         ctx.save();
         ctx.beginPath();
-        ctx.arc(32, 37, 20, Math.PI, 0);
-        ctx.quadraticCurveTo(52, 45, 32, 45);
-        ctx.quadraticCurveTo(12, 45, 12, 37);
+        ctx.arc(31, 37, 19.5, Math.PI, 0);
+        ctx.quadraticCurveTo(50.5, 44, 31, 44);
+        ctx.quadraticCurveTo(11.5, 44, 11.5, 37);
         ctx.closePath();
-        const g = ctx.createRadialGradient(25, 24, 2, 32, 34, 22);
+        const g = ctx.createRadialGradient(24, 24, 2, 31, 34, 22);
         g.addColorStop(0, '#6ee7b7');
         g.addColorStop(0.5, '#10b981');
         g.addColorStop(1, '#065f46');
         ctx.fillStyle = g;
         ctx.fill();
-        ctx.strokeStyle = out;
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
 
         // Lush interior hydroponics beds & miniature pixel trees
         ctx.clip();
-        ell(ctx, 24, 38, 8, 4, '#15803d');
-        ell(ctx, 40, 38, 8, 4, '#166534');
-        px(ctx, 21, 29, 2, 8, '#78350f');
-        ell(ctx, 22, 28, 5, 4.5, '#22c55e');
-        ell(ctx, 21, 26, 3, 2.5, '#86efac');
-        px(ctx, 31, 26, 2, 10, '#78350f');
-        ell(ctx, 32, 24, 6, 5.5, '#4ade80');
-        ell(ctx, 30, 22, 3.5, 3, '#bbf7d0');
+        ell(ctx, 23, 38, 8, 4, '#15803d');
+        ell(ctx, 39, 38, 8, 4, '#166534');
+        px(ctx, 20, 29, 2, 8, '#78350f');
+        ell(ctx, 21, 28, 5, 4.5, '#22c55e');
+        ell(ctx, 20, 26, 3, 2.5, '#86efac');
+        px(ctx, 30, 26, 2, 10, '#78350f');
+        ell(ctx, 31, 24, 6, 5.5, '#4ade80');
+        ell(ctx, 29, 22, 3.5, 3, '#bbf7d0');
         if (lvl >= 2) {
-          px(ctx, 41, 30, 2, 7, '#78350f');
-          ell(ctx, 42, 29, 5, 4, '#34d399');
+          px(ctx, 40, 30, 2, 7, '#78350f');
+          ell(ctx, 41, 29, 5, 4, '#34d399');
         }
-        // Dark geodesic dome ribs
+        // Geodesic dome ribs
         ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
         ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.ellipse(32, 37, 10, 20, 0, Math.PI, 0); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(32, 17); ctx.lineTo(32, 45); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(14, 32); ctx.quadraticCurveTo(32, 37, 50, 32); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(18, 25); ctx.quadraticCurveTo(32, 29, 46, 25); ctx.stroke();
-        // Specular curved glass highlight streak
+        ctx.beginPath(); ctx.ellipse(31, 37, 10, 19.5, 0, Math.PI, 0); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(31, 17.5); ctx.lineTo(31, 44); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(13, 32); ctx.quadraticCurveTo(31, 37, 49, 32); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(17, 25); ctx.quadraticCurveTo(31, 29, 45, 25); ctx.stroke();
         ctx.strokeStyle = 'rgba(236, 253, 245, 0.85)';
         ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(32, 37, 16, Math.PI * 1.12, Math.PI * 1.42); ctx.stroke();
+        ctx.beginPath(); ctx.arc(31, 37, 15.5, Math.PI * 1.12, Math.PI * 1.42); ctx.stroke();
+        // Smooth titanium collar band along bottom rim
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(10, 41.8, 42, 3);
         ctx.restore();
 
-        // Cyan airlock collar
-        poly(ctx, [[43, 36], [52, 33], [52, 42], [43, 45]], '#e2e8f0', out, 1.2);
-        px(ctx, 46, 38, 3, 4, '#22d3ee');
+        // Crisp upper dome silhouette + softer slate ground collar seam
+        ctx.strokeStyle = out;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(31, 37, 19.5, Math.PI, 0); ctx.stroke();
+        ctx.strokeStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.moveTo(11.5, 37);
+        ctx.quadraticCurveTo(11.5, 44.2, 31, 44.2);
+        ctx.quadraticCurveTo(50.5, 44.2, 50.5, 37);
+        ctx.stroke();
+
+        // Grounded cyan airlock collar + threshold step
+        poly(ctx, [[42, 35], [51, 32], [51, 42], [42, 44]], '#e2e8f0', out, 1.2);
+        poly(ctx, [[43, 44], [51, 42], [54, 43], [46, 45]], '#475569', out, 1);
+        px(ctx, 45, 37, 3, 4, '#22d3ee');
         break;
       }
       case 'habitat': {
-        ell(ctx, 31, 44, 25, 9, 'rgba(9, 14, 23, 0.42)');
-        // Right airlock attachment box
-        poly(ctx, [[39, 28], [56, 32], [56, 42], [39, 40]], '#cbd5e1', out, 1.4);
-        poly(ctx, [[39, 28], [50, 24], [56, 32]], '#f8fafc', out, 1.2);
-        px(ctx, 45, 33, 6, 5, '#0f172a');
-        px(ctx, 46, 34, 4, 3, '#22d3ee');
+        // Directional shadow cast right/lower-right behind habitat & airlock (zero overhang below y=45.5)
+        ell(ctx, 41, 40, 19, 6, shCol);
+
+        // Smooth grounded metallic foundation collar
+        ctx.save();
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(27, 40.5, 21, 7.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+
+        // Right airlock attachment box + grounded entry ramp
+        poly(ctx, [[38, 28], [55, 32], [55, 42], [38, 41]], '#cbd5e1', out, 1.4);
+        poly(ctx, [[38, 28], [49, 24], [55, 32]], '#f8fafc', out, 1.2);
+        poly(ctx, [[42, 41], [55, 42], [58, 44], [45, 44]], '#475569', out, 1);
+        px(ctx, 44, 33, 6, 5, '#0f172a');
+        px(ctx, 45, 34, 4, 3, '#22d3ee');
 
         // Ceramic-white geodesic pressurized dome
         ctx.save();
         ctx.beginPath();
-        ctx.arc(28, 38, 20, Math.PI, 0);
-        ctx.quadraticCurveTo(48, 46, 28, 46);
-        ctx.quadraticCurveTo(8, 46, 8, 38);
+        ctx.arc(27, 38, 19.5, Math.PI, 0);
+        ctx.quadraticCurveTo(46.5, 45, 27, 45);
+        ctx.quadraticCurveTo(7.5, 45, 7.5, 38);
         ctx.closePath();
-        const hg = ctx.createRadialGradient(20, 23, 2, 28, 34, 24);
+        const hg = ctx.createRadialGradient(19, 23, 2, 27, 34, 24);
         hg.addColorStop(0, '#ffffff');
         hg.addColorStop(0.55, '#e2e8f0');
         hg.addColorStop(1, '#64748b');
         ctx.fillStyle = hg;
         ctx.fill();
-        ctx.strokeStyle = out;
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
         ctx.clip();
-        // Subtle vertical geodesic panel seams
         ctx.strokeStyle = 'rgba(100, 116, 139, 0.45)';
         ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.ellipse(28, 38, 9, 20, 0, Math.PI, 0); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(28, 18); ctx.lineTo(28, 46); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(9, 31); ctx.quadraticCurveTo(28, 36, 47, 31); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(27, 38, 9, 19.5, 0, Math.PI, 0); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(27, 18.5); ctx.lineTo(27, 45); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(8, 31); ctx.quadraticCurveTo(27, 36, 46, 31); ctx.stroke();
+        // Smooth beveled slate foundation skirt band
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(7, 41.8, 40, 2);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(7, 43.2, 40, 2.5);
         ctx.restore();
 
+        ctx.strokeStyle = out;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(27, 38, 19.5, Math.PI, 0); ctx.stroke();
+        ctx.strokeStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.moveTo(7.5, 38);
+        ctx.quadraticCurveTo(7.5, 45, 27, 45);
+        ctx.quadraticCurveTo(46.5, 45, 46.5, 38);
+        ctx.stroke();
+
         // Warm lit recessed habitat portholes
-        for (const [wx, wy, col] of [[16, 34, '#fbbf24'], [26, 35, '#fbbf24'], [35, 34, lvl >= 2 ? '#22d3ee' : '#fbbf24']]) {
+        for (const [wx, wy, col] of [[15, 34, '#fbbf24'], [25, 35, '#fbbf24'], [34, 34, lvl >= 2 ? '#22d3ee' : '#fbbf24']]) {
           px(ctx, wx - 1, wy - 1, 6, 5, out);
           px(ctx, wx, wy, 4, 3, col);
         }
         // Roof comms mast & blinking coral beacon
-        px(ctx, 27, 9, 2, 10, '#64748b');
-        px(ctx, 24, 12, 8, 1.5, '#cbd5e1');
-        ell(ctx, 28, 8, 2.2, 2.2, frame === 0 ? '#fb7185' : '#22d3ee');
+        px(ctx, 26, 9, 2, 10, '#64748b');
+        px(ctx, 23, 12, 8, 1.5, '#cbd5e1');
+        ell(ctx, 27, 8, 2.2, 2.2, frame === 0 ? '#fb7185' : '#22d3ee');
         break;
       }
       case 'solar_array': {
-        ell(ctx, 32, 43, 24, 8, 'rgba(9, 14, 23, 0.36)');
-        // Elevated 3/4 isometric solar farm (2 rows of angled cobalt panels)
+        // Unified low-profile metallic mounting rail bed + individual panel footings & right-cast shadows
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(11, 37); ctx.lineTo(48, 24);
+        ctx.moveTo(19, 47); ctx.lineTo(44, 38);
+        ctx.moveTo(15, 35); ctx.lineTo(25, 46);
+        ctx.stroke();
+
         const panels = lvl >= 2
-          ? [[4, 24], [22, 18], [40, 12], [12, 34], [30, 28]]
-          : [[8, 24], [28, 17], [18, 34]];
+          ? [[4, 23], [22, 17], [40, 11], [12, 33], [30, 27]]
+          : [[8, 23], [28, 16], [18, 33]];
         for (const [px0, py0] of panels) {
-          // Support legs
-          px(ctx, px0 + 8, py0 + 8, 2, 8, '#64748b');
-          px(ctx, px0 + 13, py0 + 6, 2, 8, '#334155');
-          // Tilted metallic frame & glossy cobalt cells
+          poly(ctx, [
+            [px0 + 7, py0 + 13],
+            [px0 + 24, py0 + 8],
+            [px0 + 28, py0 + 12],
+            [px0 + 12, py0 + 16.5],
+          ], shCol);
+          poly(ctx, [
+            [px0 + 5, py0 + 13],
+            [px0 + 15, py0 + 10],
+            [px0 + 18, py0 + 13],
+            [px0 + 8, py0 + 16],
+          ], '#64748b', out, 1);
+          px(ctx, px0 + 8, py0 + 7, 2, 8, '#94a3b8');
+          px(ctx, px0 + 13, py0 + 5, 2, 8, '#334155');
           poly(ctx, [[px0, py0 + 4], [px0 + 16, py0 - 3], [px0 + 22, py0 + 4], [px0 + 6, py0 + 11]], '#172554', out, 1.2);
           poly(ctx, [[px0 + 2, py0 + 4], [px0 + 15, py0 - 1.5], [px0 + 20, py0 + 4], [px0 + 7, py0 + 9.5]], '#1d4ed8');
-          // Cyan cell grid & diagonal reflection streak
           ctx.strokeStyle = '#38bdf8';
           ctx.lineWidth = 0.8;
           ctx.beginPath();
@@ -412,23 +501,27 @@ export function getIsoBuildingSprite(id, frame = 0, level = 1) {
           ctx.stroke();
           px(ctx, px0 + 10, py0 + 1, 3, 1.5, '#e0f2fe');
         }
+        // Grounded power inverter junction box at front-left rail
+        poly(ctx, [[6, 42], [13, 40], [16, 43], [9, 45]], '#e2e8f0', out, 1);
+        px(ctx, 9, 42, 3, 1.5, frame === 0 ? '#34d399' : '#22d3ee');
         break;
       }
       case 'mine_rig': {
-        // Tracked white & slate ISRU lunar regolith excavator reaching down-left
-        ell(ctx, 35, 44, 18, 6, 'rgba(9, 14, 23, 0.4)');
+        // Right-cast directional shadow strictly behind/right of excavator tracks (zero shadow below y=46)
+        poly(ctx, [[32, 39], [56, 34], [61, 38], [38, 44]], shCol);
+
         // Articulated boom & dipper arm reaching into crater pit on left
-        const dipY = frame === 0 ? 39 : 43;
+        const dipY = frame === 0 ? 40 : 43;
         poly(ctx, [[32, 23], [19, 14], [16, 17], [29, 26]], '#cbd5e1', out, 1.3);
         poly(ctx, [[19, 14], [11, 31], [14, 33], [22, 16]], '#94a3b8', out, 1.3);
-        // Amber hydraulic piston accents
         px(ctx, 18, 22, 2, 7, '#fbbf24');
-        // Excavation bucket dipping at pit edge
+        // Excavation bucket resting in regolith mound
+        ell(ctx, 11, 43, 7, 2.5, 'rgba(71, 55, 41, 0.75)');
         poly(ctx, [[7, dipY - 6], [15, dipY - 5], [14, dipY], [5, dipY - 1]], '#475569', out, 1.2);
         px(ctx, 7, dipY - 3, 6, 2, '#fbbf24');
 
-        // Caterpillar tracks
-        poly(ctx, [[24, 39], [48, 35], [52, 41], [28, 46]], '#0f172a', out, 1.3);
+        // Caterpillar tracks planted flush on terrain
+        poly(ctx, [[24, 39], [48, 35], [52, 41], [28, 46]], '#0f172a', out, 1.4);
         for (let tx = 28; tx <= 46; tx += 5) {
           ell(ctx, tx, 41, 2.2, 2.2, '#475569');
         }
@@ -436,7 +529,6 @@ export function getIsoBuildingSprite(id, frame = 0, level = 1) {
         poly(ctx, [[27, 25], [47, 22], [50, 35], [29, 39]], '#e2e8f0', out, 1.4);
         poly(ctx, [[27, 25], [38, 20], [51, 22], [47, 25]], '#ffffff', out, 1.1);
         poly(ctx, [[47, 22], [51, 22], [54, 34], [50, 35]], '#64748b', out, 1.2);
-        // Tinted cyan cab glass + amber safety stripe
         poly(ctx, [[30, 27], [39, 26], [40, 32], [31, 33]], '#0284c7', out, 1);
         px(ctx, 32, 27, 4, 2, '#22d3ee');
         px(ctx, 31, 35, 16, 2, '#fbbf24');
@@ -444,81 +536,110 @@ export function getIsoBuildingSprite(id, frame = 0, level = 1) {
         break;
       }
       case 'storage_depot': {
-        ell(ctx, 32, 44, 24, 8, 'rgba(9,14,23,0.4)');
-        // Ribbed white pressurized tank on left
-        drawShadedCylinder(ctx, 10, 20, 18, 22);
-        ell(ctx, 19, 20, 9, 4, '#f8fafc');
-        px(ctx, 10, 29, 18, 3, '#22d3ee');
-        // Stacked beveled amber/tan supply crates on right
-        poly(ctx, [[30, 32], [46, 28], [54, 34], [38, 39]], '#fbbf24', out, 1.2);
-        poly(ctx, [[30, 32], [38, 39], [38, 46], [30, 40]], '#d97706', out, 1.2);
-        poly(ctx, [[38, 39], [54, 34], [54, 41], [38, 46]], '#b45309', out, 1.2);
-        poly(ctx, [[34, 24], [45, 21], [50, 26], [39, 29]], '#f8fafc', out, 1.1);
-        poly(ctx, [[34, 24], [39, 29], [39, 34], [34, 30]], '#cbd5e1', out, 1.1);
-        poly(ctx, [[39, 29], [50, 26], [50, 31], [39, 34]], '#64748b', out, 1.1);
-        px(ctx, 40, 29, 4, 2, '#22d3ee');
+        // Grounded concrete foundation slab (tank + crates sit directly ON this slab!)
+        drawIsoPad(31, 39, 26, 9, 3);
+        // Tight shadow cast right on top of the slab
+        ell(ctx, 25, 39, 9, 3, 'rgba(9,14,23,0.32)');
+        // Ribbed white pressurized tank bolted onto left half of slab
+        drawShadedCylinder(ctx, 12, 19, 16, 20);
+        ell(ctx, 20, 39, 9, 3, '#334155');
+        drawShadedCylinder(ctx, 12, 19, 16, 20);
+        ell(ctx, 20, 19, 8, 3.5, '#f8fafc');
+        px(ctx, 12, 28, 16, 3, '#22d3ee');
+        // Stacked beveled amber/tan supply crates seated on right half of slab
+        poly(ctx, [[29, 31], [44, 27], [51, 33], [36, 37]], '#fbbf24', out, 1.2);
+        poly(ctx, [[29, 31], [36, 37], [36, 43], [29, 38]], '#d97706', out, 1.2);
+        poly(ctx, [[36, 37], [51, 33], [51, 39], [36, 43]], '#b45309', out, 1.2);
+        poly(ctx, [[33, 24], [43, 21], [48, 25], [38, 28]], '#f8fafc', out, 1.1);
+        poly(ctx, [[33, 24], [38, 28], [38, 33], [33, 29]], '#cbd5e1', out, 1.1);
+        poly(ctx, [[38, 28], [48, 25], [48, 30], [38, 33]], '#64748b', out, 1.1);
+        px(ctx, 39, 28, 4, 2, '#22d3ee');
         break;
       }
       case 'fission_reactor': {
-        ell(ctx, 32, 45, 18, 7, 'rgba(9,14,23,0.42)');
-        // Shielded core + glowing emerald Cherenkov viewport
-        drawShadedCylinder(ctx, 21, 24, 22, 20, { hi: '#e2e8f0', light: '#cbd5e1', mid: '#64748b', dark: '#334155', deep: '#1e293b' });
-        px(ctx, 27, 29, 10, 9, '#064e3b');
-        px(ctx, 28, 30, 8, 7, frame === 0 ? '#34d399' : '#6ee7b7');
+        // Grounded concrete radiation-shield pad + right-cast radiator shadow
+        drawIsoPad(32, 40, 21, 7.5, 3);
+        ell(ctx, 43, 39, 13, 5, shCol);
+        // Shielded core cylinder + bolted base collar + diagonal anchor buttresses
+        ell(ctx, 32, 41, 12.5, 4.5, '#1e293b');
+        drawShadedCylinder(ctx, 21, 23, 22, 18, { hi: '#e2e8f0', light: '#cbd5e1', mid: '#64748b', dark: '#334155', deep: '#1e293b' });
+        poly(ctx, [[19, 41], [22, 34], [24, 35], [22, 42]], '#475569', out, 1);
+        poly(ctx, [[45, 41], [42, 34], [40, 35], [42, 42]], '#334155', out, 1);
+        px(ctx, 27, 28, 10, 8, '#064e3b');
+        px(ctx, 28, 29, 8, 6, frame === 0 ? '#34d399' : '#6ee7b7');
         // Kilopower white umbrella radiator canopy
-        poly(ctx, [[32, 7], [56, 17], [32, 25], [8, 17]], '#f8fafc', out, 1.4);
-        poly(ctx, [[32, 7], [56, 17], [32, 25]], '#cbd5e1');
-        px(ctx, 31, 7, 2, 18, '#64748b');
+        poly(ctx, [[32, 7], [55, 17], [32, 24], [9, 17]], '#f8fafc', out, 1.4);
+        poly(ctx, [[32, 7], [55, 17], [32, 24]], '#cbd5e1');
+        px(ctx, 31, 7, 2, 17, '#64748b');
         break;
       }
       case 'refinery':
       case 'sabatier_plant': {
-        ell(ctx, 32, 45, 22, 7, 'rgba(9,14,23,0.4)');
-        drawShadedCylinder(ctx, 13, 18, 14, 25);
+        // Grounded steel/concrete process skid deck (columns sit directly ON skid!)
+        drawIsoPad(28, 40, 23, 8, 3);
+        drawShadedCylinder(ctx, 13, 18, 14, 22);
+        ell(ctx, 20, 40, 7.5, 2.6, '#334155');
         px(ctx, 13, 24, 14, 3, id === 'refinery' ? '#f97316' : '#22d3ee');
-        drawShadedCylinder(ctx, 32, 12, 11, 31, { hi: '#cbd5e1', light: '#94a3b8', mid: '#64748b', dark: '#475569', deep: '#1e293b' });
-        px(ctx, 27, 28, 5, 4, '#475569');
-        px(ctx, 17, 34, 6, 5, frame === 0 ? '#fbbf24' : '#f97316');
-        ell(ctx, 38, 10, 3, 2, '#cbd5e1');
+        drawShadedCylinder(ctx, 31, 12, 11, 28, { hi: '#cbd5e1', light: '#94a3b8', mid: '#64748b', dark: '#475569', deep: '#1e293b' });
+        ell(ctx, 36.5, 40, 6, 2.2, '#1e293b');
+        px(ctx, 27, 28, 4, 4, '#475569');
+        px(ctx, 24, 37, 8, 3, '#334155'); // base manifold pipe on skid
+        px(ctx, 17, 33, 6, 5, frame === 0 ? '#fbbf24' : '#f97316');
+        ell(ctx, 36.5, 12, 5.5, 2, '#cbd5e1');
         break;
       }
       case 'hangar': {
-        // Iconic NASA VAB-style tall ceramic-white & slate Vehicle Assembly Building
-        ell(ctx, 32, 46, 26, 8, 'rgba(9,14,23,0.42)');
+        // Directional polygon shadow cast strictly right from right wall (ZERO shadow below front-left wall 10,38 -> 28,46!)
+        poly(ctx, [[28, 46], [54, 40], [63, 36], [42, 43]], shCol);
+        // Grounded concrete apron slab extending from high-bay door
+        poly(ctx, [[32, 45], [49, 41], [57, 44], [40, 48]], '#64748b', out, 1);
+
         poly(ctx, [[10, 14], [36, 8], [54, 14], [28, 21]], '#f8fafc', out, 1.4); // roof
         poly(ctx, [[10, 14], [28, 21], [28, 46], [10, 38]], '#e2e8f0', out, 1.4); // left wall
         poly(ctx, [[28, 21], [54, 14], [54, 40], [28, 46]], '#94a3b8', out, 1.4); // right shaded wall
+        // Concrete foundation plinth trim along wall base
+        poly(ctx, [[10, 36], [28, 44], [28, 46], [10, 38]], '#94a3b8', out, 1);
+        poly(ctx, [[28, 44], [54, 38], [54, 40], [28, 46]], '#475569', out, 1);
         // Vertical dark-slate high-bay door
-        poly(ctx, [[34, 22], [47, 19], [47, 42], [34, 44]], '#0f172a', out, 1.2);
-        px(ctx, 36, 24, 9, 17, '#1e293b');
+        poly(ctx, [[34, 22], [47, 19], [47, 41], [34, 44]], '#0f172a', out, 1.2);
+        px(ctx, 36, 24, 9, 16, '#1e293b');
         px(ctx, 36, 24, 9, 2, '#334155');
         // Cobalt/coral stripe on left wall
         poly(ctx, [[14, 19], [24, 23], [24, 26], [14, 22]], '#2563eb');
         poly(ctx, [[14, 24], [24, 28], [24, 30], [14, 26]], '#fb7185');
-        // Roof lights
-        px(ctx, 13, 35, 3, 3, '#fbbf24');
+        px(ctx, 13, 33, 3, 3, '#fbbf24');
         ell(ctx, 34, 9, 2, 2, '#fb7185');
         break;
       }
       case 'research_lab': {
-        ell(ctx, 32, 45, 25, 8, 'rgba(9,14,23,0.4)');
+        // Right-cast directional shadow ONLY (zero shadow below front-left wall 10,38 -> 30,44)
+        poly(ctx, [[30, 44], [54, 38], [62, 35], [40, 42]], shCol);
+
         poly(ctx, [[10, 26], [34, 20], [54, 26], [30, 33]], '#f8fafc', out, 1.3);
         poly(ctx, [[10, 26], [30, 33], [30, 44], [10, 38]], '#e2e8f0', out, 1.3);
         poly(ctx, [[30, 33], [54, 26], [54, 38], [30, 44]], '#64748b', out, 1.3);
+        // Grounded foundation curb
+        poly(ctx, [[10, 36], [30, 42], [30, 44], [10, 38]], '#94a3b8', out, 1);
+        poly(ctx, [[30, 42], [54, 36], [54, 38], [30, 44]], '#334155', out, 1);
         // White observatory dome on top
         ctx.beginPath(); ctx.arc(28, 22, 12, Math.PI, 0); ctx.closePath();
         ctx.fillStyle = '#f8fafc'; ctx.fill(); ctx.strokeStyle = out; ctx.lineWidth = 1.4; ctx.stroke();
         px(ctx, 27, 13, 4, 9, '#0f172a');
         px(ctx, 28, 14, 2, 5, '#22d3ee');
-        px(ctx, 36, 34, 12, 4, frame === 0 ? '#34d399' : '#22d3ee');
-        px(ctx, 15, 32, 8, 4, '#22d3ee');
+        px(ctx, 36, 33, 12, 4, frame === 0 ? '#34d399' : '#22d3ee');
+        px(ctx, 15, 31, 8, 4, '#22d3ee');
         break;
       }
       case 'astronaut_center': {
-        ell(ctx, 32, 45, 24, 8, 'rgba(9,14,23,0.4)');
+        // Right-cast directional shadow ONLY (zero shadow below front-left wall 12,37 -> 28,44)
+        poly(ctx, [[28, 44], [52, 38], [60, 35], [38, 42]], shCol);
+
         poly(ctx, [[12, 22], [36, 16], [52, 22], [28, 29]], '#e2e8f0', out, 1.3);
         poly(ctx, [[12, 22], [28, 29], [28, 44], [12, 37]], '#f8fafc', out, 1.3);
         poly(ctx, [[28, 29], [52, 22], [52, 38], [28, 44]], '#475569', out, 1.3);
+        // Grounded foundation curb
+        poly(ctx, [[12, 35], [28, 42], [28, 44], [12, 37]], '#94a3b8', out, 1);
+        poly(ctx, [[28, 42], [52, 36], [52, 38], [28, 44]], '#334155', out, 1);
         // Sleek cyan glass ribbon windows
         poly(ctx, [[15, 27], [25, 31], [25, 36], [15, 32]], '#0284c7');
         poly(ctx, [[31, 31], [49, 26], [49, 32], [31, 37]], '#0284c7');
@@ -526,25 +647,29 @@ export function getIsoBuildingSprite(id, frame = 0, level = 1) {
         break;
       }
       case 'fuel_depot': {
-        // Twin shaded LOX/LH2 cryo storage spheres with connecting pipe rack
-        ell(ctx, 32, 45, 24, 8, 'rgba(9,14,23,0.4)');
-        px(ctx, 14, 34, 36, 4, '#475569');
-        for (const [scx, band] of [[20, '#fb7185'], [42, '#22d3ee']]) {
-          // Strut legs
-          px(ctx, scx - 8, 34, 2, 10, '#334155');
-          px(ctx, scx + 6, 34, 2, 10, '#1e293b');
-          const sg = ctx.createRadialGradient(scx - 5, 20, 2, scx, 26, 15);
+        // Grounded concrete containment pad / bund slab (spheres bolt directly onto this pad!)
+        drawIsoPad(31, 40, 26, 8.5, 3);
+        px(ctx, 16, 36, 30, 3, '#334155'); // ground transfer pipe manifold
+        for (const [scx, sy, band] of [[20, 27, '#fb7185'], [42, 25, '#22d3ee']]) {
+          // Sphere shadow cast right onto the concrete containment pad
+          ell(ctx, scx + 4, sy + 13, 9, 3, 'rgba(9,14,23,0.34)');
+          // Diagonal A-frame steel legs bolted directly into concrete pad
+          poly(ctx, [[scx - 6, sy + 6], [scx - 10, sy + 14], [scx - 7, sy + 14], [scx - 4, sy + 7]], '#64748b', out, 0.9);
+          poly(ctx, [[scx + 6, sy + 6], [scx + 10, sy + 14], [scx + 7, sy + 14], [scx + 4, sy + 7]], '#1e293b', out, 0.9);
+          px(ctx, scx - 1, sy + 8, 2, 6, '#334155');
+          const sg = ctx.createRadialGradient(scx - 5, sy - 6, 2, scx, sy, 14);
           sg.addColorStop(0, '#ffffff');
           sg.addColorStop(0.55, '#e2e8f0');
           sg.addColorStop(1, '#475569');
-          ctx.beginPath(); ctx.arc(scx, 26, 13, 0, Math.PI * 2);
+          ctx.beginPath(); ctx.arc(scx, sy, 12, 0, Math.PI * 2);
           ctx.fillStyle = sg; ctx.fill(); ctx.strokeStyle = out; ctx.lineWidth = 1.4; ctx.stroke();
-          px(ctx, scx - 12, 25, 24, 2.5, band);
+          px(ctx, scx - 11, sy - 1, 22, 2.5, band);
         }
         break;
       }
       default:
-        drawShadedCylinder(ctx, 18, 22, 28, 20);
+        drawIsoPad(32, 40, 18, 6.5, 3);
+        drawShadedCylinder(ctx, 18, 22, 28, 19);
         break;
     }
   });
@@ -639,11 +764,12 @@ export function getAstronautSprite(frame = 0, roleOrTint = 'pilot') {
   const trim = (typeof roleOrTint === 'string' && roleOrTint.startsWith('#'))
     ? roleOrTint
     : (ROLE_TRIM[roleOrTint] || '#38bdf8');
-  const key = `astro_hi_${frame}_${trim}`;
+  const key = `astro_hi2_${frame}_${trim}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
   const sprite = makeCanvas(14, 20, (ctx) => {
     const out = '#0b1120';
-    ell(ctx, 7, 18, 4.5, 1.5, 'rgba(9,14,23,0.42)');
+    // Directional right-cast boot shadow (zero downward overhang)
+    ell(ctx, 9.5, 17.6, 3.8, 1.1, 'rgba(9,14,23,0.38)');
     // PLSS backpack
     px(ctx, 2, 7, 3, 6, out);
     px(ctx, 2, 8, 2, 4, '#94a3b8');
@@ -661,8 +787,10 @@ export function getAstronautSprite(frame = 0, roleOrTint = 'pilot') {
       px(ctx, 5, 13, 2, 5, '#f8fafc');
       px(ctx, 5, 17, 2.5, 1.5, '#334155');
       px(ctx, 8, 13, 2, 4, '#cbd5e1');
+      px(ctx, 8, 16.5, 2.2, 1.5, '#1e293b');
     } else {
       px(ctx, 4, 13, 2, 4, '#cbd5e1');
+      px(ctx, 4, 16.5, 2.2, 1.5, '#1e293b');
       px(ctx, 8, 13, 2, 5, '#f8fafc');
       px(ctx, 8, 17, 2.5, 1.5, '#334155');
     }
@@ -672,11 +800,12 @@ export function getAstronautSprite(frame = 0, roleOrTint = 'pilot') {
 }
 
 export function getRoverSprite(frame = 0) {
-  const key = `rover_hi_${frame}`;
+  const key = `rover_hi2_${frame}`;
   if (spriteCache.has(key)) return spriteCache.get(key);
   const sprite = makeCanvas(32, 20, (ctx) => {
     const out = '#0b1120';
-    ell(ctx, 16, 17, 13, 2.5, 'rgba(9,14,23,0.42)');
+    // Right-cast chassis & wheel contact shadow (strictly tucked right/under tires, zero gap below tires!)
+    poly(ctx, [[8, 15], [27, 13], [31, 14.5], [14, 16.5]], 'rgba(9,14,23,0.36)');
     // Open-frame white/slate Artemis LTV rover
     poly(ctx, [[5, 9], [22, 6], [27, 11], [10, 14]], '#e2e8f0', out, 1.2);
     poly(ctx, [[10, 14], [27, 11], [27, 14], [10, 16]], '#94a3b8', out, 1);
@@ -688,9 +817,9 @@ export function getRoverSprite(frame = 0) {
     px(ctx, 21, 2, 1.5, 6, '#94a3b8');
     ell(ctx, 22, 2, 3, 1.5, '#f8fafc');
     px(ctx, 26, 11, 2, 1.5, '#fef08a'); // headlight
-    // 4 dark treaded wheels
+    // 4 dark treaded wheels planted on ground
     const wCol = frame === 0 ? '#0f172a' : '#1e293b';
-    for (const [wx, wy] of [[7, 13], [14, 14], [22, 12], [26, 13]]) {
+    for (const [wx, wy] of [[7, 14], [14, 15], [22, 13], [26, 14]]) {
       ell(ctx, wx, wy, 2.6, 2.6, out);
       ell(ctx, wx, wy, 1.8, 1.8, wCol);
       px(ctx, wx - 0.5, wy - 0.5, 1, 1, '#94a3b8');
